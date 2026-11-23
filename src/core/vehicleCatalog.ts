@@ -1,8 +1,8 @@
 /**
- * Parser do catálogo de veículos (`data/vehicles.csv`) para um `Map<number, VehicleCatalogEntry>`
- * indexado por `id`. Campos ausentes/inválidos são mapeados para `undefined` (nunca `NaN`).
+ * Parser for the vehicle catalog (`data/vehicles.csv`) into a `Map<number, VehicleCatalogEntry>`
+ * indexed by `id`. Missing/invalid fields map to `undefined` (never `NaN`).
  *
- * Testes & compilação de índice:
+ * Tests & index build:
  *   npx vitest run test/vehicleCatalog.test.ts
  *   npm run build:catalog
  */

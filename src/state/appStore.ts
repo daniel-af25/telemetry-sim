@@ -1,9 +1,9 @@
 /**
- * Store tipado minimalista (pub/sub sem frameworks externos) para o estado frio da aplicação:
- * sessão ativa, `vehicleSpecs`, `tripMode`, `surfaceGrip`, `ribbonMetric`, `cameraMode`,
- * `exaggerate`, incidentes, 5 Pilares, avisos de calibração e estado do Ghost Car.
+ * Minimalist typed pub/sub store (no external frameworks) for cold application state:
+ * active session, `vehicleSpecs`, `tripMode`, `surfaceGrip`, `ribbonMetric`, `cameraMode`,
+ * `exaggerate`, incidents, 5 Pillars, calibration warnings, and Ghost Car state.
  *
- * Testes:
+ * Tests:
  *   npx vitest run test/ui/appStore.test.ts
  */
 import type { DynamicKammLimitsResult } from '../core/kamm.ts';

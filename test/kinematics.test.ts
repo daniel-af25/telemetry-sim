@@ -1,15 +1,15 @@
 /**
- * Issue #10 — Fase 2.1: Cinemática ENU (WGS84), Filtro Yaw & Túneis (src/core/kinematics.ts)
- * Destino em telemetry-sim: test/kinematics.test.ts
+ * Issue #10 — Phase 2.1: ENU Kinematics (WGS84), Yaw Filter & Tunnels (src/core/kinematics.ts)
+ * Target in telemetry-sim: test/kinematics.test.ts
  *
- * Contrato travado por este teste:
+ * Contract locked by this test:
  *   - wgs84ToEnu(lat, lon, origin: { lat: number; lon: number }): { x: number; y: number }
- *       +x = East (m), +y = North (m), usando elipsoide WGS84 (R_M, R_N).
+ *       +x = East (m), +y = North (m), using WGS84 ellipsoid (R_M, R_N).
  *   - enuToWgs84(x, y, origin: { lat: number; lon: number }): { lat: number; lon: number }
  *   - reconstructKinematics(samples: readonly CalibratedSampleIso[]): KinematicsResult
- *       Devolve { origin, points: KinematicPoint[] } onde cada ponto inclui:
- *       x, y (m), lat, lon (reconstruídos via enuToWgs84 em túneis), yawRad (ISO 8855 CCW a partir de +East),
- *       distM (cumulativa), isTunnelDr: boolean.
+ *       Returns { origin, points: KinematicPoint[] } where each point includes:
+ *       x, y (m), lat, lon (reconstructed via enuToWgs84 inside tunnels), yawRad (ISO 8855 CCW from +East),
+ *       distM (cumulative), isTunnelDr: boolean.
  */
 import { describe, expect, it } from 'vitest';
 import {
@@ -30,7 +30,7 @@ describe('kinematics — projeção elipsoidal WGS84 <-> ENU', () => {
 
     const oneDegNorth = wgs84ToEnu(ORIGIN.lat + 1.0, ORIGIN.lon, ORIGIN);
     expect(oneDegNorth.x).toBeCloseTo(0, 2);
-    // Raio meridional WGS84 a 41°N => ~111,057 m/grau
+    // Meridional WGS84 radius at 41°N => ~111,057 m/deg
     expect(oneDegNorth.y).toBeGreaterThan(110800);
     expect(oneDegNorth.y).toBeLessThan(111500);
   });
@@ -47,8 +47,8 @@ describe('kinematics — projeção elipsoidal WGS84 <-> ENU', () => {
 
 describe('kinematics — filtro complementar de yaw & dead-reckoning em túneis (loop-closure)', () => {
   it('reconstrói trajetória contínua (C0) dentro de um túnel com gpsValid=false e fecha sem salto à saída', () => {
-    // Trajeto reto para Este (+x) a 10 m/s (2 m por amostra a 5 Hz) durante 30 amostras (60 m)
-    // Amostras 10..19 simulam um túnel de 2 s (20 m sem sinal GPS!)
+    // Straight Eastbound path (+x) at 10 m/s (2 m per sample at 5 Hz) for 30 samples (60 m)
+    // Samples 10..19 simulate a 2 s tunnel (20 m without GPS fix!)
     const samples: CalibratedSampleIso[] = [];
     for (let i = 0; i < 30; i++) {
       const trueX = i * 2.0;
@@ -71,7 +71,7 @@ describe('kinematics — filtro complementar de yaw & dead-reckoning em túneis 
         az: G,
         omegaX: 0,
         omegaY: 0,
-        omegaZ: 0.01, // pequena deriva de gyro propositada para testar loop-closure!
+        omegaZ: 0.01, // intentional small gyro drift to test loop-closure!
         roadGradePct: 0,
       });
     }
@@ -79,14 +79,14 @@ describe('kinematics — filtro complementar de yaw & dead-reckoning em túneis 
     const res = reconstructKinematics(samples);
     expect(res.points).toHaveLength(30);
 
-    // Dentro do túnel deve estar sinalizado isTunnelDr=true e manter coordenadas válidas (nunca NaN nem 0)
+    // Inside tunnel must flag isTunnelDr=true and keep valid coordinates (never NaN or 0)
     const midTunnel = res.points[15];
     expect(midTunnel?.isTunnelDr).toBe(true);
     expect(Number.isFinite(midTunnel?.x)).toBe(true);
     expect(Number.isFinite(midTunnel?.lat)).toBe(true);
     expect(midTunnel?.x).toBeCloseTo(30.0, 0);
 
-    // Loop-closure: transição túnel -> saída (19 -> 20) sem salto > 3 m (passo normal = 2 m)
+    // Loop-closure: tunnel -> exit transition (19 -> 20) without jump > 3 m (normal step = 2 m)
     const exitPrev = res.points[19]!;
     const exitFix = res.points[20]!;
     const stepDist = Math.hypot(exitFix.x - exitPrev.x, exitFix.y - exitPrev.y);
@@ -95,7 +95,7 @@ describe('kinematics — filtro complementar de yaw & dead-reckoning em túneis 
 
   it('mantém yaw estável sem salto de 360° em curvas perto da transição de quadrante', () => {
     const samples: CalibratedSampleIso[] = [];
-    // Movimento para Este (yaw ≈ 0 rad) com pequena oscilação entre -5° e +5°
+    // Eastbound motion (yaw ≈ 0 rad) with small oscillation between -5° and +5°
     let x = 0;
     let y = 0;
     for (let i = 0; i < 20; i++) {
@@ -126,7 +126,7 @@ describe('kinematics — filtro complementar de yaw & dead-reckoning em túneis 
 
     const res = reconstructKinematics(samples);
     for (const pt of res.points) {
-      // Nunca deve dar a volta por ±π rad
+      // Must never wrap around ±π rad
       expect(Math.abs(Math.sin(pt.yawRad))).toBeLessThan(0.25);
     }
   });

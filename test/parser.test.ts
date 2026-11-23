@@ -1,8 +1,8 @@
 /**
- * Issue #20 — Fase 1.5b: Parser Multi-Formato (src/core/parser.ts)
- * Destino em telemetry-sim: test/parser.test.ts
+ * Issue #20 — Phase 1.5b: Multi-Format Parser (src/core/parser.ts)
+ * Target in telemetry-sim: test/parser.test.ts
  *
- * Contrato travado por este teste:
+ * Contract locked by this test:
  *   - parseCsv(csvContent: string): ParseCsvResult
  *       ParseCsvResult = {
  *         profile: 'labsis_v22_export' | 'generic_iso';
@@ -15,7 +15,7 @@
  *         };
  *         scalingFactor: number;
  *         extraChannels: string[];
- *         data: TelemetryPointRaw[]; // com lat/lon: number | null, gpsValid: boolean, timestampMs, elapsedSec, dtSec, isGap
+ *         data: TelemetryPointRaw[]; // with lat/lon: number | null, gpsValid: boolean, timestampMs, elapsedSec, dtSec, isGap
  *       }
  */
 import { describe, expect, it } from 'vitest';
@@ -121,15 +121,15 @@ describe('parser — perfil generic_iso, mili-G robusto e extraChannels', () => 
   it('NÃO ativa mili-G por causa de um único pico corrupto (999) numa sessão normal em G, e filtra o pico', () => {
     const rows = [
       'timestamp,lat,lon,speed,accelX,accelY,accelZ,gyroZ',
-      // 20 linhas normais em G
+      // 20 normal rows in G
       ...Array.from({ length: 20 }, (_, i) => `${(i * 0.2).toFixed(1)},41.15,-8.61,50.0,0.1,-0.2,0.99,2.0`),
-      // 1 único pico corrompido
+      // 1 single corrupted spike
       '4.2,41.15,-8.61,50.0,999.0,0.0,1.0,0.0',
     ].join('\n');
 
     const res = parseCsv(rows);
     expect(res.scalingFactor).toBe(1);
-    // A linha corrupta (|accelX| > 25 G) é descartada pelo spike filter
+    // The corrupted row (|accelX| > 25 G) is discarded by the spike filter
     expect(res.data).toHaveLength(20);
     expect(res.data[0]?.accelY).toBeCloseTo(-0.2, 4);
   });

@@ -1,9 +1,9 @@
 /**
- * Testes unitários de `src/ui/labTelemetryMath.ts`:
- * - Escala unificada `forceScale = 1.2 / maxFz` e guardas contra `maxFz = 0` / `momentMax = 0`.
- * - Conservação de força resultante (`netFx ≈ m * ax`, `netFy ≈ m * ay`) e inputs (`throttle`/`brake`/`gripUse`).
- * - Sinais ISO 8855 em travagem em curva (`-ax`, `+ay`), rácio `coolwarm` das molas e estados (`no ar`, `slip`, `limite`).
- * - Colormaps `gripColorHex` e `coolwarmColorHex` nos extremos `[0, 0.5, 1]` e valores fora de gama.
+ * Unit tests for `src/ui/labTelemetryMath.ts`:
+ * - Unified scale `forceScale = 1.2 / maxFz` and guards against `maxFz = 0` / `momentMax = 0`.
+ * - Net force conservation (`netFx ≈ m * ax`, `netFy ≈ m * ay`) and inputs (`throttle`/`brake`/`gripUse`).
+ * - ISO 8855 signs under trail-braking (`-ax`, `+ay`), `coolwarm` strut ratio, and wheel states (`no ar`, `slip`, `limite`).
+ * - `gripColorHex` and `coolwarmColorHex` colormaps at `[0, 0.5, 1]` endpoints and out-of-range values.
  */
 import { describe, expect, it } from 'vitest';
 import type { SampleFrame } from '../../src/core/interpolator.ts';
@@ -143,7 +143,7 @@ describe('labTelemetryMath — escalas, dinâmica de frame e colormaps', () => {
     expect(scales.forceScale).toBeCloseTo(FORCE_ARROW_M / expectedMaxFz, 6);
     expect(scales.momentMax).toBeGreaterThan(0);
 
-    // Track vazio com massa zero: guarda contra divisão por zero (sem NaN/Infinity)
+    // Empty track with zero mass: guard against division by zero (no NaN/Infinity)
     const emptyTrack = packToSoA([]);
     const zeroMassSpecs: ResolvedVehicleSpecs = { ...SPECS, grossMassKg: 0 };
     const safeScales = computeLabRunScales(emptyTrack, zeroMassSpecs);
@@ -153,8 +153,8 @@ describe('labTelemetryMath — escalas, dinâmica de frame e colormaps', () => {
   });
 
   it('conserva força resultante (netFx ≈ m*ax, netFy ≈ m*ay) e coincide com throttle/brake/gripUse do schema=6', () => {
-    const ax = -0.35 * G; // travagem
-    const ay = 0.4 * G; // curva à esquerda (+ay ISO 8855)
+    const ax = -0.35 * G; // braking
+    const ay = 0.4 * G; // left turn (+ay ISO 8855)
     const track = packToSoA([makeSoAFrame({ ax, ay, speedMs: 18, omegaZ: 0.25 })]);
     const scales = computeLabRunScales(track, SPECS);
     const dyn = computeLabFrameDynamics(
@@ -169,7 +169,7 @@ describe('labTelemetryMath — escalas, dinâmica de frame e colormaps', () => {
     expect(dyn.throttle).toBe(0);
     expect(dyn.brake).toBeCloseTo(0.35 / LIMITS.brakeLimit, 4);
 
-    // Em curva à esquerda (+ay) com travagem (-ax), a roda dianteira exterior (FR) é a mais carregada
+    // Under left turn (+ay) + braking (-ax), outer front wheel (FR) carries highest load
     expect(dyn.wheels.FR.fz).toBeGreaterThan(dyn.wheels.FL.fz);
     expect(dyn.wheels.FR.fz).toBeGreaterThan(dyn.wheels.RL.fz);
     expect(dyn.wheels.FR.grip).toBeCloseTo(SPECS.surfaceGrip * dyn.wheels.FR.fz, 2);
@@ -178,7 +178,7 @@ describe('labTelemetryMath — escalas, dinâmica de frame e colormaps', () => {
       5,
     );
 
-    // Aceleração pura (+ax) => throttle proporcional e brake == 0
+    // Pure acceleration (+ax) => proportional throttle and brake == 0
     const accelDyn = computeLabFrameDynamics(
       makeSampleFrame({ ax: 0.225 * G, ay: 0 }),
       SPECS,
@@ -193,7 +193,7 @@ describe('labTelemetryMath — escalas, dinâmica de frame e colormaps', () => {
     const track = packToSoA([makeSoAFrame({ ax: 0, ay: 0 })]);
     const scales = computeLabRunScales(track, SPECS);
 
-    // Estático => strutRatio == 0.5 em todas as rodas
+    // Static => strutRatio == 0.5 on all wheels
     const staticDyn = computeLabFrameDynamics(makeSampleFrame({ ax: 0, ay: 0 }), SPECS, LIMITS, scales);
     expect(staticDyn.wheels.FL.strutRatio).toBeCloseTo(0.5, 4);
     expect(staticDyn.wheels.FR.strutRatio).toBeCloseTo(0.5, 4);
@@ -201,7 +201,7 @@ describe('labTelemetryMath — escalas, dinâmica de frame e colormaps', () => {
     expect(staticDyn.wheels.RR.strutRatio).toBeCloseTo(0.5, 4);
     expect(staticDyn.wheels.FL.stateLabel).toBe('');
 
-    // Travagem em curva à esquerda (-ax, +ay): FR carregada (>0.5), RL aliviada (<0.5)
+    // Left-turn trail-braking (-ax, +ay): FR loaded (>0.5), RL unloaded (<0.5)
     const cornerBrake = computeLabFrameDynamics(
       makeSampleFrame({ ax: -4.0, ay: 4.5, omegaZ: 0.3 }),
       SPECS,
@@ -211,7 +211,7 @@ describe('labTelemetryMath — escalas, dinâmica de frame e colormaps', () => {
     expect(cornerBrake.wheels.FR.strutRatio).toBeGreaterThan(0.5);
     expect(cornerBrake.wheels.RL.strutRatio).toBeLessThan(0.5);
 
-    // Roda no ar (fz == 0)
+    // Airborne wheel (fz == 0)
     const airborne = computeLabFrameDynamics(
       makeSampleFrame({ fzRL: 0 }),
       SPECS,
@@ -220,7 +220,7 @@ describe('labTelemetryMath — escalas, dinâmica de frame e colormaps', () => {
     );
     expect(airborne.wheels.RL.stateLabel).toBe('no ar');
 
-    // Estado slip
+    // Slip state
     const slipping = computeLabFrameDynamics(
       makeSampleFrame({ isSlip: true }),
       SPECS,
@@ -229,7 +229,7 @@ describe('labTelemetryMath — escalas, dinâmica de frame e colormaps', () => {
     );
     expect(slipping.wheels.FL.stateLabel).toBe('slip');
 
-    // Estado limite (gripUse >= 0.98)
+    // Limit state (gripUse >= 0.98)
     const atLimit = computeLabFrameDynamics(
       makeSampleFrame({ ax: 0, ay: 0.96 * G }),
       SPECS,

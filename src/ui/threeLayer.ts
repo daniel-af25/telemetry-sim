@@ -1,12 +1,12 @@
 /**
- * Camada 3D Three.js integrada no MapLibre GL v4/v5/v6 (`CustomLayerInterface`).
- * - Usa `render(gl, options)` com `options.defaultProjectionData.mainMatrix` e
+ * Three.js 3D CustomLayer integrated with MapLibre GL v4/v5/v6 (`CustomLayerInterface`).
+ * - Uses `render(gl, options)` with `options.defaultProjectionData.mainMatrix` and
  *   `MercatorCoordinate.fromLngLat([lon, lat], elevation)`.
- * - Guarda obrigatória contra `null`/`NaN` em `map.queryTerrainElevation()` via `resolveTerrainElevation`.
- * - Modos de câmara: `chase` (bearing suavizado + pitch 62°), `topdown` (pitch 0°, norte-cima ou heading-cima)
- *   e `free` (alterna automaticamente ao arrastar o mapa com o rato durante Chase).
+ * - Mandatory `null`/`NaN` guard on `map.queryTerrainElevation()` via `resolveTerrainElevation`.
+ * - Camera modes: `chase` (smoothed yaw bearing + 62° pitch), `topdown` (0° pitch, north-up or heading-up),
+ *   and `free` (auto-switches on real user drag/rotate during Chase).
  *
- * Testes:
+ * Tests:
  *   npx vitest run test/ui/vehicleRig.test.ts
  */
 import * as maplibregl from 'maplibre-gl';

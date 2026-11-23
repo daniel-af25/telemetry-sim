@@ -1,27 +1,27 @@
 /**
- * Issue #14 — Fase 4.2: ProceduralVehicleRig (z = 0) & Guarda DEM de threeLayer.ts
- * Destino em telemetry-sim: test/ui/vehicleRig.test.ts
+ * Issue #14 — Phase 4.2: ProceduralVehicleRig (z = 0) & DEM Guard in threeLayer.ts
+ * Target in telemetry-sim: test/ui/vehicleRig.test.ts
  *
- * Contrato travado por este teste (corre em Vitest/Node puro, SEM precisar de WebGL):
- *   Em `src/ui/vehicleRig.ts`:
+ * Contract locked by this test (runs in pure Vitest/Node without WebGL):
+ *   In `src/ui/vehicleRig.ts`:
  *     - createProceduralVehicleRig(specs: ResolvedVehicleSpecs): VehicleRig
  *         VehicleRig = {
- *           getObject3D(): THREE.Group; // nós nomeados: 'chassis', 'knuckle_FL', 'knuckle_FR', 'wheel_FL', 'wheel_FR', 'wheel_RL', 'wheel_RR'
+ *           getObject3D(): THREE.Group; // named nodes: 'chassis', 'knuckle_FL', 'knuckle_FR', 'wheel_FL', 'wheel_FR', 'wheel_RL', 'wheel_RR'
  *           updatePose(frame: SampleFrame, specs: ResolvedVehicleSpecs, opts?: { dtSec?: number; exaggerate?: number; showForceVectors?: boolean }): void;
  *           getWheelSpinRad(): number;
  *           dispose(): void;
  *         }
- *   Em `src/ui/threeLayer.ts`:
+ *   In `src/ui/threeLayer.ts`:
  *     - resolveTerrainElevation(queried: number | null | undefined, lastValid?: number): number
  *
- * Invariantes físicos 3D travados (ISO 8855, idênticos a view3d.py):
- *   - Origem do rig (z = 0) coincide exatamente com a base da banda de rodagem dos 4 pneus
- *     (centro de cada roda em z == tireRadiusM).
- *   - Distância longitudinal entre eixos == wheelbaseL; via dianteira == trackF; traseira == trackR.
- *   - steerRad > 0 (curva à esquerda) => knuckle_FL/FR.rotation.z == +steerRad (CCW em +Z).
- *   - rollRad > 0 (+ lado direito para baixo) => chassis.rotation.x == +rollRad * exaggerate.
- *   - pitchRad > 0 (+ nariz para baixo) => chassis.rotation.y == +pitchRad * exaggerate.
- *   - Rotação de rodas integra Δθ = (speedMs / tireRadiusM) * dtSec.
+ * Locked 3D physical invariants (ISO 8855, matching view3d.py):
+ *   - Rig origin (z = 0) coincides strictly with the bottom of all 4 tire treads
+ *     (each wheel center at z == tireRadiusM).
+ *   - Longitudinal axle distance == wheelbaseL; front track == trackF; rear track == trackR.
+ *   - steerRad > 0 (left turn) => knuckle_FL/FR.rotation.z == +steerRad (CCW around +Z).
+ *   - rollRad > 0 (+ right side down) => chassis.rotation.x == +rollRad * exaggerate.
+ *   - pitchRad > 0 (+ nose down) => chassis.rotation.y == +pitchRad * exaggerate.
+ *   - Wheel spin integrates Δθ = (speedMs / tireRadiusM) * dtSec.
  */
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
@@ -105,17 +105,17 @@ describe('vehicleRig — assentamento z=0, dimensões reais e sinais ISO 8855', 
     const rl = posOf('wheel_RL');
     const rr = posOf('wheel_RR');
 
-    // Centro de cada roda em z == tireRadiusM => base do pneu em z == 0 (não enterra nem flutua!)
+    // Each wheel center at z == tireRadiusM => tire bottom at z == 0 (no sinking or floating!)
     for (const p of [fl, fr, rl, rr]) {
       expect(p.z).toBeCloseTo(SPECS.tireRadiusM, 4);
     }
 
-    // Dimensões físicas reais ISO 8855 (+X frente, +Y esquerda)
+    // Real physical dimensions ISO 8855 (+X forward, +Y left)
     expect(fl.x - rl.x).toBeCloseTo(SPECS.wheelbaseL, 3);
     expect(fl.y - fr.y).toBeCloseTo(SPECS.trackF, 3);
     expect(rl.y - rr.y).toBeCloseTo(SPECS.trackR, 3);
-    expect(fl.y).toBeGreaterThan(0); // esquerda = +Y
-    expect(fr.y).toBeLessThan(0); // direita = -Y
+    expect(fl.y).toBeGreaterThan(0); // left = +Y
+    expect(fr.y).toBeLessThan(0); // right = -Y
 
     rig.dispose();
   });
@@ -126,9 +126,9 @@ describe('vehicleRig — assentamento z=0, dimensões reais e sinais ISO 8855', 
 
     const frame = makeFrame({
       speedMs: 10.0,
-      steerRad: 0.25, // curva à esquerda (+Z CCW)
-      rollRad: 0.04, // + lado direito para baixo
-      pitchRad: 0.03, // + nariz para baixo (travagem)
+      steerRad: 0.25, // left turn (+Z CCW)
+      rollRad: 0.04, // + right side down
+      pitchRad: 0.03, // + nose down (braking)
     });
 
     rig.updatePose(frame, SPECS, { dtSec: 0.5, exaggerate: 4.0 });
@@ -142,11 +142,11 @@ describe('vehicleRig — assentamento z=0, dimensões reais e sinais ISO 8855', 
     expect(chassis?.rotation.x).toBeCloseTo(0.04 * 4.0, 4);
     expect(chassis?.rotation.y).toBeCloseTo(0.03 * 4.0, 4);
 
-    // Rotação acumulada da roda: (10.0 / 0.316) * 0.5 ≈ 15.8228 rad
+    // Accumulated wheel spin: (10.0 / 0.316) * 0.5 ≈ 15.8228 rad
     const expectedSpin = (10.0 / SPECS.tireRadiusM) * 0.5;
     expect(rig.getWheelSpinRad()).toBeCloseTo(expectedSpin, 2);
 
-    // A velocidade 0, a roda não roda mais
+    // At speed 0, wheel stops spinning
     rig.updatePose(makeFrame({ speedMs: 0 }), SPECS, { dtSec: 1.0, exaggerate: 4.0 });
     expect(rig.getWheelSpinRad()).toBeCloseTo(expectedSpin, 2);
 
@@ -174,7 +174,7 @@ describe('threeLayer — guarda Chase & alinhamento ao terreno DEM nas 4 rodas',
   });
 
   it('alinha pitch/roll ao declive DEM e mantém todas as 4 rodas acima do terreno (sem afundar)', () => {
-    // 1. Terreno plano
+    // 1. Flat terrain
     const flat = computeTerrainPlanePose(
       100,
       { fl: 100, fr: 100, rl: 100, rr: 100 },
@@ -184,7 +184,7 @@ describe('threeLayer — guarda Chase & alinhamento ao terreno DEM nas 4 rodas',
     expect(flat.terrainRollRad).toBeCloseTo(0, 6);
     expect(flat.elevation).toBeGreaterThan(100);
 
-    // 2. Inclinação transversal com lado direito (+40 cm) mais alto que o esquerdo
+    // 2. Lateral cross-slope with right side (+40 cm) higher than left side
     const rightUp = computeTerrainPlanePose(
       100.2,
       { fl: 100.0, rl: 100.0, fr: 100.4, rr: 100.4 },
@@ -208,7 +208,7 @@ describe('threeLayer — guarda Chase & alinhamento ao terreno DEM nas 4 rodas',
     expect(zRL).toBeGreaterThanOrEqual(100.0);
     expect(zRR).toBeGreaterThanOrEqual(100.4);
 
-    // 3. Subida longitudinal (+50 cm na frente) => pitch negativo (nariz para cima)
+    // 3. Longitudinal uphill (+50 cm at front) => negative pitch (nose up)
     const uphill = computeTerrainPlanePose(
       100.25,
       { fl: 100.5, fr: 100.5, rl: 100.0, rr: 100.0 },
@@ -235,7 +235,7 @@ describe('vehicleRig — setas 3D de aceleração (ax, ay, resultante)', () => {
     expect(latArrow).toBeDefined();
     expect(netArrow).toBeDefined();
 
-    // Velocidade constante / zona morta (< 0.03 G) com vetores ligados => setas ocultas
+    // Constant speed / deadzone (< 0.03 G) with vectors enabled => arrows hidden
     rig.updatePose(makeFrame({ ax: 0.01 * G, ay: -0.01 * G }), SPECS, {
       dtSec: 0,
       showForceVectors: true,
@@ -245,7 +245,7 @@ describe('vehicleRig — setas 3D de aceleração (ax, ay, resultante)', () => {
     expect(latArrow?.visible).toBe(false);
     expect(netArrow?.visible).toBe(false);
 
-    // Toggle desligado => grupo inteiro e setas ocultas mesmo com aceleração forte
+    // Toggle off => entire group and arrows hidden even under strong acceleration
     rig.updatePose(makeFrame({ ax: 0.5 * G, ay: 0.5 * G }), SPECS, {
       dtSec: 0,
       showForceVectors: false,
@@ -267,7 +267,7 @@ describe('vehicleRig — setas 3D de aceleração (ax, ay, resultante)', () => {
     const latArrow = root.getObjectByName('accel_arrow_lat');
     const netArrow = root.getObjectByName('accel_arrow_net');
 
-    // Aceleração frontal +0.3 G => +X (rotation.z ≈ 0)
+    // Forward acceleration +0.3 G => +X (rotation.z ≈ 0)
     rig.updatePose(makeFrame({ ax: 0.3 * G, ay: 0 }), SPECS, {
       dtSec: 0,
       showForceVectors: true,
@@ -278,7 +278,7 @@ describe('vehicleRig — setas 3D de aceleração (ax, ay, resultante)', () => {
     const accelLen = lonShaft?.scale.x ?? 0;
     expect(accelLen).toBeGreaterThan(0);
 
-    // Travagem -0.6 G => -X (rotation.z ≈ Math.PI) com o dobro do comprimento
+    // Braking -0.6 G => -X (rotation.z ≈ Math.PI) with double shaft length
     rig.updatePose(makeFrame({ ax: -0.6 * G, ay: 0 }), SPECS, {
       dtSec: 0,
       showForceVectors: true,
@@ -287,7 +287,7 @@ describe('vehicleRig — setas 3D de aceleração (ax, ay, resultante)', () => {
     expect(lonArrow?.rotation.z).toBeCloseTo(Math.PI, 5);
     expect(lonShaft?.scale.x).toBeCloseTo(accelLen * 2, 4);
 
-    // Curva à esquerda +0.4 G => +Y (rotation.z ≈ +Math.PI / 2)
+    // Left turn +0.4 G => +Y (rotation.z ≈ +Math.PI / 2)
     rig.updatePose(makeFrame({ ax: 0, ay: 0.4 * G }), SPECS, {
       dtSec: 0,
       showForceVectors: true,
@@ -295,7 +295,7 @@ describe('vehicleRig — setas 3D de aceleração (ax, ay, resultante)', () => {
     expect(latArrow?.visible).toBe(true);
     expect(latArrow?.rotation.z).toBeCloseTo(Math.PI / 2, 5);
 
-    // Curva à direita -0.4 G => -Y (rotation.z ≈ -Math.PI / 2)
+    // Right turn -0.4 G => -Y (rotation.z ≈ -Math.PI / 2)
     rig.updatePose(makeFrame({ ax: 0, ay: -0.4 * G }), SPECS, {
       dtSec: 0,
       showForceVectors: true,
@@ -303,7 +303,7 @@ describe('vehicleRig — setas 3D de aceleração (ax, ay, resultante)', () => {
     expect(latArrow?.visible).toBe(true);
     expect(latArrow?.rotation.z).toBeCloseTo(-Math.PI / 2, 5);
 
-    // Travagem + curva à esquerda combinadas (-0.3 G, +0.4 G) => atan2(0.4, -0.3)
+    // Combined braking + left turn (-0.3 G, +0.4 G) => atan2(0.4, -0.3)
     rig.updatePose(makeFrame({ ax: -0.3 * G, ay: 0.4 * G }), SPECS, {
       dtSec: 0,
       showForceVectors: true,

@@ -1,8 +1,8 @@
 /**
- * Issue #11 — Fase 2.2: Interpolador Contínuo 60+ FPS (src/core/interpolator.ts)
- * Destino em telemetry-sim: test/interpolator.test.ts
+ * Issue #11 — Phase 2.2: Continuous 60+ FPS Interpolator (src/core/interpolator.ts)
+ * Target in telemetry-sim: test/interpolator.test.ts
  *
- * Contrato travado por este teste:
+ * Contract locked by this test:
  *   - interpolateShortestAngle(a1Rad: number, a2Rad: number, alpha: number): number
  *   - createInterpolator(track: TelemetryTrackSoA): {
  *       durationSec: number;
@@ -71,7 +71,7 @@ describe('interpolator — interpolateShortestAngle (Bloco F)', () => {
 
 describe('interpolator — createInterpolator (Hermite/Fritsch-Carlson sem overshoot & cursor O(1))', () => {
   it('NÃO gera overshoot (recuo artificial) numa travagem até imobilização completa', () => {
-    // Carro avança até x=10 m e depois pára em x=10 m
+    // Car advances to x=10 m and then stops at x=10 m
     const track = makeTrack([
       { t: 0.0, x: 0, y: 0, speedMs: 25 },
       { t: 0.2, x: 5, y: 0, speedMs: 20 },
@@ -99,14 +99,14 @@ describe('interpolator — createInterpolator (Hermite/Fritsch-Carlson sem overs
 
     const interp = createInterpolator(track);
     const seq = interp.sampleAt(0.3);
-    // Salta para o fim e volta a 0.3 para forçar busca binária
+    // Seek to end and back to 0.3 to force binary search
     interp.sampleAt(0.6);
     const reused = interp.sampleAt(0.3, seq);
 
     expect(reused).toBe(seq);
     expect(reused.x).toBeCloseTo(3.0, 2);
     expect(reused.y).toBeCloseTo(1.5, 2);
-    // Yaw em t=0.3 entre 359° e 3° deve passar perto de 1° (cos ≈ 1)
+    // Yaw at t=0.3 between 359° and 3° must pass near 1° (cos ≈ 1)
     expect(Math.cos(reused.yaw)).toBeGreaterThan(0.99);
   });
 

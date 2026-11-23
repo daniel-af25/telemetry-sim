@@ -1,13 +1,13 @@
 /**
- * Módulo 100% puro de matemática, escalas físicas e colormaps para o Lab Dinâmico ao Vivo
- * (2D Top-Down `topdown.py` e 3D Isométrico `view3d.py`).
+ * 100% pure math, physical scales, and colormaps for the Live Dynamic Lab
+ * (2D Top-Down `topdown.py` and 3D Isometric `view3d.py`).
  *
- * - Zero DOM, zero WebGL, 100% testável em Vitest/Node.js.
- * - Convenção ISO 8855 estrita (`+ax` frente, `+ay` esquerda, `+omegaZ` CCW,
- *   `+roll` lado direito em baixo, `+pitch` nariz em baixo).
- * - Escala métrica unificada `forceScale = FORCE_ARROW_M / maxFz` (m/N) idêntica a `view3d.py`.
+ * - Zero DOM, zero WebGL, 100% testable in Vitest/Node.js.
+ * - Strict ISO 8855 convention (`+ax` forward, `+ay` left, `+omegaZ` CCW,
+ *   `+roll` right side down, `+pitch` nose down).
+ * - Unified metric scale `forceScale = FORCE_ARROW_M / maxFz` (m/N) matching `view3d.py`.
  *
- * Testes:
+ * Tests:
  *   npx vitest run test/ui/labTelemetryMath.test.ts
  */
 import type { SampleFrame } from '../core/interpolator.ts';
@@ -21,7 +21,7 @@ const GRAVITY_MS2 = 9.80665;
 const RAD_TO_DEG = 180 / Math.PI;
 const DEFAULT_MAX_STEER_RAD = (35 * Math.PI) / 180;
 
-// Constantes de visualização fiéis a rallysim-master tools/view3d.py e tools/topdown.py
+// Visualization constants faithful to rallysim-master tools/view3d.py and tools/topdown.py
 export const OVERHANG_M = 0.8;
 export const BODY_WIDTH_MARGIN_M = 0.25;
 export const BODY_TOP_M = 0.75;

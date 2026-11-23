@@ -1,8 +1,8 @@
 /**
- * Contratos de dados partilhados por todo o núcleo headless (`src/core/`).
- * Todos os tipos a jusante de `calibration.ts` operam em SI / ISO 8855 (m, m/s, m/s², rad, rad/s, N).
+ * Shared data contracts across the headless core (`src/core/`).
+ * All modules downstream of `calibration.ts` operate in SI / ISO 8855 (m, m/s, m/s², rad, rad/s, N).
  *
- * Verificação de tipos:
+ * Typecheck:
  *   npm run typecheck
  */
 export type TripMode = 'road' | 'competition';

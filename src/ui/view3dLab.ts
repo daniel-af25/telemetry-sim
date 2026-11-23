@@ -1,17 +1,17 @@
 /**
- * Lab 3D Isométrico / Perspetiva ao Vivo (`src/ui/view3dLab.ts` — Three.js 60 FPS).
- * Réplica interativa em Dark Motorsport de `tools/view3d.py` do `rallysim-master`:
- * - Lazy-init de `THREE.WebGLRenderer` (só cria contexto WebGL quando exibido).
- * - Referencial nativo ISO 8855 (`camera.up.set(0, 0, 1)`), carro na origem local `(0, 0, z)`
- *   para eliminar jitter Float32, grelha móvel de `2 m` e rasto de `4.0 s` pré-alocado.
- * - Câmara dual (`OrthographicCamera` isométrica verdadeira 35.264° / -45° por omissão,
- *   alternável para `PerspectiveCamera` 22° / -60° via botão ou tecla `P`), `Chase` (`C`),
- *   órbita com arrasto de rato e zoom com roda.
- * - Geometria 100% pré-alocada atualizada in-place (zero alocações no loop 60 FPS):
- *   chassis translúcido (`Rz·Ry·Rx`), 4 molas `coolwarm`, 4 rodas com aro `RdYlGn_r` e
- *   raio rotativo `π/2 - spin`, discos de aderência, setas `Fz` azuis outboard, forças
- *   de pneu brancas, velocidade verde, resultante laranja e arco roxo de `yaw_moment`.
- * - Painel HUD lateral fiel a `write_hud` + `input_bars.py` (100% sanitizado via `textContent`).
+ * Live 3D Isometric / Perspective Lab (`src/ui/view3dLab.ts` — Three.js 60 FPS).
+ * Interactive Dark Motorsport replica of `rallysim-master`'s `tools/view3d.py`:
+ * - Lazy-initialized `THREE.WebGLRenderer` (creates WebGL context only when shown).
+ * - Native ISO 8855 frame (`camera.up.set(0, 0, 1)`), car at local origin `(0, 0, z)`
+ *   to eliminate Float32 jitter, moving 2 m grid, and pre-allocated 4.0 s trail.
+ * - Dual camera (`OrthographicCamera` true isometric 35.264° / -45° by default,
+ *   toggleable to `PerspectiveCamera` 22° / -60° via button or `P`), `Chase` (`C`),
+ *   mouse drag orbit and scroll zoom.
+ * - 100% pre-allocated geometry updated in-place (zero allocations in 60 FPS loop):
+ *   translucent chassis (`Rz·Ry·Rx`), 4 `coolwarm` struts, 4 `RdYlGn_r` wheels with
+ *   spinning spoke `π/2 - spin`, grip discs, outboard blue `Fz` arrows, white tire
+ *   force arrows, green velocity, orange net force, and purple `yaw_moment` arc.
+ * - Side HUD panel faithful to `write_hud` + `input_bars.py` (100% sanitized via `textContent`).
  */
 import * as THREE from 'three';
 import type { SampleFrame } from '../core/interpolator.ts';

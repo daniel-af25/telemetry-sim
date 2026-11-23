@@ -1,12 +1,12 @@
 /**
- * Issue #15 — Fase 4.3: Black Box Incident Replay 0.25x (src/ui/blackboxPanel.ts)
- * Destino em telemetry-sim: test/ui/blackboxPanel.test.ts
+ * Issue #15 — Phase 4.3: Black Box Incident Replay 0.25x (src/ui/blackboxPanel.ts)
+ * Target in telemetry-sim: test/ui/blackboxPanel.test.ts
  *
- * Contrato travado por este teste:
+ * Contract locked by this test:
  *   - filterIncidents(incidents, filter: { category?: IncidentCategory | 'all'; pillar?: string | 'all' }): Incident[]
  *   - triggerBlackBoxJump(incident: { elapsedSec: number }, clock: PlaybackClock, store: AppStore): void
- *       Salta para Math.max(0, incident.elapsedSec - 3.0), fixa rate = 0.25,
- *       ativa cameraMode = 'chase' e inicia play().
+ *       Seeks to Math.max(0, incident.elapsedSec - 3.0), locks rate = 0.25,
+ *       activates cameraMode = 'chase', and starts play().
  */
 import { describe, expect, it } from 'vitest';
 import { createAppStore } from '../../src/state/appStore.ts';
@@ -58,7 +58,7 @@ describe('blackboxPanel — filtragem & salto Black Box (t - 3.0 s a 0.25x em Ch
     expect(clock.isPlaying()).toBe(true);
     expect(store.getState().cameraMode).toBe('chase');
 
-    // Incidente aos 1.5 s deve fazer clamp a 0.0 s (nunca tempo negativo!)
+    // Incident at 1.5 s must clamp to 0.0 s (never negative time!)
     triggerBlackBoxJump(sampleIncidents[1]!, clock, store);
     expect(clock.getTimeSec()).toBe(0);
   });

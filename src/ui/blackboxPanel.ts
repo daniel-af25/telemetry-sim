@@ -1,13 +1,13 @@
 /**
- * Painel lateral Black Box Incident Replay (`src/ui/blackboxPanel.ts`):
- * - Lista lateral de incidentes (7 categorias) ordenada por severidade (`points DESC`, `excessRatio DESC`).
- * - Filtros rápidos por categoria ou por um dos 5 Pilares de condução (`PILLAR_CATEGORY_MAP`).
- * - Marcadores numerados sincronizados no mapa MapLibre (com persistência entre mudanças de mapa base).
- * - Ação Black Box Jump: salta para `Math.max(0, t - 3.0)`, ativa `cameraMode = 'chase'`,
- *   fixa taxa `0.25x`, inicia `play()` e destaca a janela `[t - 3 s, t + 2 s]` na timeline.
- * - Renderização 100% sanitizada via `textContent` e `escapeHtml()`.
+ * Black Box Incident Replay side panel (`src/ui/blackboxPanel.ts`):
+ * - Incident list (7 categories) sorted by severity (`points DESC`, `excessRatio DESC`).
+ * - Quick filters by category or Driving Skill Pillar (`PILLAR_CATEGORY_MAP`).
+ * - Numbered markers synchronized on MapLibre (persisting across basemap switches).
+ * - Black Box Jump action: seeks to `Math.max(0, t - 3.0)`, sets `cameraMode = 'chase'`,
+ *   locks `0.25x` rate, starts `play()`, and highlights `[t - 3 s, t + 2 s]` on the timeline.
+ * - 100% sanitized rendering via `textContent` and `escapeHtml()`.
  *
- * Testes:
+ * Tests:
  *   npx vitest run test/ui/blackboxPanel.test.ts
  */
 import type { Feature, FeatureCollection, Point } from 'geojson';

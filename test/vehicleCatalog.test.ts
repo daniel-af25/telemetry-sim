@@ -35,7 +35,7 @@ describe('Vehicle Catalog CSV Ingestion Suite', () => {
     const incompleteVehicle = catalog.get(4);
     expect(incompleteVehicle).toBeDefined();
 
-    // Campos omitidos devem ser undefined ou nulos, nunca NaN
+    // Omitted fields must be undefined or null, never NaN
     expect(incompleteVehicle?.make).toBe('Generic');
     expect(incompleteVehicle?.displacement_cc).toBeUndefined();
     expect(incompleteVehicle?.drag_cd).toBeUndefined();

@@ -1,12 +1,12 @@
 /**
- * Web Worker de processamento de telemetria (`telemetry.worker.ts`).
- * - `LOAD_CATALOG`: lazy-load de `/data/vehicles.index.json` (~286 KB gzip) com índice de busca.
- * - `SEARCH_VEHICLES`: pesquisa instantânea (< 5 ms em 25k registos) por tokens.
- * - `PROCESS_PRIMARY_CSV` / `PROCESS_GHOST_CSV`: executa `pipeline.ts` + `kinematics.ts` + `packToSoA()`
- *   e devolve `TelemetryTrackSoA` via `postMessage(msg, getTransferables(track))` (zero-copy).
- * - `CANCEL`: cancelamento cooperativo entre etapas com eventos `PROGRESS` e `ERROR` limpos.
+ * Telemetry processing Web Worker (`telemetry.worker.ts`).
+ * - `LOAD_CATALOG`: lazy-loads `/data/vehicles.index.json` (~286 KB gzip) with search index.
+ * - `SEARCH_VEHICLES`: instant token search (< 5 ms across 25k entries).
+ * - `PROCESS_PRIMARY_CSV` / `PROCESS_GHOST_CSV`: runs `pipeline.ts` + `kinematics.ts` + `packToSoA()`
+ *   and returns `TelemetryTrackSoA` via `postMessage(msg, getTransferables(track))` (zero-copy).
+ * - `CANCEL`: cooperative cancellation between stages with clean `PROGRESS` and `ERROR` events.
  *
- * Verificação de tipos & build:
+ * Typecheck & build:
  *   npm run typecheck && npm run build
  */
 import { computeKammIndex } from '../core/kamm.ts';

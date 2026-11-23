@@ -1,8 +1,8 @@
 /**
- * Issue #11 — Fase 2.2: Empacotamento SoA Zero-Copy (src/core/soa.ts)
- * Destino em telemetry-sim: test/soa.test.ts
+ * Issue #11 — Phase 2.2: Zero-Copy SoA Packing (src/core/soa.ts)
+ * Target in telemetry-sim: test/soa.test.ts
  *
- * Contrato travado por este teste:
+ * Contract locked by this test:
  *   - TRACK_FLAG: { GPS_VALID: 1, IS_GAP: 2, IS_TUNNEL_DR: 4, IS_SLIP: 8 }
  *   - packToSoA(frames: readonly ProcessedFrameInput[]): TelemetryTrackSoA
  *       Float64Array: t, lat, lon, x, y
@@ -84,9 +84,9 @@ describe('soa — TelemetryTrackSoA & zero-copy transferables', () => {
     expect(soa.lat[0]).toBeCloseTo(41.172, 7);
     expect(soa.fzFR[1]).toBeCloseTo(4700, 1);
 
-    // Bitmask sample 0: apenas GPS_VALID
+    // Sample 0 bitmask: GPS_VALID only
     expect(soa.flags[0]).toBe(TRACK_FLAG.GPS_VALID);
-    // Bitmask sample 1: IS_GAP | IS_TUNNEL_DR | IS_SLIP (sem GPS_VALID)
+    // Sample 1 bitmask: IS_GAP | IS_TUNNEL_DR | IS_SLIP (without GPS_VALID)
     expect(soa.flags[1]).toBe(
       TRACK_FLAG.IS_GAP | TRACK_FLAG.IS_TUNNEL_DR | TRACK_FLAG.IS_SLIP,
     );
@@ -125,7 +125,7 @@ describe('soa — TelemetryTrackSoA & zero-copy transferables', () => {
 
     const transferables = getTransferables(soa);
     expect(transferables.length).toBeGreaterThanOrEqual(20);
-    // Sem referências duplicadas (evita DataCloneError no postMessage)
+    // No duplicate references (prevents DataCloneError in postMessage)
     expect(new Set(transferables).size).toBe(transferables.length);
     for (const buf of transferables) {
       expect(buf).toBeInstanceOf(ArrayBuffer);

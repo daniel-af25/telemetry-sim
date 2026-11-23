@@ -1,16 +1,16 @@
 /**
- * Painel HUD de Telemetria a 60+ FPS em Canvas HiDPI (`src/ui/hudCanvas.ts`):
- * 1. Diagrama G-G Duplo Assimétrico (elipse interior tracejada `accelLimit`/`brakeLimit`/`±latLimit`,
- *    círculo exterior físico `gripLimitG`, rasto dos últimos 2.0 s, clamp visual à borda,
- *    convenção ISO 8855: `+ax` cima, `-ax` baixo, `+ay` esquerda).
- * 2. Widget Fz (4 rodas FL/FR/RL/RR em kN, % utilização de atrito na rampa `RdYlGn_r`,
- *    aviso visual de levantamento de roda `Fz == 0`).
- * 3. Cartão dos 5 Pilares & KPIs instantâneos (`km/h`, `kammIndex`, `roadGradePct`, `steerDeg`, `roll`/`pitch`),
- *    com regra `INSUFFICIENT DATA` (< 1500 amostras ou < 120 s em movimento).
- * 4. Sparkline em tempo real de canais extras (`extraChannels`) + canais internos de fallback.
- * 5. Proteção rigorosa contra XSS: todos os textos de CSV renderizados via `textContent` / `escapeHtml()`.
+ * 60+ FPS HiDPI Canvas Telemetry HUD (`src/ui/hudCanvas.ts`):
+ * 1. Dual Asymmetric G-G Diagram (dashed inner safety ellipse `accelLimit`/`brakeLimit`/`±latLimit`,
+ *    outer physical grip circle `gripLimitG`, last 2.0 s trail, visual edge clamping,
+ *    ISO 8855 convention: `+ax` up, `-ax` down, `+ay` left).
+ * 2. Fz Widget (4 wheels FL/FR/RL/RR in kN, friction utilization % on `RdYlGn_r` ramp,
+ *    visual wheel-lift warning when `Fz == 0`).
+ * 3. 5 Driving Skill Pillars & live KPIs (`km/h`, `kammIndex`, `roadGradePct`, `steerDeg`, `roll`/`pitch`),
+ *    with `INSUFFICIENT DATA` guard (< 1500 samples or < 120 s moving).
+ * 4. Real-time extra-channel sparkline (`extraChannels`) + built-in fallback channels.
+ * 5. Strict XSS protection: all CSV strings rendered via `textContent` / `escapeHtml()`.
  *
- * Testes:
+ * Tests:
  *   npx vitest run test/ui/sanitize.test.ts test/ui/hudCanvas.test.ts
  */
 import type { SampleFrame } from '../core/interpolator.ts';

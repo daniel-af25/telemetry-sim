@@ -1,13 +1,13 @@
 /**
- * Lab 2D Top-Down ao Vivo (`src/ui/topDownLab.ts` — Canvas 2D HiDPI a 60 FPS).
- * Réplica interativa em Dark Motorsport do dashboard `tools/topdown.py` do `rallysim-master`:
- * - Painel principal (esquerda topo): carro à escala, 4 pneus virados por `steerRad`,
- *   discos de aderência `grip * forceScale`, setas de força `(Fx, Fy)`, velocidade (verde),
- *   força resultante (laranja), arco de momento de guinada (roxo), grelha de 2 m e rasto 3.0 s.
- * - Série temporal sincronizada (esquerda base): Yaw rate (°/s), Lateral ay (G), Velocidade (km/h)
- *   com scrub direto por clique/arrasto (`onSeek`).
- * - Coluna direita: Mapa ENU + Diagrama G-G assimétrico, barras `Fz` das 4 rodas, e barras
- *   de inputs (`Acel.`, `Trav.`, `Direção` estilo `input_bars.py`).
+ * Live 2D Top-Down Lab (`src/ui/topDownLab.ts` — 60 FPS HiDPI 2D Canvas).
+ * Interactive Dark Motorsport replica of `rallysim-master`'s `tools/topdown.py` dashboard:
+ * - Main panel (top-left): scaled car, 4 tires steered by `steerRad`,
+ *   grip discs `grip * forceScale`, tire force vectors `(Fx, Fy)`, velocity (green),
+ *   net force (orange), yaw moment arc (purple), 2 m grid, and 3.0 s trail.
+ * - Synchronized time series (bottom-left): Yaw rate (°/s), Lateral ay (G), Speed (km/h)
+ *   with click/drag scrub (`onSeek`).
+ * - Right column: ENU map + asymmetric G-G diagram, 4-wheel `Fz` bars, and driver
+ *   input bars (`Throttle`, `Brake`, `Steer` in `input_bars.py` style).
  */
 import type { SampleFrame } from '../core/interpolator.ts';
 import { TRACK_FLAG, type TelemetryTrackSoA } from '../core/soa.ts';

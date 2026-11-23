@@ -1,9 +1,9 @@
 /**
- * Gravador e exportador nativo de vídeo WebM (2D e 3D) com compositor offscreen `<canvas>`
- * + barra discreta de telemetria (`TELEMETRY-SIM`, modo 2D/3D, velocidade, Kamm, G, declive e tempo).
- * 100% nativo (`MediaRecorder` + `captureStream(30)`), zero dependências externas.
+ * Native WebM video recorder and exporter (2D & 3D) with offscreen `<canvas>` compositor
+ * + compact telemetry bar (`TELEMETRY-SIM`, 2D/3D mode, speed, Kamm, G, grade, and time).
+ * 100% native (`MediaRecorder` + `captureStream(30)`), zero external dependencies.
  *
- * Testes:
+ * Tests:
  *   npx vitest run test/ui/videoRecorder.test.ts
  */
 

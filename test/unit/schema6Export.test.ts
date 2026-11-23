@@ -1,8 +1,8 @@
 /**
- * Issue #17 — Fase 6.2: Exportador Científico # schema=6 (src/core/schema6Export.ts)
- * Destino em telemetry-sim: test/schema6Export.test.ts
+ * Issue #17 — Phase 6.2: Scientific # schema=6 Exporter (src/core/schema6Export.ts)
+ * Target in telemetry-sim: test/unit/schema6Export.test.ts
  *
- * Contrato travado por este teste (100% compatível com rallysim-master view3d.py / topdown.py):
+ * Contract locked by this test (100% compatible with rallysim-master view3d.py / topdown.py):
  *   - exportSchema6Csv(
  *       frames: readonly Schema6SourceFrame[],
  *       specs: ResolvedVehicleSpecs,
@@ -10,9 +10,9 @@
  *       window?: { startSec: number; endSec: number }
  *     ): string
  *
- * Linha 1: # schema=6 dt=... model=2 lf=... lr=... track_front=... track_rear=... cg_height=... wheel_radius=... max_steer=... springs=1 mu=...
- * Linha 2: 40 colunas exatas exigidas por view3d.py e topdown.py.
- * Origem transladada para (time=0, pos.x=0, pos.y=0) em unidades SI estritas.
+ * Line 1: # schema=6 dt=... model=2 lf=... lr=... track_front=... track_rear=... cg_height=... wheel_radius=... max_steer=... springs=1 mu=...
+ * Line 2: exact 40 columns required by view3d.py and topdown.py.
+ * Origin translated to (time=0, pos.x=0, pos.y=0) in strict SI units.
  */
 import { describe, expect, it } from 'vitest';
 import { exportSchema6Csv } from '../../src/core/schema6Export.ts';
@@ -121,7 +121,7 @@ describe('schema6Export — compatibilidade exata com view3d.py / topdown.py', (
     const csv = exportSchema6Csv(frames, specs, limits, { startSec: 100.4, endSec: 101.6 });
     const lines = csv.trim().split(/\r?\n/);
 
-    // Linha 1: metadados obrigatórios de view3d.py
+    // Line 1: mandatory metadata for view3d.py
     const meta = lines[0] ?? '';
     expect(meta.startsWith('# schema=6 ')).toBe(true);
     for (const key of [
@@ -140,11 +140,11 @@ describe('schema6Export — compatibilidade exata com view3d.py / topdown.py', (
       expect(meta).toContain(key);
     }
 
-    // Linha 2: 40 colunas exatas
+    // Line 2: exact 40 columns
     const headers = (lines[1] ?? '').split(',');
     expect(headers).toEqual(EXPECTED_40_COLUMNS);
 
-    // Primeira amostra do recorte deve começar em time=0, pos.x=0, pos.y=0
+    // First clip sample must start at time=0, pos.x=0, pos.y=0
     const firstRow = (lines[2] ?? '').split(',').map(Number);
     expect(firstRow).toHaveLength(40);
     expect(firstRow[0]).toBeCloseTo(0, 6); // time
@@ -152,7 +152,7 @@ describe('schema6Export — compatibilidade exata com view3d.py / topdown.py', (
     expect(firstRow[2]).toBeCloseTo(0, 6); // pos.y
     expect(firstRow[3]).toBeCloseTo(specs.cgHeight, 4); // pos.z
 
-    // Conservação de massa nas 4 rodas e zero NaN em todas as linhas
+    // Mass conservation across all 4 wheels and zero NaN in every row
     for (let r = 2; r < lines.length; r++) {
       const vals = (lines[r] ?? '').split(',').map(Number);
       for (const v of vals) {

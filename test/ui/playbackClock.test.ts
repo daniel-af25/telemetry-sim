@@ -1,12 +1,12 @@
 /**
- * Issue #12 — Fase 3.1: PlaybackClock Mestre 60 FPS (src/state/playbackClock.ts)
- * Destino em telemetry-sim: test/ui/playbackClock.test.ts
+ * Issue #12 — Phase 3.1: Master 60 FPS PlaybackClock (src/state/playbackClock.ts)
+ * Target in telemetry-sim: test/ui/playbackClock.test.ts
  *
- * Contrato travado por este teste:
+ * Contract locked by this test:
  *   - createPlaybackClock(durationSec: number): PlaybackClock
- *       Métodos: play(), pause(), toggle(), seek(tSec), setRate(rate),
+ *       Methods: play(), pause(), toggle(), seek(tSec), setRate(rate),
  *       step(realDeltaSec), getTimeSec(), getRate(), isPlaying(), onTick(cb) => unsubscribe.
- *       Nota: expor step(realDeltaSec) permite testar avanço determinístico sem depender de timers reais!
+ *       Note: exposing step(realDeltaSec) enables deterministic advance testing without real timers!
  */
 import { describe, expect, it, vi } from 'vitest';
 import { createPlaybackClock } from '../../src/state/playbackClock.ts';
@@ -17,13 +17,13 @@ describe('playbackClock — relógio mestre determinístico (0.25x..4x, seek, cl
     expect(clock.getTimeSec()).toBe(0);
     expect(clock.isPlaying()).toBe(false);
 
-    // Em pausa, step() não avança o tempo
+    // While paused, step() does not advance time
     clock.step(1.0);
     expect(clock.getTimeSec()).toBe(0);
 
     clock.play();
     clock.setRate(0.25);
-    clock.step(2.0); // 2 s reais a 0.25x => +0.5 s de telemetria
+    clock.step(2.0); // 2 real s at 0.25x => +0.5 s telemetry time
     expect(clock.getTimeSec()).toBeCloseTo(0.5, 5);
 
     clock.setRate(4.0);
@@ -41,7 +41,7 @@ describe('playbackClock — relógio mestre determinístico (0.25x..4x, seek, cl
 
     clock.seek(9.5);
     clock.play();
-    clock.step(2.0); // ultrapassa 10.0 s
+    clock.step(2.0); // exceeds 10.0 s
 
     expect(clock.getTimeSec()).toBe(10.0);
     expect(clock.isPlaying()).toBe(false);

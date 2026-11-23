@@ -1,12 +1,12 @@
 /**
- * CLI para executar o pipeline completo de telemetria (`runTelemetryPipeline`) sobre CSVs em `tmp/csv/`.
+ * CLI to run the full telemetry pipeline (`runTelemetryPipeline`) on CSVs in `tmp/csv/`.
  *
- * Como executar:
- *   node scripts/runPipeline.ts                                                  # corre todos os *.csv em tmp/csv/
- *   node scripts/runPipeline.ts session_TRIP_20261117_172131_telemetry.csv       # ficheiro em tmp/csv/ (ou caminho completo)
- *   node scripts/runPipeline.ts <ficheiro.csv> recalibrate_raw road              # [calibrationMode] [tripMode]
+ * Usage:
+ *   node scripts/runPipeline.ts                                                  # runs all *.csv in tmp/csv/
+ *   node scripts/runPipeline.ts session_TRIP_20261117_172131_telemetry.csv       # file in tmp/csv/ (or full path)
+ *   node scripts/runPipeline.ts <file.csv> recalibrate_raw road                  # [calibrationMode] [tripMode]
  *
- * Modos disponíveis:
+ * Available modes:
  *   calibrationMode: auto (default) | use_csv_compensated | recalibrate_raw
  *   tripMode       : road (default) | competition
  */

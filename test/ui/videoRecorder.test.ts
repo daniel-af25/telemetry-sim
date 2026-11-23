@@ -1,7 +1,7 @@
 /**
- * Testes unitários do gravador de vídeo nativo (`src/ui/videoRecorder.ts`):
- * seleção de MIME WebM (vp9 -> vp8 -> webm), sanitização de nomes de ficheiro
- * e ciclo completo start() -> stopAndDownload() com mocks leves em Node.
+ * Unit tests for the native video recorder (`src/ui/videoRecorder.ts`):
+ * WebM MIME selection (vp9 -> vp8 -> webm), filename sanitization,
+ * and full start() -> stopAndDownload() lifecycle with lightweight Node mocks.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {

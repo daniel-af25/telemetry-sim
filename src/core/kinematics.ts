@@ -1,8 +1,8 @@
 /**
- * Cinemática ENU (projeção elipsoidal WGS84 <-> ENU), filtro complementar de yaw
- * (ISO 8855 anti-horário a partir de +Este) e dead-reckoning em túneis com loop-closure C0.
+ * ENU kinematics (ellipsoidal WGS84 <-> ENU projection), complementary yaw filter
+ * (ISO 8855 counter-clockwise from +East), and C0 loop-closed tunnel dead-reckoning.
  *
- * Testes:
+ * Tests:
  *   npx vitest run test/kinematics.test.ts
  */
 import type { CalibratedSampleIso } from './types.ts';

@@ -1,10 +1,10 @@
 /**
- * Issue #8 — Fase 1.5f: Pipeline Headless Integrado & Regressão (src/core/pipeline.ts)
- * Destino em telemetry-sim: test/integration/pipeline.test.ts
+ * Issue #8 — Phase 1.5f: Integrated Headless Pipeline & Regression (src/core/pipeline.ts)
+ * Target in telemetry-sim: test/integration/pipeline.test.ts
  *
- * Contrato travado por este teste:
+ * Contract locked by this test:
  *   - runTelemetryPipeline(csvContent: string, options?: PipelineOptions): TelemetryPipelineResult
- *       Orquestra: parseCsv -> resolveVehicleSpecs -> calibrateSamples ->
+ *       Orchestrates: parseCsv -> resolveVehicleSpecs -> calibrateSamples ->
  *       computeDynamicKammLimits -> computeLoadTransfer -> detectIncidents ->
  *       computeDrivingSkillPillars -> summary.
  */
@@ -24,12 +24,12 @@ function buildSyntheticV22Csv(sampleCount: number): string {
   for (let i = 0; i < sampleCount; i++) {
     const ms = baseMs + i * 200;
     const elapsed = (i * 0.2).toFixed(3);
-    const speedKmh = i < 25 ? 0 : 45.0; // 5 s parado para tara + condução normal a 45 km/h
+    const speedKmh = i < 25 ? 0 : 45.0; // 5 s stationary tare + normal driving at 45 km/h
     const speedMs = speedKmh / 3.6;
     const lat = (41.172 + i * 0.00002).toFixed(7);
     const lon = (-8.548 - i * 0.00001).toFixed(7);
     const distKm = ((Math.max(0, i - 25) * 0.2 * 12.5) / 1000).toFixed(5);
-    // Curva suave à esquerda entre amostras 60..75: +0.20 G ISO => LABSIS accel_lat_comp = -0.20
+    // Gentle left turn across samples 60..75: +0.20 G ISO => LABSIS accel_lat_comp = -0.20
     const inCurve = i >= 60 && i < 75;
     const latComp = inCurve ? -0.2 : 0.0;
     const gzDps = inCurve ? ((0.2 * 9.80665) / 12.5) * (180 / Math.PI) : 0.0;
@@ -79,7 +79,7 @@ function buildSyntheticV22Csv(sampleCount: number): string {
 
 describe('integration — runTelemetryPipeline (v2.2 5 Hz ponta a ponta)', () => {
   it('processa viagem válida (>= 1500 amostras e >= 120 s), conserva massa e não gera falsos slip', () => {
-    const csv = buildSyntheticV22Csv(1550); // 310 s totais, 305 s em movimento
+    const csv = buildSyntheticV22Csv(1550); // 310 s total, 305 s moving
     const result = runTelemetryPipeline(csv, {
       tripMode: 'road',
       calibrationMode: 'recalibrate_raw',
@@ -91,17 +91,17 @@ describe('integration — runTelemetryPipeline (v2.2 5 Hz ponta a ponta)', () =>
     expect(result.summary.isSufficientData).toBe(true);
     expect(result.summary.maxMassConservationErrorN).toBeLessThan(1e-3);
 
-    // Condução normal sem derrapagem => zero incidentes de slip
+    // Normal driving without slip => zero slip incidents
     const slipIncidents = result.incidents.filter((inc) => inc.category === 'slip');
     expect(slipIncidents).toHaveLength(0);
 
-    // 5 Pilares calculados com score máximo numa condução limpa
+    // 5 Pillars computed with top score on clean driving
     expect(result.pillars).toHaveLength(5);
     expect(result.summary.finalScore).toBeGreaterThanOrEqual(95);
   });
 
   it('marca isSufficientData=false quando a viagem tem < 1500 amostras', () => {
-    const csv = buildSyntheticV22Csv(100); // apenas 20 s
+    const csv = buildSyntheticV22Csv(100); // only 20 s
     const result = runTelemetryPipeline(csv, { tripMode: 'road' });
 
     expect(result.summary.isSufficientData).toBe(false);
@@ -180,7 +180,7 @@ describe('integration — runTelemetryPipeline (v2.2 5 Hz ponta a ponta)', () =>
 
     expect(result.calibrationStats.method).toBe('moving_median_tare');
     expect(result.summary.maxMassConservationErrorN).toBeLessThan(1e-3);
-    // Elimina a travagem fantasma de -0.128 G no arranque em movimento
+    // Eliminates phantom -0.128 G braking on moving start
     const startAxG = (result.samplesIso[0]?.ax ?? -99) / 9.80665;
     expect(startAxG).toBeGreaterThan(-0.10);
   });

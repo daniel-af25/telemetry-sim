@@ -1,12 +1,12 @@
 /**
- * Orquestrador do Lab Dinâmico ao Vivo 2D/3D (`src/ui/labOverlay.ts`):
- * - Monta `.lab-overlay` entre `.top-bar` (`z-index: 20`) e `.timeline-dock` (`z-index: 20`),
- *   mantendo controlos superiores e timeline sempre acessíveis.
- * - Comuta instantaneamente entre `topDownLab` (`is3D === false`) e `view3dLab` (`is3D === true`)
- *   sempre que `state.is3D` muda, preservando o instante `t` e a reprodução a 60 FPS.
- * - Controlos contextuais no cabeçalho interno (2D: Seguir/Trajeto + 10/14/22 m;
- *   3D: Isométrico/Perspetiva, Chase, Reset Câmara, Exagero 1×/4×) + atalhos `Esc`, `C`, `P`.
- * - Zero custo de CPU/GPU quando fechado (`!isOpen`).
+ * Live 2D/3D Dynamic Lab Orchestrator (`src/ui/labOverlay.ts`):
+ * - Mounts `.lab-overlay` between `.top-bar` (`z-index: 20`) and `.timeline-dock` (`z-index: 20`),
+ *   keeping top controls and timeline always accessible.
+ * - Switches seamlessly between `topDownLab` (`is3D === false`) and `view3dLab` (`is3D === true`)
+ *   whenever `state.is3D` changes, preserving current time `t` and 60 FPS playback.
+ * - Contextual controls in the inner header (2D: Follow/Full track + 10/14/22 m;
+ *   3D: Isometric/Perspective, Chase, Reset Camera, Exaggerate 1×/4×) + `Esc`, `C`, `P` shortcuts.
+ * - Zero CPU/GPU cost when closed (`!isOpen`).
  */
 import type { SampleFrame } from '../core/interpolator.ts';
 import type { TelemetryTrackSoA } from '../core/soa.ts';

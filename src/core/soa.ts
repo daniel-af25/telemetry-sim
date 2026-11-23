@@ -1,8 +1,8 @@
 /**
- * Empacotamento Structure-of-Arrays (SoA) em TypedArrays contíguos (`TelemetryTrackSoA`)
- * para transferência zero-copy entre Web Worker e main thread via `postMessage(msg, transferables)`.
+ * Structure-of-Arrays (SoA) packing into contiguous TypedArrays (`TelemetryTrackSoA`)
+ * for zero-copy transfer between Web Worker and main thread via `postMessage(msg, transferables)`.
  *
- * Testes:
+ * Tests:
  *   npx vitest run test/soa.test.ts
  */
 

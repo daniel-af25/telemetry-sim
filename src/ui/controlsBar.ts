@@ -1,7 +1,7 @@
 /**
- * Barra superior de telemetria, painel lateral retrátil (CSV drag-and-drop,
- * autocomplete de 25k veículos, controlos What-If) e dock inferior de timeline 60 FPS.
- * Todas as strings dinâmicas usam exclusivamente `textContent` ou `escapeHtml()`.
+ * Top telemetry bar, collapsible left panel (CSV drag-and-drop,
+ * 25k vehicle autocomplete, What-If controls), and bottom 60 FPS timeline dock.
+ * All dynamic strings use `textContent` or `escapeHtml()` exclusively.
  */
 import type { SampleFrame } from '../core/interpolator.ts';
 import type { TripMode } from '../core/types.ts';
@@ -169,7 +169,7 @@ export function createControlsBar(
   legendWrap.append(legendMin, legendBar, legendMax);
   ribbonWrap.append(ribbonSelect, legendWrap);
 
-  // Basemap selector (Escuro 3D | Satélite | Vetorial)
+  // Basemap selector (Dark 3D | Satellite | Vector)
   const basemapGroup = el('div', 'segmented-group');
   basemapGroup.setAttribute('role', 'group');
   basemapGroup.setAttribute('aria-label', 'Mapa base');
@@ -453,7 +453,7 @@ export function createControlsBar(
     }, 180);
   });
 
-  // Section C0: Visualização 3D (exagero de suspensão 1x..6x + vetores físicos Fz/aderência)
+  // Section C0: 3D Visualization (1x..6x suspension exaggeration + Fz/grip 3D vectors)
   const visual3DSection = el('section', 'panel-section');
   visual3DSection.append(el('h2', 'panel-heading', 'VISUALIZAÇÃO 3D'));
 

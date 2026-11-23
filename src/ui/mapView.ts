@@ -1,11 +1,11 @@
 /**
- * Componente de mapa MapLibre GL 2D/3D com 3 mapas base gratuitos (Escuro 3D, Satélite 3D
- * Esri World Imagery, Vetorial OpenFreeMap Liberty), terreno 3D DEM (AWS Terrarium),
- * edifícios 3D extrudidos (`fill-extrusion`), hillshade, luz e céu atmosférico,
- * fallback resiliente offline, Telemetry Ribbon quantizado (`RdYlGn_r`), camada
- * tracejada para túneis (`IS_TUNNEL_DR`) e marcador animado do veículo a 60 FPS.
+ * MapLibre GL 2D/3D map component with 3 free basemaps (Dark 3D, Satellite 3D
+ * Esri World Imagery, Vector OpenFreeMap Liberty), 3D DEM terrain (AWS Terrarium),
+ * 3D extruded buildings (`fill-extrusion`), hillshade, directional light & sky atmosphere,
+ * resilient offline fallback, quantized Telemetry Ribbon (`RdYlGn_r`), dashed tunnel layer
+ * (`IS_TUNNEL_DR`), and animated 60 FPS vehicle marker.
  *
- * Testes:
+ * Tests:
  *   npx vitest run test/ui/mapView.test.ts
  */
 import * as maplibregl from 'maplibre-gl';

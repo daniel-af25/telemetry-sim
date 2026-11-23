@@ -12,7 +12,7 @@ const golfGti: VehicleCatalogEntry = {
   power_hp: 245,
   drivetrain: 'FWD',
   weight_kg: 1463,
-  gross_weight_kg: 1930, // GVWR homologado — NÃO deve ser usado como massa em marcha
+  gross_weight_kg: 1930, // homologated GVWR — MUST NOT be used as running mass
   tire_size: '225/40 R18',
 };
 
@@ -72,14 +72,14 @@ describe('resolveVehicleSpecs', () => {
     expect(suv.geometrySource).toBe('estimated');
     expect(coupe.geometrySource).toBe('estimated');
 
-    // Altura do CG: Coupe < Hatchback < SUV
+    // CG height: Coupe < Hatchback < SUV
     expect(coupe.cgHeight).toBeLessThan(hatch.cgHeight);
     expect(hatch.cgHeight).toBeLessThan(suv.cgHeight);
 
-    // Distribuição de peso dianteira: FWD mais carregado à frente do que Coupe RWD
+    // Front weight distribution: FWD more front-heavy than Coupe RWD
     expect(hatch.frontWeightRatio).toBeGreaterThan(coupe.frontWeightRatio);
 
-    // Via do SUV >= Hatchback
+    // SUV track >= Hatchback
     expect(suv.trackF).toBeGreaterThanOrEqual(hatch.trackF);
   });
 

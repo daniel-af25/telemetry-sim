@@ -1,11 +1,11 @@
 /**
- * Abstração `VehicleRig` + implementação procedural 3D (`createProceduralVehicleRig`)
- * em Three.js com convenção ISO 8855 (`+X` frente, `+Y` esquerda, `+Z` cima),
- * assentamento exato em `z = 0` (base da banda de rodagem dos 4 pneus), direção nas
- * mangas dianteiras, rotação acumulada `∫(u/R)dt`, suspensão exagerada `Rz Ry Rx`
- * (idêntica a `view3d.py`) e vetores opcionais de carga `Fz` + discos de aderência.
+ * `VehicleRig` abstraction + 3D procedural implementation (`createProceduralVehicleRig`)
+ * in Three.js with ISO 8855 convention (`+X` forward, `+Y` left, `+Z` up),
+ * exact ground contact at `z = 0` (bottom of all 4 tire treads), front steering knuckles,
+ * accumulated wheel spin `∫(u/R)dt`, exaggerated `Rz Ry Rx` suspension (matching `view3d.py`),
+ * optional `Fz` load vectors + grip discs + dynamic acceleration arrows.
  *
- * Testes:
+ * Tests:
  *   npx vitest run test/ui/vehicleRig.test.ts
  */
 import * as THREE from 'three';

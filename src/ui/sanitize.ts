@@ -1,8 +1,8 @@
 /**
- * Utilitário de sanitização HTML para proteção contra XSS em strings vindas de CSV,
- * catálogo de veículos ou metadados de sessão (`# key=value`).
+ * HTML sanitization utility for XSS protection on strings coming from CSV,
+ * vehicle catalog, or session metadata (`# key=value`).
  *
- * Testes:
+ * Tests:
  *   npx vitest run test/ui/sanitize.test.ts
  */
 

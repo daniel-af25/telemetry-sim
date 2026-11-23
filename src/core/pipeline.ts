@@ -1,9 +1,9 @@
 /**
- * Orquestrador headless ponta a ponta (`runTelemetryPipeline`):
+ * End-to-end headless orchestrator (`runTelemetryPipeline`):
  * `parseCsv -> resolveVehicleSpecs -> calibrateSamples -> computeDynamicKammLimits
  *  -> computeLoadTransfer -> detectIncidents -> computeDrivingSkillPillars -> summary`.
  *
- * Testes & execução CLI:
+ * Tests & CLI execution:
  *   npx vitest run test/integration/pipeline.test.ts
  *   node scripts/runPipeline.ts
  */

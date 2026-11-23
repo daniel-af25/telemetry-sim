@@ -1,8 +1,8 @@
 /**
- * Issue #23 — Fase 1.5e: Incidentes (7 Categorias), Slip ISO & 5 Pilares (src/core/scoring.ts)
- * Destino em telemetry-sim: test/scoring.test.ts
+ * Issue #23 — Phase 1.5e: Incidents (7 Categories), ISO Slip & 5 Pillars (src/core/scoring.ts)
+ * Target in telemetry-sim: test/scoring.test.ts
  *
- * Contrato travado por este teste:
+ * Contract locked by this test:
  *   - evaluateIncidentSlip(ayIsoMs2, speedMs, omegaZRadS): { isSlip: boolean; slipResidualG: number }
  *   - selectDebouncedIncident<T extends IncidentCandidate>(events: readonly T[]): T
  *   - detectIncidents(samples: readonly CalibratedSampleIso[], limits: KammLimits): Incident[]
@@ -12,7 +12,7 @@
  *       effectiveDistanceKm: number
  *     ): DrivingSkillPillar[]
  *   - hasSufficientTelemetry(sampleCount: number, movingDurationSec: number): boolean
- *       Regra aprovada: sampleCount >= 1500 (5 min a 5 Hz) E movingDurationSec >= 120 s.
+ *       Approved rule: sampleCount >= 1500 (5 min at 5 Hz) AND movingDurationSec >= 120 s.
  */
 import { describe, expect, it } from 'vitest';
 import {
@@ -68,11 +68,11 @@ describe('scoring — evaluateIncidentSlip (sinal ISO 8855 preservado)', () => {
   });
 
   it('NÃO gera falso positivo em ruído baixo ou abaixo de 25 km/h (6.94 m/s)', () => {
-    // Pequeno ruído de sinais opostos: residual = |0.5 - 15*(-0.02)| / g = 0.08 G < 0.35 G
+    // Small noise with opposite signs: residual = |0.5 - 15*(-0.02)| / g = 0.08 G < 0.35 G
     expect(evaluateIncidentSlip(0.5, 15.0, -0.02).isSlip).toBe(false);
-    // Velocidade baixa (< 25 km/h) nunca dispara slip
+    // Low speed (< 25 km/h) never triggers slip
     expect(evaluateIncidentSlip(5.0, 5.0, -0.5).isSlip).toBe(false);
-    // Curva normal coerente: ay = u * omegaZ
+    // Coherent normal turn: ay = u * omegaZ
     expect(evaluateIncidentSlip(4.5, 15.0, 0.3).isSlip).toBe(false);
   });
 });
@@ -93,7 +93,7 @@ describe('scoring — selectDebouncedIncident & detectIncidents (7 categorias + 
   });
 
   it('classifica todas as 7 categorias (braking, acceleration, lateral, combined_brake, combined_traction, bump, slip)', () => {
-    // Separamos cada evento por 2.0 s (> cooldown 1.0 s) para gerar 7 clusters distintos
+    // Separate each event by 2.0 s (> 1.0 s cooldown) to generate 7 distinct clusters
     const samples: CalibratedSampleIso[] = [];
     const pushQuiet = (count: number) => {
       for (let k = 0; k < count; k++) samples.push(isoSample(samples.length));
@@ -105,7 +105,7 @@ describe('scoring — selectDebouncedIncident & detectIncidents (7 categorias + 
     // 2. Pure acceleration (+0.65 G > 0.45)
     samples.push(isoSample(samples.length, { ax: 0.65 * G }));
     pushQuiet(8);
-    // 3. Pure lateral (+0.70 G > 0.50; omegaZ coerente para não ser slip)
+    // 3. Pure lateral (+0.70 G > 0.50; coherent omegaZ so it is not slip)
     samples.push(isoSample(samples.length, { ay: 0.7 * G, omegaZ: (0.7 * G) / 15 }));
     pushQuiet(8);
     // 4. Combined brake (normLon=0.8, normLat=0.8 => kamm=1.13)
@@ -134,7 +134,7 @@ describe('scoring — selectDebouncedIncident & detectIncidents (7 categorias + 
       }),
     );
     pushQuiet(8);
-    // 7. Slip puro (dentro do Kamm mas contra-brecagem severa)
+    // 7. Pure slip (within Kamm but severe counter-steering)
     samples.push(
       isoSample(samples.length, {
         ay: 0.3 * G,
@@ -161,7 +161,7 @@ describe('scoring — selectDebouncedIncident & detectIncidents (7 categorias + 
   it('fecha cluster aberto quando ocorre uma lacuna isGap=true (dt > 1.0 s)', () => {
     const samples: CalibratedSampleIso[] = [
       isoSample(0, { ax: -0.7 * G }),
-      isoSample(1, { ax: -0.72 * G, isGap: true }), // lacuna fecha cluster 0 e abre cluster 1
+      isoSample(1, { ax: -0.72 * G, isGap: true }), // gap closes cluster 0 and opens cluster 1
     ];
 
     const incidents = detectIncidents(samples, LIMITS);
@@ -173,7 +173,7 @@ describe('scoring — 5 Pilares & Regra de Suficiência (>= 1500 amostras E >= 1
   it('calcula os 5 Pilares sem dupla contagem e ignora jerk através de lacunas isGap', () => {
     const samples: CalibratedSampleIso[] = [
       isoSample(0, { ax: 0.0, isGap: false }),
-      isoSample(1, { ax: 0.5 * G, isGap: true }), // Δax/dt = 2.5 G/s mas é isGap => NÃO deve contar harshShift!
+      isoSample(1, { ax: 0.5 * G, isGap: true }), // Δax/dt = 2.5 G/s but isGap => MUST NOT count as harshShift!
       isoSample(2, { ax: 0.5 * G, isGap: false }),
     ];
 
@@ -196,12 +196,12 @@ describe('scoring — 5 Pilares & Regra de Suficiência (>= 1500 amostras E >= 1
     expect(pillars).toHaveLength(5);
 
     const byName = Object.fromEntries(pillars.map((p) => [p.name, p]));
-    // Apenas BRAKING DISCIPLINE sofre dedução (100 - 4*2.5*1.0 = 90)
+    // Only BRAKING DISCIPLINE receives a deduction (100 - 4*2.5*1.0 = 90)
     expect(byName['BRAKING DISCIPLINE']?.score).toBe(90);
     expect(byName['CORNERING STABILITY']?.score).toBe(100);
     expect(byName['TRACTION CONTROL']?.score).toBe(100);
     expect(byName['CHASSIS CARE']?.score).toBe(100);
-    // Powertrain não foi penalizado pelo salto na lacuna isGap
+    // Powertrain was not penalized by the jump across the isGap gap
     expect(byName['POWERTRAIN SYMPATHY']?.score).toBe(100);
   });
 

@@ -1,11 +1,11 @@
 /**
- * Interpolador contínuo 60+ FPS sobre `TelemetryTrackSoA` (Bloco F).
- * - Posição `(x, y)`: spline cúbica de Hermite com tangentes monótonas (Fritsch-Carlson, sem overshoot).
- * - Ângulos (`yaw`, `steerRad`): `interpolateShortestAngle` (caminho curto em 359° -> 1° e -179° -> +179°).
- * - Cursor deslizante O(1) em reprodução sequencial com fallback para busca binária O(log n) em seek.
- * - Suporta `sampleAt(tSec, outFrame?)` com zero alocações por frame.
+ * Continuous 60+ FPS interpolator over `TelemetryTrackSoA` (Block F).
+ * - Position `(x, y)`: cubic Hermite spline with monotone tangents (Fritsch-Carlson, no overshoot).
+ * - Angles (`yaw`, `steerRad`): `interpolateShortestAngle` (shortest path across 359° -> 1° and -179° -> +179°).
+ * - O(1) sliding cursor during sequential playback with O(log n) binary-search fallback on seek.
+ * - Supports `sampleAt(tSec, outFrame?)` with zero per-frame allocations.
  *
- * Testes:
+ * Tests:
  *   npx vitest run test/interpolator.test.ts
  */
 import { TRACK_FLAG, type TelemetryTrackSoA } from './soa.ts';

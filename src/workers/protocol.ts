@@ -1,10 +1,10 @@
 /**
- * Protocolo tipado de mensagens entre a main thread e `src/workers/telemetry.worker.ts`.
- * Suporta carregamento lazy do catálogo de veículos, pesquisa < 5 ms em 25k registos,
- * processamento zero-copy (`TelemetryTrackSoA`) para viagem primária e Ghost Car (Fase 6),
- * progresso por etapa e cancelamento limpo.
+ * Typed message protocol between the main thread and `src/workers/telemetry.worker.ts`.
+ * Supports lazy-loading the vehicle catalog, < 5 ms search over 25k entries,
+ * zero-copy processing (`TelemetryTrackSoA`) for primary trip and Ghost Car,
+ * per-stage progress reporting, and clean cancellation.
  *
- * Verificação de tipos:
+ * Typecheck:
  *   npm run typecheck
  */
 import type { CalibrationStats } from '../core/calibration.ts';

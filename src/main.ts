@@ -1,8 +1,8 @@
 /**
- * Ponto de entrada da aplicação 2D/3D (`telemetry-sim`):
- * liga o Web Worker (`telemetry.worker.ts`), o estado reativo (`AppStore`),
- * o relógio mestre a 60 FPS (`PlaybackClock`), o mapa MapLibre 3D DEM (`mapView.ts`),
- * o gravador de vídeo nativo (`videoRecorder.ts`) e a barra de controlos (`controlsBar.ts`).
+ * Application entry point for the 2D/3D telemetry simulator (`telemetry-sim`):
+ * wires the Web Worker (`telemetry.worker.ts`), reactive store (`AppStore`),
+ * master 60 FPS clock (`PlaybackClock`), MapLibre 3D DEM map (`mapView.ts`),
+ * native video recorder (`videoRecorder.ts`), and controls bar (`controlsBar.ts`).
  */
 import './style.css';
 import { createInterpolator, type SampleFrame } from './core/interpolator.ts';

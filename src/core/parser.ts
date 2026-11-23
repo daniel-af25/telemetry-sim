@@ -1,9 +1,9 @@
 /**
- * Parser multi-formato de CSVs de telemetria (`labsis_v22_export` 33 colunas e `generic_iso`).
- * Preserva linhas de túnel (`lat/lon` vazios ou 0,0 -> `gpsValid: false`), aplica deteção robusta
- * de mili-G (mediana |accelZ| > 100 || p95 xy > 15), filtro de picos e descoberta de `extraChannels`.
+ * Multi-format telemetry CSV parser (`labsis_v22_export` 33 columns and `generic_iso`).
+ * Preserves tunnel rows (empty or 0,0 `lat/lon` -> `gpsValid: false`), applies robust
+ * milli-G detection (median |accelZ| > 100 || p95 xy > 15), spike filtering, and `extraChannels` discovery.
  *
- * Testes:
+ * Tests:
  *   npx vitest run test/parser.test.ts
  */
 import { splitCsvLine } from './csvUtils.ts';

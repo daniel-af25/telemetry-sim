@@ -1,11 +1,11 @@
 /**
- * Issue #12 — Fase 3.1: AppStore Tipado Reativo (src/state/appStore.ts)
- * Destino em telemetry-sim: test/ui/appStore.test.ts
+ * Issue #12 — Phase 3.1: Reactive Typed AppStore (src/state/appStore.ts)
+ * Target in telemetry-sim: test/ui/appStore.test.ts
  *
- * Contrato travado por este teste:
+ * Contract locked by this test:
  *   - createAppStore(initial?: Partial<AppState>): AppStore
- *       Métodos: getState(), setState(partial), subscribe(listener) => unsubscribe
- *       Campos mínimos em AppState: tripMode ('road' | 'competition'), cameraMode ('chase' | 'topdown' | 'free'),
+ *       Methods: getState(), setState(partial), subscribe(listener) => unsubscribe
+ *       Minimum fields in AppState: tripMode ('road' | 'competition'), cameraMode ('chase' | 'topdown' | 'free'),
  *       ribbonMetric ('kammIndex' | 'speed' | 'ay' | 'ax' | 'roadGradePct'), surfaceGrip, exaggerate.
  */
 import { describe, expect, it, vi } from 'vitest';
@@ -26,7 +26,7 @@ describe('appStore — estado frio tipado e pub/sub', () => {
     expect(store.getState().ribbonMetric).toBe('speed');
     expect(listener).toHaveBeenCalledTimes(1);
 
-    // Após unsubscribe, não recebe mais notificações
+    // After unsubscribe, receives no further notifications
     unsub();
     store.setState({ tripMode: 'competition' });
     expect(store.getState().tripMode).toBe('competition');

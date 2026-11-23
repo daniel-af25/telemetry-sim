@@ -1,7 +1,7 @@
 /**
- * Issue #13 — Fase 3.3: Telemetry Ribbon GeoJSON (src/ui/mapView.ts)
- * Valida quantização RdYlGn_r, fusão de segmentos contíguos, separação de túneis
- * (`TRACK_FLAG.IS_TUNNEL_DR`), quebras `TRACK_FLAG.IS_GAP` e cálculo de `bounds`.
+ * Issue #13 — Phase 3.3: Telemetry Ribbon GeoJSON (src/ui/mapView.ts)
+ * Validates RdYlGn_r quantization, contiguous segment merging, tunnel separation
+ * (`TRACK_FLAG.IS_TUNNEL_DR`), `TRACK_FLAG.IS_GAP` breaks, and `bounds` computation.
  */
 import { describe, expect, it } from 'vitest';
 import { packToSoA, type ProcessedFrameInput } from '../../src/core/soa.ts';
@@ -45,17 +45,17 @@ function makeSoA(
 describe('mapView — buildTelemetryRibbonGeoJson (RdYlGn_r & IS_TUNNEL_DR)', () => {
   it('quantiza segmentos em RdYlGn_r (verde -> vermelho) e funde segmentos adjacentes no mesmo escalão', () => {
     const soa = makeSoA([
-      // 3 pontos seguidos em regime baixo (bin 0 => verde)
+      // 3 consecutive points in low regime (bin 0 => green)
       { t: 0.0, lat: 41.15, lon: -8.61, kammIndex: 0.02 },
       { t: 0.2, lat: 41.1501, lon: -8.61, kammIndex: 0.02 },
       { t: 0.4, lat: 41.1502, lon: -8.61, kammIndex: 0.02 },
-      // Pico severo (kammIndex >= 1.2 => último bin vermelho)
+      // Severe peak (kammIndex >= 1.2 => last red bin)
       { t: 0.6, lat: 41.1503, lon: -8.61, kammIndex: 1.25 },
     ]);
 
     const res = buildTelemetryRibbonGeoJson(soa, 'kammIndex');
     expect(res.tunnels.features).toHaveLength(0);
-    // 2 segmentos baixos fundidos numa única LineString (3 vértices) + 1 segmento de pico (2 vértices)
+    // 2 low segments merged into one LineString (3 vertices) + 1 peak segment (2 vertices)
     expect(res.ribbon.features).toHaveLength(2);
 
     const lowSeg = res.ribbon.features[0];
@@ -75,29 +75,29 @@ describe('mapView — buildTelemetryRibbonGeoJson (RdYlGn_r & IS_TUNNEL_DR)', ()
 
   it('separa segmentos com IS_TUNNEL_DR para a camada tunnels e respeita quebras IS_GAP', () => {
     const soa = makeSoA([
-      // Superfície antes do túnel
+      // Surface before tunnel
       { t: 0.0, lat: 41.16, lon: -8.62, speedMs: 10, isTunnelDr: false },
       { t: 0.2, lat: 41.1601, lon: -8.62, speedMs: 10, isTunnelDr: false },
-      // Trecho em túnel (dead-reckoning)
+      // Tunnel section (dead-reckoning)
       { t: 0.4, lat: 41.1602, lon: -8.62, speedMs: 10, isTunnelDr: true, gpsValid: false },
       { t: 0.6, lat: 41.1603, lon: -8.62, speedMs: 10, isTunnelDr: true, gpsValid: false },
-      // Saída do túnel
+      // Tunnel exit
       { t: 0.8, lat: 41.1604, lon: -8.62, speedMs: 10, isTunnelDr: false },
-      // Lacuna temporal > 1.0 s (não deve ligar ao ponto anterior)
+      // Temporal gap > 1.0 s (must not connect to previous point)
       { t: 5.0, lat: 41.17, lon: -8.63, speedMs: 30, isGap: true, isTunnelDr: false },
       { t: 5.2, lat: 41.1701, lon: -8.63, speedMs: 30, isGap: false, isTunnelDr: false },
     ]);
 
     const res = buildTelemetryRibbonGeoJson(soa, 'speed');
 
-    // Túnel tem os segmentos contíguos que tocam amostras IS_TUNNEL_DR
+    // Tunnel has contiguous segments touching IS_TUNNEL_DR samples
     expect(res.tunnels.features).toHaveLength(1);
     expect(res.tunnels.features[0]?.properties.isTunnel).toBe(true);
     expect(res.tunnels.features[0]?.geometry.coordinates.length).toBeGreaterThanOrEqual(3);
 
-    // Superfície tem 2 segmentos separados (antes do túnel e depois da lacuna IS_GAP)
+    // Surface has 2 separate segments (before tunnel and after IS_GAP break)
     expect(res.ribbon.features).toHaveLength(2);
-    // Velocidade pós-lacuna (30 m/s = 108 km/h) tem bin superior à pré-túnel (36 km/h)
+    // Post-gap speed (30 m/s = 108 km/h) has a higher bin than pre-tunnel (36 km/h)
     const preBin = res.ribbon.features[0]?.properties.bin ?? -1;
     const postBin = res.ribbon.features[1]?.properties.bin ?? -1;
     expect(postBin).toBeGreaterThan(preBin);

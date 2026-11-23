@@ -1,9 +1,9 @@
 /**
- * Compila o catálogo bruto `data/vehicles.csv` (~25k veículos) num índice JSON compacto
- * (`public/data/vehicles.index.json`, ~286 KB gzip) pronto para lazy-load no Web Worker.
- * Usa apenas massa em ordem de marcha (`weight_kg`), nunca `gross_weight_kg` (GVWR).
+ * Compiles the raw `data/vehicles.csv` catalog (~25k vehicles) into a compact JSON index
+ * (`public/data/vehicles.index.json`, ~286 KB gzip) ready for lazy-loading in the Web Worker.
+ * Uses only running curb mass (`weight_kg`), never `gross_weight_kg` (GVWR).
  *
- * Como executar:
+ * Usage:
  *   npm run build:catalog
  *   node scripts/buildVehicleIndex.ts
  */

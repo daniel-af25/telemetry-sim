@@ -1,9 +1,9 @@
 /**
- * Motor de incidentes (7 categorias), deteção de derrapagem ISO 8855 (`evaluateIncidentSlip`),
- * debounce temporal gap-safe (1.0 s), 5 Pilares de condução (zero dupla contagem),
- * score global (A+..D) e regra de suficiência (`>= 1500` amostras E `>= 120 s` em movimento).
+ * Incident engine (7 categories), ISO 8855 yaw slip detection (`evaluateIncidentSlip`),
+ * gap-safe temporal debouncing (1.0 s), 5 Driving Skill Pillars (zero double-counting),
+ * overall score (A+..D), and data sufficiency rule (`>= 1500` samples AND `>= 120 s` moving).
  *
- * Testes:
+ * Tests:
  *   npx vitest run test/scoring.test.ts
  */
 import { computeKammIndex } from './kamm.ts';

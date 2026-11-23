@@ -1,10 +1,10 @@
 /**
- * Issue #16 — Fase 5.2: Sanitização XSS (src/ui/sanitize.ts)
- * Destino em telemetry-sim: test/ui/sanitize.test.ts
+ * Issue #16 — Phase 5.2: XSS Sanitization (src/ui/sanitize.ts)
+ * Target in telemetry-sim: test/ui/sanitize.test.ts
  *
- * Contrato travado por este teste:
+ * Contract locked by this test:
  *   - escapeHtml(value: unknown): string
- *       Escapa &, <, >, ", ' e trata null/undefined como ''.
+ *       Escapes &, <, >, ", ' and treats null/undefined as ''.
  */
 import { describe, expect, it } from 'vitest';
 import { escapeHtml } from '../../src/ui/sanitize.ts';

@@ -1,9 +1,9 @@
 /**
- * Transferência de carga quase-estática nas 4 rodas (`Fz`), direção cinemática Bloco C
- * (rampa `w_u`, `max(u, 1.0)`, clamp `±maxSteerRad`), atitude ISO 8855 (`rollRad`, `pitchRad`),
- * forças horizontais por roda (`Fx`, `Fy`) e momento de guinada (`yawMoment`, N·m).
+ * Quasi-static 4-wheel load transfer (`Fz`), Block C kinematic steering
+ * (`w_u` ramp, `max(u, 1.0)`, `±maxSteerRad` clamp), ISO 8855 attitude (`rollRad`, `pitchRad`),
+ * per-wheel horizontal forces (`Fx`, `Fy`), and yaw moment (`yawMoment`, N·m).
  *
- * Testes:
+ * Tests:
  *   npx vitest run test/loadTransfer.test.ts
  */
 import type { LoadTransferResult, VehicleSpecs } from './types.ts';

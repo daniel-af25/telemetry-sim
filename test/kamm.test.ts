@@ -1,15 +1,15 @@
 /**
- * Issue #22 — Fase 1.5d: Kamm v2.2 Completo & Parsing Robusto de Pneus (src/core/kamm.ts)
- * Destino em telemetry-sim: test/kamm.test.ts
+ * Issue #22 — Phase 1.5d: Kamm v2.2 & Robust Tire Size Parsing (src/core/kamm.ts)
+ * Target in telemetry-sim: test/kamm.test.ts
  *
- * Contrato travado por este teste:
+ * Contract locked by this test:
  *   - parseAverageTireWidthMm(tireSize?: string): number
  *   - calculateTireRadius(tireSize?: string): number
  *   - computeDynamicKammLimits(specs: ResolvedVehicleSpecs | VehicleSpecs, mode: TripMode): KammLimits
  *   - computeKammIndex(axG: number, ayG: number, limits: KammLimits): number
  *
- * Nota: Adicionar campos opcionais de catálogo a ResolvedVehicleSpecs (torqueNm, accel0100S,
- * segment, bodyStyle) para paridade exata com generate_trip_debrief.js v2.2!
+ * Note: Include optional catalog fields on ResolvedVehicleSpecs (torqueNm, accel0100S,
+ * segment, bodyStyle) for exact parity with generate_trip_debrief.js v2.2!
  */
 import { describe, expect, it } from 'vitest';
 import {
@@ -55,21 +55,21 @@ describe('kamm — geometria e largura de pneu (formatos reais de data/vehicles.
   });
 
   it('faz parse de todos os formatos problemáticos do catálogo (staggered, ZR, sem R, hífen, comercial C)', () => {
-    // Staggered ZR: média entre 245/40 R18 (0.3266 m) e 325/30 R18 (0.3261 m)
+    // Staggered ZR: average of 245/40 R18 (0.3266 m) and 325/30 R18 (0.3261 m)
     const staggeredR = calculateTireRadius('245/40 ZR 18 // 325/30 ZR 18');
     expect(staggeredR).toBeCloseTo(0.32635, 3);
     expect(parseAverageTireWidthMm('245/40 ZR 18 // 325/30 ZR 18')).toBeCloseTo(285, 1);
 
-    // Sem letra R: 185/65 15 -> rim 7.5*25.4=190.5 mm + sidewall 120.25 mm = 0.31075 m
+    // Missing letter R: 185/65 15 -> rim 7.5*25.4=190.5 mm + sidewall 120.25 mm = 0.31075 m
     expect(calculateTireRadius('185/65 15')).toBeCloseTo(0.31075, 4);
 
-    // Barra tripla staggered: 255/40/20 // 295/35/20
+    // Triple-slash staggered: 255/40/20 // 295/35/20
     expect(calculateTireRadius('255/40/20 // 295/35/20')).toBeGreaterThan(0.35);
 
-    // Com hífen: 215/70 - R15 -> 190.5 + 150.5 = 0.3410 m
+    // Hyphenated: 215/70 - R15 -> 190.5 + 150.5 = 0.3410 m
     expect(calculateTireRadius('215/70 - R15')).toBeCloseTo(0.341, 3);
 
-    // Comercial sem perfil (assume 80%): 185 R15 C -> 190.5 + 148 = 0.3385 m
+    // Commercial without aspect ratio (assumes 80%): 185 R15 C -> 190.5 + 148 = 0.3385 m
     expect(calculateTireRadius('185 R15 C')).toBeCloseTo(0.3385, 3);
     expect(parseAverageTireWidthMm('185 R15 C')).toBeCloseTo(185, 1);
   });
@@ -125,14 +125,14 @@ describe('kamm — computeKammIndex (elipse assimétrica Bloco D)', () => {
   const limits = { accelLimit: 0.4, brakeLimit: 0.6, latLimit: 0.5, gripLimitG: 0.95 };
 
   it('usa accelLimit para axG >= 0 e brakeLimit para axG < 0', () => {
-    // No limite exato de aceleração (+0.4 G)
+    // Exact acceleration limit (+0.4 G)
     expect(computeKammIndex(0.4, 0, limits)).toBeCloseTo(1.0, 6);
-    // No limite exato de travagem (-0.6 G)
+    // Exact braking limit (-0.6 G)
     expect(computeKammIndex(-0.6, 0, limits)).toBeCloseTo(1.0, 6);
-    // No limite exato lateral (±0.5 G)
+    // Exact lateral limit (±0.5 G)
     expect(computeKammIndex(0, 0.5, limits)).toBeCloseTo(1.0, 6);
     expect(computeKammIndex(0, -0.5, limits)).toBeCloseTo(1.0, 6);
-    // Combinado: 0.3 / 0.6 = 0.5 em travagem e 0.4 / 0.5 = 0.8 lateral => hypot(0.5, 0.8) ≈ 0.9434
+    // Combined: 0.3 / 0.6 = 0.5 braking and 0.4 / 0.5 = 0.8 lateral => hypot(0.5, 0.8) ≈ 0.9434
     expect(computeKammIndex(-0.3, 0.4, limits)).toBeCloseTo(Math.hypot(0.5, 0.8), 5);
   });
 });

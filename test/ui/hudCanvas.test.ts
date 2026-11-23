@@ -1,8 +1,8 @@
 /**
- * Testes unitários dos helpers puros de `src/ui/hudCanvas.ts`:
- * - Clamp visual à borda no Diagrama G-G (`clampPointToCircle`).
- * - Utilização de atrito por roda e deteção de levantamento (`Fz == 0`).
- * - Sanitização XSS rigorosa de metadados CSV (`formatSanitizedSessionMetadata`).
+ * Unit tests for pure helpers in `src/ui/hudCanvas.ts`:
+ * - Visual edge clamping on the G-G Diagram (`clampPointToCircle`).
+ * - Per-wheel friction utilization and wheel-lift detection (`Fz == 0`).
+ * - Strict XSS sanitization of CSV metadata (`formatSanitizedSessionMetadata`).
  */
 import { describe, expect, it } from 'vitest';
 import {

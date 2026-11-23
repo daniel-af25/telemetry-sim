@@ -1,13 +1,13 @@
 /**
- * Exportador científico de recortes (10–20 s) em formato `# schema=6` (`src/core/schema6Export.ts`),
- * 100% compatível com `tools/view3d.py` e `tools/topdown.py` do simulador `rallysim-master`.
+ * Scientific clip exporter (10–20 s) in `# schema=6` format (`src/core/schema6Export.ts`),
+ * 100% compatible with `tools/view3d.py` and `tools/topdown.py` from `rallysim-master`.
  *
- * - Linha 1: metadados `# schema=6 dt=... model=2 lf=... lr=... track_front=... track_rear=... cg_height=... wheel_radius=... max_steer=... springs=1 mu=...`
- * - Linha 2: 40 colunas exatas em unidades SI estritas (ISO 8855).
- * - Origem transladada para `time = 0.0`, `pos.x = 0.0`, `pos.y = 0.0` no início do recorte.
- * - 100% puro (sem DOM, sem dependências externas).
+ * - Line 1: `# schema=6 dt=... model=2 lf=... lr=... track_front=... track_rear=... cg_height=... wheel_radius=... max_steer=... springs=1 mu=...`
+ * - Line 2: 40 exact columns in strict SI units (ISO 8855).
+ * - Origin translated to `time = 0.0`, `pos.x = 0.0`, `pos.y = 0.0` at clip start.
+ * - 100% pure (zero DOM, zero external dependencies).
  *
- * Testes:
+ * Tests:
  *   npx vitest run test/unit/schema6Export.test.ts
  */
 import type { TelemetryTrackSoA } from './soa.ts';

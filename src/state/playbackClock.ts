@@ -1,10 +1,10 @@
 /**
- * Relógio mestre de reprodução 60 FPS (`createPlaybackClock`):
- * único loop `requestAnimationFrame` da aplicação com controlo de play/pause/toggle/seek,
- * taxas `0.25x..4x`, clamp em `[0, duration]`, `step(realDeltaSec)` determinístico para testes,
- * e amostragem única por frame (`interpolator.sampleAt(t, sharedFrame)`) sem alocações.
+ * Master 60 FPS playback clock (`createPlaybackClock`):
+ * single `requestAnimationFrame` loop driving play/pause/toggle/seek,
+ * playback rates `0.25x..4x`, clamping to `[0, duration]`, deterministic `step(realDeltaSec)` for tests,
+ * and single per-frame sampling (`interpolator.sampleAt(t, sharedFrame)`) with zero allocations.
  *
- * Testes:
+ * Tests:
  *   npx vitest run test/ui/playbackClock.test.ts
  */
 import type { SampleFrame, TelemetryInterpolator } from '../core/interpolator.ts';

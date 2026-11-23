@@ -1,9 +1,9 @@
 /**
- * Adaptador de especificações do veículo: combina catálogo, metadados de sessão e overrides.
- * Calcula sempre massa em marcha real (`curbMassKg + payloadKg`, default 75 kg; nunca GVWR)
- * e estima geometria paramétrica (entre-eixos, vias, CG, repartição de peso/roll) quando omitida.
+ * Vehicle specifications adapter: merges catalog, session metadata, and overrides.
+ * Always computes real running mass (`curbMassKg + payloadKg`, default 75 kg; never GVWR)
+ * and estimates parametric geometry (wheelbase, tracks, CG, weight/roll split) when omitted.
  *
- * Testes:
+ * Tests:
  *   npx vitest run test/vehicleSpecs.test.ts
  */
 import { calculateTireRadius } from './kamm.ts';

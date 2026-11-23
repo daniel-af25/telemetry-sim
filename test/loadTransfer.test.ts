@@ -1,19 +1,19 @@
 /**
- * Issue #22 — Fase 1.5d: Transferência de Carga, Direção Bloco C & Forças por Roda
- * Destino em telemetry-sim: test/loadTransfer.test.ts
+ * Issue #22 — Phase 1.5d: Load Transfer, Block C Steering & Per-Wheel Forces
+ * Target in telemetry-sim: test/loadTransfer.test.ts
  *
- * Contrato travado por este teste:
+ * Contract locked by this test:
  *   - computeLoadTransfer(ax, ay, speed, omegaZ, specs): LoadTransferResult
- *       onde LoadTransferResult inclui:
+ *       where LoadTransferResult includes:
  *       fzFL, fzFR, fzRL, fzRR (N), steerRad, rollRad, pitchRad,
- *       e forças/momento estimados: fxFL, fxFR, fxRL, fxRR, fyFL, fyFR, fyRL, fyRR (N), yawMoment (N·m)
+ *       and estimated forces/moment: fxFL, fxFR, fxRL, fxRR, fyFL, fyFR, fyRL, fyRR (N), yawMoment (N·m)
  *
- * Invariantes ISO 8855 travados:
- *   - Fz_FL + Fz_FR + Fz_RL + Fz_RR == m * g (erro < 1e-3 N) em TODOS os regimes
- *   - Curva à esquerda (+ay): FR > FL e RR > RL; rollRad > 0 (+ lado direito para baixo)
- *   - Curva à direita (-ay): FL > FR e RL > RR; rollRad < 0
- *   - Travagem (-ax): frente > estático; pitchRad > 0 (+ nariz para baixo)
- *   - Bloco C: w_u = clamp((u - 0.3) / 1.2, 0, 1); steerRad = clamp(atan(L * omegaZ * w_u / max(u, 1.0)), -maxSteerRad, +maxSteerRad)
+ * Locked ISO 8855 invariants:
+ *   - Fz_FL + Fz_FR + Fz_RL + Fz_RR == m * g (error < 1e-3 N) in ALL regimes
+ *   - Left turn (+ay): FR > FL and RR > RL; rollRad > 0 (+ right side down)
+ *   - Right turn (-ay): FL > FR and RL > RR; rollRad < 0
+ *   - Braking (-ax): front > static; pitchRad > 0 (+ nose down)
+ *   - Block C: w_u = clamp((u - 0.3) / 1.2, 0, 1); steerRad = clamp(atan(L * omegaZ * w_u / max(u, 1.0)), -maxSteerRad, +maxSteerRad)
  */
 import { describe, expect, it } from 'vitest';
 import { computeLoadTransfer } from '../src/core/loadTransfer.ts';
@@ -45,9 +45,9 @@ describe('loadTransfer — conservação estrita de massa & sinais ISO 8855', ()
     const cases: Array<[number, number, number, number]> = [
       [-0.5 * G, 0.4 * G, 20, 0.15],
       [0.6 * G, -0.7 * G, 25, -0.2],
-      [-2.5 * G, 0, 30, 0], // travagem extrema (eixo traseiro levanta => fzRear == 0)
-      [0, 2.5 * G, 20, 0.5], // curva extrema (rodas interiores levantam => splitAxle)
-      [3.0 * G, -2.5 * G, 15, -0.4], // aceleração + curva direita extremas
+      [-2.5 * G, 0, 30, 0], // extreme braking (rear axle lifts => fzRear == 0)
+      [0, 2.5 * G, 20, 0.5], // extreme cornering (inside wheels lift => splitAxle)
+      [3.0 * G, -2.5 * G, 15, -0.4], // extreme acceleration + right turn
     ];
 
     for (const [ax, ay, u, wz] of cases) {
@@ -65,7 +65,7 @@ describe('loadTransfer — conservação estrita de massa & sinais ISO 8855', ()
     const left = computeLoadTransfer(0, 0.5 * G, 15, 0.2, mockCar);
     expect(left.fzFR).toBeGreaterThan(left.fzFL);
     expect(left.fzRR).toBeGreaterThan(left.fzRL);
-    expect(left.rollRad).toBeGreaterThan(0); // ISO 8855 / view3d.py: +roll = lado direito para baixo
+    expect(left.rollRad).toBeGreaterThan(0); // ISO 8855 / view3d.py: +roll = right side down
 
     const right = computeLoadTransfer(0, -0.5 * G, 15, -0.2, mockCar);
     expect(right.fzFL).toBeGreaterThan(right.fzFR);
@@ -78,7 +78,7 @@ describe('loadTransfer — conservação estrita de massa & sinais ISO 8855', ()
     const brakeRes = computeLoadTransfer(-0.6 * G, 0, 10, 0, mockCar);
 
     expect(brakeRes.fzFL + brakeRes.fzFR).toBeGreaterThan(staticRes.fzFL + staticRes.fzFR);
-    expect(brakeRes.pitchRad).toBeGreaterThan(0); // ISO 8855 / view3d.py: +pitch = nariz para baixo
+    expect(brakeRes.pitchRad).toBeGreaterThan(0); // ISO 8855 / view3d.py: +pitch = nose down
   });
 
   it('aplica splitAxle: quando roda interior levanta (0 N), a roda exterior suporta 100% da carga do eixo', () => {
