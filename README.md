@@ -1,10 +1,125 @@
 # telemetry-sim
 
-2D/3D vehicle telemetry simulator built with TypeScript, Vite, and MapLibre GL. It ingests raw or LABSIS v2.2 CSV driving logs, reconstructs vehicle dynamics and ENU kinematics in a dependency-free headless physics core inside a Web Worker, and renders interactive 2D/3D map playback, `RdYlGn_r` telemetry ribbons, and WebM video exports in the browser.
+> **Real-time 2D/3D Vehicle Telemetry & Dynamics Simulator** — 100% client-side in TypeScript, MapLibre GL, and Three.js (zero backend, zero API keys).
 
-## Architecture
+![TypeScript](https://img.shields.io/badge/TypeScript-Strict-3178C6?logo=typescript&logoColor=white)
+![Vite](https://img.shields.io/badge/Vite-8-646CFF?logo=vite&logoColor=white)
+![Three.js](https://img.shields.io/badge/Three.js-WebGL-000000?logo=threedotjs&logoColor=white)
+![MapLibre GL](https://img.shields.io/badge/MapLibre_GL-3D_DEM-396CB2)
+![Tests](https://img.shields.io/badge/Vitest-22_suites_%7C_94_tests-6E9F18?logo=vitest&logoColor=white)
 
-Pure physics, calibration, kinematics, and zero-copy SoA packing live under `src/core/` with zero DOM or external math dependencies, so the exact same code runs in Vitest/Node.js headless tests and browser Web Workers.
+**telemetry-sim** ingests raw or **LABSIS v2.2** CSV driving logs, reconstructs 4-wheel vehicle dynamics, ENU kinematics, and driving skill scores inside a dependency-free Web Worker physics core, and renders synchronized 60 FPS 2D/3D telemetry visualizations directly in the browser.
+
+---
+
+## Preview
+
+### Live 60 FPS Demo (3D Map, Vehicle Physics & HUD)
+
+https://github.com/user-attachments/assets/06fbfd61-6547-4625-a162-fbc65d86253c
+
+### Engineering Lab Views
+
+| 3D Isometric Engineering Lab (`view3d`) | 2D Top-Down Engineering Lab (`topdown`) |
+| :---: | :---: |
+| ![3D Isometric Lab](docs/3d_view_car.png) | ![2D Top-Down Lab](docs/top_down_view_Car.png) |
+
+---
+
+## Key Features
+
+| Area | Capabilities |
+| :--- | :--- |
+| **Physics Core (ISO 8855 / SI)** | Multi-format CSV parser (`labsis_v22_export` 33-col & `generic_iso`), anti-ramp MPU6050 calibration with road-grade estimation, dynamic Kamm v2.2 friction circle, 4-wheel load transfer (`Fz`, `Fx`, `Fy`, `yawMoment`) with strict mass conservation (`∑Fz = m·g`), Block C low-speed steering, 7-category incident clustering, and 5 Driving Skill Pillars (`A+`–`D`). |
+| **Off-Main-Thread Processing** | Dedicated Web Worker with lazy-loaded 25,374-vehicle catalog (`< 5 ms` token search), cooperative cancellation, zero-copy `TypedArray` SoA transfers (`TelemetryTrackSoA`), and 60+ FPS Fritsch-Carlson monotone Hermite + shortest-angle interpolation. |
+| **Interactive 2D/3D Map & 3D Car** | 3 free zero-key basemaps (**Dark 3D** CARTO Dark Matter, **Satellite 3D** Esri World Imagery, **Vector 3D** OpenFreeMap Liberty) + offline dark fallback, AWS Terrarium 3D DEM + hillshade, OpenFreeMap 3D extruded buildings, 24-bin `RdYlGn_r` Telemetry Ribbon, dashed tunnel dead-reckoning (`C0` loop-closed), and a Three.js articulated 3D vehicle aligned to the 4-wheel DEM terrain slope (steering, wheel spin `∫(u/R)dt`, `1×–6×` suspension roll/pitch, `Fz` arrows, grip discs, and dynamic acceleration vectors). |
+| **Live What-If Simulation** | Re-runs the full physics pipeline in real time when changing **surface grip (`μ`)** (Dry / Wet / Ice presets), **payload mass (kg)**, **Kamm envelope mode** (Road vs. Competition), or **vehicle specs** (25k catalog autocomplete). |
+| **Black Box Incident Replay (`0.25×`)** | Collapsible incident list ordered by severity (`points DESC, excessRatio DESC`), unified Pillar/Category filter, numbered Canvas pins on the map, and 1-click **Black Box Jump** (`t - 3.0 s`, `0.25×` slow-motion, Chase camera, `[t - 3 s, t + 2 s]` timeline highlight). |
+| **60 FPS HiDPI Telemetry HUD** | Collapsible bottom deck featuring a **Dual Asymmetric G-G Diagram** (dashed safety envelope + physical `μ` circle + 2.0 s trail + edge clamp), **4-wheel `Fz` load bars** (`kN`, `%` grip, `LIFT!` alert), **5 Driving Skill Pillars** (with data sufficiency guard), live KPIs, and dynamic **extra-channel sparklines**. |
+| **Live Engineering Lab (`Lab 2D/3D`)** | Full-viewport 60 FPS engineering mode toggled from the top bar — switches live between a **2D Top-Down Lab** (Canvas HiDPI scaled car, tire force vectors, grip discs, yaw-moment arc, clickable time-series scrub, mini ENU map, G-G, `Fz` bars, input bars) and a **3D Isometric/Perspective Lab** (Three.js true orthographic isometric default, `coolwarm` suspension struts, spinning wheels, orbit/zoom, Chase lock, and HUD). |
+| **Video & Scientific Exports** | Native 30 FPS **WebM video recorder** with embedded telemetry HUD watermark, plus **`# schema=6` CSV exporter** (10–20 s clips, 40 exact SI columns, origin translated to `0, 0, 0`) directly compatible with `rallysim-master` (`view3d.py` / `topdown.py`). |
+
+---
+
+## System Architecture
+
+All physics, calibration, kinematics, SoA packing, and scientific export logic live under `src/core/` with **zero DOM or external math dependencies**, enabling identical execution in Vitest/Node.js tests and browser Web Workers.
+
+```mermaid
+flowchart LR
+  CSV["CSV Log\n(LABSIS v2.2 / ISO)"] --> W["Web Worker\ntelemetry.worker.ts"]
+  CAT["25k Vehicle Index\nvehicles.index.json"] --> W
+  subgraph CORE["Headless Physics Core (src/core/)"]
+    W --> P["Parser & Calibration\n(ISO 8855 / SI)"]
+    P --> D["Kamm v2.2 · Load Transfer\n7-Cat Incidents · 5 Pillars"]
+    D --> K["WGS84 ↔ ENU Kinematics\nC0 Tunnel Dead-Reckoning"]
+    K --> SOA["TelemetryTrackSoA\n(Zero-Copy TypedArrays)"]
+  end
+  SOA -->|"postMessage (Transferables)"| CLK["PlaybackClock 60 FPS\n& Hermite Interpolator"]
+  CLK --> MAP["MapLibre 3D DEM\n+ Three.js Vehicle"]
+  CLK --> HUD["HiDPI Telemetry HUD\n(G-G · Fz · 5 Pillars)"]
+  CLK --> LAB["Live Lab 2D / 3D\n(Top-Down & Isometric)"]
+  CLK --> EXP["Black Box 0.25x · WebM\n# schema=6 Exporter"]
+```
+
+### Engineering & Quality Standards
+
+- **Strict TypeScript:** `strict: true`, `noUncheckedIndexedAccess: true`, `verbatimModuleSyntax: true`, `erasableSyntaxOnly: true`, `noUnusedLocals`, `noUnusedParameters`, and zero `as any`.
+- **Zero-Allocation 60 FPS Hot Path:** Pre-allocated Three.js matrices/geometries/trail buffers, cached HiDPI canvas sizing (`ResizeObserver`), contiguous `Float32Array`/`Float64Array` SoA layout, and `O(1)` sequential interpolation cursor.
+- **Physical Invariants Tested in CI:** Strict mass conservation (`|∑Fz - m·g| < 1e-3 N`), `brakeLimit >= accelLimit`, low-grip clamping (`limits <= gripLimitG`), gap-safe derivatives (`dt > 1.0 s`), running mass (`curbMassKg + payloadKg`, never GVWR), and scoring sufficiency (`>= 1500` samples and `>= 120 s` moving).
+- **XSS Hardening:** All external CSV/catalog strings (`driver`, `vehicle`, `session_id`, `# key=value` metadata, extra column names) are rendered exclusively via `textContent` or `escapeHtml()`.
+
+---
+
+## Quick Start
+
+Requires **Node.js 22+**.
+
+```bash
+git clone https://github.com/daniel-af25/telemetry-sim.git
+cd telemetry-sim
+npm install
+npm run dev
+```
+
+Open **http://localhost:5173** and:
+1. **Load a CSV:** click **Carregar Ficheiro CSV** (or drag and drop a LABSIS v2.2 / ISO CSV).
+2. **Explore in 2D / 3D:** switch basemaps (**Escuro 3D**, **Satélite**, **Vetorial**), camera modes (**Chase**, **Top**, **Livre**), toggle **Fz 3D** force/acceleration vectors, or experiment with **What-If** grip/load/vehicle overrides.
+3. **Inspect Deep Telemetry:** expand the bottom **Telemetry HUD**, click any incident in **Black Box** for `0.25×` slow-motion replay, or click **`Lab 2D/3D`** for the live 2D Top-Down / 3D Isometric engineering lab.
+4. **Export:** record a `.webm` clip (**Gravar Vídeo**) or download a 16 s **`# schema=6`** CSV clip for `rallysim-master`.
+
+### Keyboard Shortcuts
+- `Space` — Play / Pause playback
+- `Esc` — Close the `Lab 2D/3D` overlay
+- `C` / `P` — Toggle `Chase` / `Isometric ↔ Perspective` camera inside the 3D Lab
+
+---
+
+## Development & Scripts
+
+```bash
+npm run dev              # Start Vite dev server (http://localhost:5173)
+npm run typecheck        # tsc --noEmit
+npm run test             # vitest run (22 suites / 94 tests)
+npm run test:watch       # vitest watch mode
+npm run test:coverage    # vitest run --coverage
+npm run build:catalog    # Compile data/vehicles.csv -> public/data/vehicles.index.json
+npm run check            # typecheck + test + vite build
+```
+
+### Headless CLI Trip Analysis
+
+Drop CSV files into `tmp/csv/` and run:
+
+```bash
+node scripts/runPipeline.ts                                              # all *.csv in tmp/csv/
+node scripts/runPipeline.ts session_TRIP_20261117_172131_telemetry.csv   # single file
+node scripts/runPipeline.ts <file.csv> recalibrate_raw road              # custom modes
+```
+
+---
+
+## Project Structure
 
 ```text
 data/
@@ -15,24 +130,25 @@ public/data/
 
 scripts/
 ├── buildVehicleIndex.ts         # Compiles data/vehicles.csv -> public/data/vehicles.index.json
-└── runPipeline.ts               # CLI runner for quick CSV pipeline analysis (tmp/csv/)
+└── runPipeline.ts               # CLI runner for headless CSV pipeline analysis
 
 src/
-├── core/
-│   ├── types.ts                 # Shared SI / ISO 8855 data contracts
-│   ├── csvUtils.ts              # Shared RFC 4180 splitCsvLine & escapeCsvField
-│   ├── timestamps.ts            # Multi-format timestamp parser (ms) & gap-aware timing (> 1.0 s)
+├── core/                        # 100% pure physics, kinematics & export (zero DOM/libs)
+│   ├── types.ts                 # Shared SI / ISO 8855 data contracts (incl. Incident)
+│   ├── csvUtils.ts              # RFC 4180 splitCsvLine & escapeCsvField
+│   ├── timestamps.ts            # Multi-format ms timestamp parser & gap detection (> 1.0 s)
 │   ├── vehicleCatalog.ts        # Catalog CSV parser indexed by numeric id
 │   ├── vehicleSpecs.ts          # Running mass (curb + payload) & parametric geometry estimator
 │   ├── parser.ts                # Multi-format CSV parser (labsis_v22_export & generic_iso)
 │   ├── calibration.ts           # Single LABSIS -> ISO 8855 / SI boundary (anti-ramp tare & grade)
-│   ├── kamm.ts                  # Kamm v2.2 friction circle, robust tire parsing & computeKammIndex
+│   ├── kamm.ts                  # Kamm v2.2 friction circle & tire size parser
 │   ├── loadTransfer.ts          # 4-wheel Fz/Fx/Fy, yawMoment & Block C low-speed steering
 │   ├── scoring.ts               # 7-category incidents, ISO slip, 5 Driving Skill Pillars & grades
 │   ├── pipeline.ts              # End-to-end headless orchestrator (runTelemetryPipeline)
 │   ├── kinematics.ts            # WGS84 <-> ENU projection, complementary yaw & tunnel loop-closure
 │   ├── soa.ts                   # Zero-copy TelemetryTrackSoA TypedArrays & getTransferables()
-│   └── interpolator.ts          # 60+ FPS Fritsch-Carlson Hermite & shortest-angle interpolator
+│   ├── interpolator.ts          # 60+ FPS Fritsch-Carlson Hermite & shortest-angle interpolator
+│   └── schema6Export.ts         # Scientific # schema=6 exporter (40 SI columns)
 ├── workers/
 │   ├── protocol.ts              # Typed WorkerRequest / WorkerResponse discriminated unions
 │   └── telemetry.worker.ts      # Lazy 25k catalog search (< 5 ms) & zero-copy CSV processing
@@ -42,41 +158,32 @@ src/
 ├── ui/
 │   ├── sanitize.ts              # XSS-safe escapeHtml() for CSV/catalog metadata
 │   ├── mapView.ts               # MapLibre GL 2D/3D, 3 free basemaps, Terrarium DEM, 3D buildings & Ribbon
-│   ├── videoRecorder.ts         # Native 30 FPS WebM video recorder with telemetry HUD watermark
-│   └── controlsBar.ts           # Top HUD bar, collapsible What-If panel, 25k autocomplete & timeline
-├── main.ts                      # Application bootstrap wiring Worker, Store, Clock, Map & Controls
+│   ├── vehicleRig.ts            # VehicleRig abstraction + ProceduralVehicleRig (ISO 8855, z=0)
+│   ├── threeLayer.ts            # MapLibre CustomLayerInterface with 4-wheel DEM slope alignment
+│   ├── blackboxPanel.ts         # Collapsible incident list, numbered map pins & 0.25x Black Box Jump
+│   ├── hudCanvas.ts             # 60 FPS HiDPI HUD (Dual G-G, 4-wheel Fz, 5 Pillars & sparklines)
+│   ├── labTelemetryMath.ts      # Pure math, unified forceScale & RdYlGn_r/coolwarm colormaps
+│   ├── topDownLab.ts            # Live 60 FPS 2D Top-Down Lab (Canvas 2D HiDPI)
+│   ├── view3dLab.ts             # Live 60 FPS 3D Isometric/Perspective Lab (Three.js)
+│   ├── labOverlay.ts            # Full-viewport Lab 2D/3D orchestrator synced with AppStore & Clock
+│   ├── videoRecorder.ts         # Native 30 FPS WebM video recorder with HUD watermark
+│   └── controlsBar.ts           # Top HUD bar, What-If panel, 25k autocomplete, timeline & 3D legend
+├── main.ts                      # Application bootstrap wiring Worker, Store, Clock, Map, 3D, HUD & Lab
 └── style.css                    # Dark Motorsport Telemetry glassmorphic UI theme
 
 test/
-├── fixtures/
-│   ├── syntheticTrips.ts        # 5 Hz synthetic trip generator
-│   └── vehicles_test.csv        # Vehicle catalog test fixture
-├── integration/
-│   └── pipeline.test.ts         # End-to-end & 5 Hz regression tests
-├── ui/
-│   ├── appStore.test.ts
-│   ├── mapView.test.ts
-│   ├── playbackClock.test.ts
-│   ├── sanitize.test.ts
-│   └── videoRecorder.test.ts
-├── calibration.test.ts
-├── interpolator.test.ts
-├── kamm.test.ts
-├── kinematics.test.ts
-├── loadTransfer.test.ts
-├── parser.test.ts
-├── scoring.test.ts
-├── soa.test.ts
-├── timestamps.test.ts
-├── vehicleCatalog.test.ts
-└── vehicleSpecs.test.ts
+├── fixtures/                    # 5 Hz synthetic trip generator & catalog fixture
+├── integration/pipeline.test.ts # End-to-end & 5 Hz regression tests
+├── unit/schema6Export.test.ts   # # schema=6 40-column SI & origin translation tests
+├── ui/                          # 9 UI & lab math test suites
+└── *.test.ts                    # 11 core physics, kinematics & SoA test suites
 ```
 
-## Physics Core & Conventions
+---
 
-### Coordinate & Sign Conventions (ISO 8855 / ENU)
+## Coordinate & Sign Conventions (ISO 8855 / ENU)
 
-All modules downstream of `src/core/calibration.ts` operate strictly in SI (`m`, `m/s`, `m/s^2`, `rad`, `rad/s`, `N`) and ISO 8855:
+All modules downstream of `src/core/calibration.ts` operate strictly in SI (`m`, `m/s`, `m/s²`, `rad`, `rad/s`, `N`):
 
 - `+ax` / `-ax`: forward acceleration / braking (`ax = +compensatedLonG * 9.80665`)
 - `+ay` / `-ay`: left / right turn (`ay = -compensatedLatG * 9.80665` from LABSIS inputs)
@@ -84,45 +191,15 @@ All modules downstream of `src/core/calibration.ts` operate strictly in SI (`m`,
 - `+rollRad`: right side down (left turn `+ay`) | `+pitchRad`: nose down (braking `-ax`)
 - Local ENU: `+x = East`, `+y = North`, `yawRad` CCW from `+East`
 
-### Implemented Capabilities
+---
 
-- **Phase 1 & 1.5 (Physics Core v2.2):** Multi-format CSV parser (`labsis_v22_export` 33-col & `generic_iso`), gap-aware timestamps (`> 1.0 s`), vehicle catalog (`data/vehicles.csv` → `public/data/vehicles.index.json`), running mass (`curbMassKg + payloadKg`, never GVWR) & parametric geometry, anti-ramp MPU6050 calibration with road-grade tracking, Kamm v2.2 friction circle with low-grip clamping, 4-wheel load transfer (`sum(Fz) == m * g`) with Block C steering, 7-category incident engine, and 5 Driving Skill Pillars.
-- **Phase 2 (Kinematics, SoA & 60+ FPS Interpolator):** Ellipsoidal WGS84 ↔ ENU projection (`R_M`, `R_N`), complementary yaw filter, C0 loop-closed tunnel dead-reckoning (`isTunnelDr`), contiguous `TelemetryTrackSoA` zero-copy transferables, and Fritsch-Carlson monotone cubic Hermite + shortest-angle interpolation with `O(1)` sequential cursor and zero-allocation `sampleAt(t, out)`.
-- **Phase 3 (Web Worker, MapLibre 3D DEM, Ribbon & Video Export):**
-  - **Web Worker:** Lazy-loads `/data/vehicles.index.json` with `< 5 ms` token search across 25,374 vehicles, processes CSVs off the main thread with cooperative `CANCEL` and `PROGRESS` events, and transfers `TelemetryTrackSoA` zero-copy.
-  - **Interactive 2D/3D Map (`mapView.ts`):** 3 free zero-API-key basemaps (**Dark 3D** CARTO Dark Matter, **Satellite 3D** Esri World Imagery, **Vector 3D** OpenFreeMap Liberty) + resilient offline dark fallback, AWS Terrarium 3D DEM terrain + dedicated hillshade, OpenFreeMap 3D extruded buildings, sky/light atmosphere, quantized 24-bin `RdYlGn_r` Telemetry Ribbon, dashed cyan tunnel layer (`IS_TUNNEL_DR`), and 60 FPS directional vehicle marker.
-  - **Live Controls & Video Export (`controlsBar.ts`, `videoRecorder.ts`):** Drag-and-drop CSV upload, live What-If controls (`road`/`competition`, `surfaceGrip` + Dry/Wet/Ice presets, `payloadKg`), 60 FPS timeline dock (`Space` play/pause, `0.25x..4x`), and native 30 FPS WebM video recording with an embedded telemetry HUD watermark.
+## Status & Planned Enhancements
 
-## Development & Commands
-
-Requires **Node.js 22+** (tested on v26) with TypeScript strict mode (`strict: true`, `noUncheckedIndexedAccess: true`).
-
-```bash
-npm install
-npm run dev              # Start Vite dev server (http://localhost:5173)
-npm run typecheck        # tsc --noEmit
-npm run test             # vitest run (17 suites / 77 tests)
-npm run test:watch       # vitest watch mode
-npm run test:coverage    # vitest run --coverage
-npm run build:catalog    # Compile data/vehicles.csv -> public/data/vehicles.index.json
-npm run check            # typecheck + test + vite build
-```
-
-### Quick CLI Trip Analysis
-
-Drop CSV files into `tmp/csv/` and run:
-
-```bash
-node scripts/runPipeline.ts                                              # all *.csv in tmp/csv/
-node scripts/runPipeline.ts session_TRIP_20261117_172131_telemetry.csv   # single file
-node scripts/runPipeline.ts <file.csv> recalibrate_raw road              # custom modes
-```
-
-## Roadmap
-
-- **Phase 1 & 1.5 (Done):** Headless physics core aligned with v2.2, compact vehicle index builder, Vitest suite, and CLI runner.
-- **Phase 2 (Done):** WGS84-to-ENU projection, complementary yaw filter, C0 tunnel dead-reckoning, zero-copy SoA, and 60+ FPS Hermite interpolator.
-- **Phase 3 (Done):** Web Worker pipeline, `AppStore`, `PlaybackClock`, MapLibre 3D DEM + 3D buildings + 3 free basemaps, `RdYlGn_r` Telemetry Ribbon, What-If controls, and WebM video recorder.
-- **Phase 4 (`v0.4.0-mvp`):** Three.js `CustomLayerInterface` 3D vehicle model with terrain wheel contact, steering/wheel rotation, suspension exaggeration, and `0.25x` Black Box incident jump.
-- **Phase 5:** 60 FPS Canvas HUD with dual-envelope G-G diagram, per-wheel `Fz` load bars, and sanitized KPIs.
-- **Phase 6 (`v1.0.0`):** `# schema=6` exporter for `rallysim-master` (`view3d.py` / `topdown.py`) and Ghost Car / DEM-vs-IMU slope RMSE cross-validation.
+- [x] **Phase 1 & 1.5:** Headless physics core (v2.2), 25k vehicle catalog index, Vitest suite, and CLI runner.
+- [x] **Phase 2:** Ellipsoidal WGS84 ↔ ENU kinematics, complementary yaw filter, C0 tunnel dead-reckoning, zero-copy SoA, and 60+ FPS Hermite interpolator.
+- [x] **Phase 3:** Web Worker pipeline, `AppStore`, `PlaybackClock`, MapLibre 3D DEM + 3D buildings + 3 free basemaps, `RdYlGn_r` Telemetry Ribbon, What-If controls, and native WebM recorder.
+- [x] **Phase 4:** Three.js 3D articulated vehicle (`VehicleRig`) with 4-wheel DEM slope alignment, 3D force/acceleration vectors, and `0.25×` Black Box incident replay.
+- [x] **Phase 5:** 60 FPS HiDPI Telemetry HUD (Dual Asymmetric G-G, 4-wheel `Fz` bars, 5 Pillars, dynamic extra-channel sparklines) with XSS hardening.
+- [x] **Phase 6 (Core):** Scientific `# schema=6` exporter (40 SI columns) and live 60 FPS **Engineering Lab (`Lab 2D/3D`)** replicating `topdown.py` and `view3d.py`.
+- [ ] **Planned — Ghost Car Comparison Overlay:** Synchronized translucent second-session replay (time/distance delta comparison on the same route).
+- [ ] **Planned — Real 3D Vehicle Models (`.glb`):** Drop-in `GltfVehicleRig` implementation backed by the existing `VehicleRig` interface in `src/ui/vehicleRig.ts`.
