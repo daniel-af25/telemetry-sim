@@ -80,9 +80,10 @@ interface DownsampledTimeSeries {
 interface DownsampledPath {
   x: Float64Array;
   y: Float64Array;
+  gap: Uint8Array;
   axG: Float32Array;
   ayG: Float32Array;
-  gap: Uint8Array;
+  ggGap: Uint8Array;
 }
 
 function el<K extends keyof HTMLElementTagNameMap>(
@@ -176,21 +177,31 @@ function drawArrow2D(
 }
 
 /**
+ * `gap[k]` is set when any sample after pick `k - 1`, up to and including pick `k`, starts a gap.
+ */
+function flagGaps(track: TelemetryTrackSoA, indices: readonly number[]): Uint8Array {
+  const gap = new Uint8Array(indices.length);
+  let next = 0; // first sample not yet checked
+  indices.forEach((pick, k) => {
+    for (; next <= pick; next++) {
+      if (((track.flags[next] ?? 0) & TRACK_FLAG.IS_GAP) !== 0) gap[k] = 1;
+    }
+  });
+  return gap;
+}
+
+/**
  * Picks at most `maxPoints` sample indices: the first, the last, and the minimum and maximum of
- * every channel in each group of consecutive samples. `gap[k]` is set when any sample after the
- * previous pick, up to and including pick `k`, starts a gap.
+ * the finite values of every channel in each group of consecutive samples.
  */
 function pickExtremeSamples(
-  track: TelemetryTrackSoA,
   channels: ReadonlyArray<ArrayLike<number>>,
+  n: number,
   maxPoints: number,
-): { indices: number[]; gap: Uint8Array } {
-  const n = track.length;
+): number[] {
   const groups = Math.floor((maxPoints - 2) / (channels.length * 2));
   const step = n <= maxPoints ? 1 : Math.ceil(n / groups);
   const indices: number[] = [];
-  const gaps: number[] = [];
-  let next = 0; // first sample not yet checked for a gap
 
   for (let start = 0; start < n; start += step) {
     const end = Math.min(n, start + step);
@@ -198,36 +209,47 @@ function pickExtremeSamples(
     if (start === 0) picks.add(0);
     if (end === n) picks.add(n - 1);
     for (const channel of channels) {
-      let min = start;
-      let max = start;
-      for (let i = start + 1; i < end; i++) {
+      let min = -1;
+      let max = -1;
+      for (let i = start; i < end; i++) {
         const value = channel[i] ?? 0;
-        if (value < (channel[min] ?? 0)) min = i;
-        if (value > (channel[max] ?? 0)) max = i;
+        if (!Number.isFinite(value)) continue;
+        if (min < 0 || value < (channel[min] ?? 0)) min = i;
+        if (max < 0 || value > (channel[max] ?? 0)) max = i;
       }
-      picks.add(min).add(max);
+      if (min >= 0) picks.add(min).add(max);
     }
-
-    for (const pick of [...picks].sort((a, b) => a - b)) {
-      let gap = 0;
-      for (; next <= pick; next++) {
-        if (((track.flags[next] ?? 0) & TRACK_FLAG.IS_GAP) !== 0) gap = 1;
-      }
-      indices.push(pick);
-      gaps.push(gap);
-    }
+    indices.push(...[...picks].sort((a, b) => a - b));
   }
 
-  return { indices, gap: Uint8Array.from(gaps) };
+  return indices;
+}
+
+/**
+ * Picks at most `maxPoints` evenly spaced sample indices, plus the first, the last and the samples
+ * on both sides of each gap. Even spacing keeps the drawn path close to the real one.
+ */
+function pickPathSamples(track: TelemetryTrackSoA, maxPoints: number): number[] {
+  const n = track.length;
+  const picks = new Set<number>();
+  // Gap neighbours use at most half of the points, so the spacing stays bounded
+  for (let i = 1; i < n && picks.size < maxPoints / 2; i++) {
+    if (((track.flags[i] ?? 0) & TRACK_FLAG.IS_GAP) !== 0) picks.add(i - 1).add(i);
+  }
+  const step = Math.max(1, Math.ceil(n / (maxPoints - picks.size - 1)));
+  for (let i = 0; i < n; i += step) picks.add(i);
+  if (n > 0) picks.add(n - 1);
+  return [...picks].sort((a, b) => a - b);
 }
 
 export function buildDownsampledSeries(track: TelemetryTrackSoA): DownsampledTimeSeries {
   const n = track.length;
-  const { indices, gap } = pickExtremeSamples(
-    track,
+  const indices = pickExtremeSamples(
     [track.omegaZ, track.ay, track.speedMs],
+    n,
     MAX_TIMESERIES_SAMPLES,
   );
+  const gap = flagGaps(track, indices);
   const count = indices.length;
   const t = new Float64Array(count);
   const yawDegS = new Float32Array(count);
@@ -252,25 +274,31 @@ export function buildDownsampledSeries(track: TelemetryTrackSoA): DownsampledTim
 }
 
 export function buildDownsampledPath(track: TelemetryTrackSoA): DownsampledPath {
-  const { indices, gap } = pickExtremeSamples(
-    track,
-    [track.x, track.y, track.ax, track.ay],
-    MAX_FULL_PATH_SAMPLES,
-  );
-  const count = indices.length;
-  const x = new Float64Array(count);
-  const y = new Float64Array(count);
-  const axG = new Float32Array(count);
-  const ayG = new Float32Array(count);
-
-  indices.forEach((i, k) => {
+  const pathIndices = pickPathSamples(track, MAX_FULL_PATH_SAMPLES);
+  const x = new Float64Array(pathIndices.length);
+  const y = new Float64Array(pathIndices.length);
+  pathIndices.forEach((i, k) => {
     x[k] = track.x[i] ?? 0;
     y[k] = track.y[i] ?? 0;
+  });
+
+  // The G-G trace needs the acceleration peaks, so it is sampled separately from the path
+  const ggIndices = pickExtremeSamples([track.ax, track.ay], track.length, MAX_FULL_PATH_SAMPLES);
+  const axG = new Float32Array(ggIndices.length);
+  const ayG = new Float32Array(ggIndices.length);
+  ggIndices.forEach((i, k) => {
     axG[k] = (track.ax[i] ?? 0) / GRAVITY_MS2;
     ayG[k] = (track.ay[i] ?? 0) / GRAVITY_MS2;
   });
 
-  return { x, y, axG, ayG, gap };
+  return {
+    x,
+    y,
+    gap: flagGaps(track, pathIndices),
+    axG,
+    ayG,
+    ggGap: flagGaps(track, ggIndices),
+  };
 }
 
 /**
@@ -1016,7 +1044,7 @@ export function createTopDownLab(options: TopDownLabOptions): TopDownLabControll
     for (let i = 0; i < pathCache.axG.length; i++) {
       const gx = cx - (pathCache.ayG[i] ?? 0) * pxPerG;
       const gy = cy - (pathCache.axG[i] ?? 0) * pxPerG;
-      if (!pen || pathCache.gap[i] === 1) {
+      if (!pen || pathCache.ggGap[i] === 1) {
         ctx.moveTo(gx, gy);
         pen = true;
       } else {

@@ -68,6 +68,60 @@ describe('long-trip downsampling', () => {
     expect(path.gap.filter((g) => g === 1)).toHaveLength(1);
     expect(path.x[k - 1]!).toBeLessThan(GAP);
     expect(path.x[k]!).toBeGreaterThanOrEqual(GAP);
+    expect(path.x[k - 1]).toBe(GAP - 1);
+    expect(path.x[k]).toBe(GAP);
+    expect(path.ggGap.filter((g) => g === 1)).toHaveLength(1);
+    expect(path.x[0]).toBe(0);
+    expect(path.x.at(-1)).toBe(SAMPLES - 1);
+  });
+
+  it('keeps the peak of a group that starts with NaN, and skips an all-NaN group', () => {
+    // 90,000 samples form groups of 271 (series) and 151 (G-G)
+    const track = trip(SAMPLES);
+    track.speedMs.fill(Number.NaN, 271 * 10, 271 * 10 + 1);
+    track.speedMs[271 * 10 + 5] = 50;
+    track.ax.fill(Number.NaN, 151 * 10, 151 * 10 + 1);
+    track.ax[151 * 10 + 5] = 7;
+    for (const channel of [track.omegaZ, track.ay, track.speedMs]) channel.fill(Number.NaN, 271 * 20, 271 * 21);
+    for (const channel of [track.ax, track.ay]) channel.fill(Number.NaN, 151 * 40, 151 * 41);
+
+    const series = buildDownsampledSeries(track);
+    const path = buildDownsampledPath(track);
+
+    expect(Math.max(...series.speedKmh.filter(Number.isFinite))).toBeCloseTo(180, 3);
+    expect(Math.max(...path.axG.filter(Number.isFinite))).toBeCloseTo(7 / G, 5);
+    // No points come from the all-NaN group
+    expect(series.t.some((t) => t >= 271 * 20 * 0.2 && t < 271 * 21 * 0.2)).toBe(false);
+    expect(series.t.some((t) => t >= 271 * 21 * 0.2)).toBe(true);
+    expect(path.axG.filter((v) => !Number.isFinite(v)).length).toBeLessThanOrEqual(1);
+  });
+
+  it('stays close to a curved track', () => {
+    // 2 m between samples, weaving with a tightest radius of about 53 m
+    const track = trip(20_000, (i) => ({ x: i * 2, y: 30 * Math.sin((i * 2) / 40) }));
+    const path = buildDownsampledPath(track);
+
+    let worst = 0;
+    let k = 1;
+    for (let i = 0; i < track.length; i++) {
+      const px = track.x[i]!;
+      const py = track.y[i]!;
+      while (k < path.x.length - 1 && path.x[k]! < px) k++;
+      const ax = path.x[k - 1]!;
+      const ay = path.y[k - 1]!;
+      const dx = path.x[k]! - ax;
+      const dy = path.y[k]! - ay;
+      const f = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy)));
+      worst = Math.max(worst, Math.hypot(px - ax - f * dx, py - ay - f * dy));
+    }
+    expect(worst).toBeLessThan(1);
+  });
+
+  it('keeps both point sets bounded when gaps are frequent', () => {
+    const path = buildDownsampledPath(trip(SAMPLES, (i) => ({ isGap: i % 3 === 0 })));
+
+    expect(path.x.length).toBeLessThanOrEqual(2400);
+    expect(path.axG.length).toBeLessThanOrEqual(2400);
   });
 
   it('keeps every sample of a short trip and accepts an empty one', () => {
