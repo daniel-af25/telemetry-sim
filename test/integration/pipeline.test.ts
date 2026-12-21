@@ -17,6 +17,10 @@ import type { VehicleCatalogEntry } from '../../src/core/vehicleCatalog.ts';
 const V22_HEADER =
   'sample_index,timestamp,timestamp_ms,elapsed_s,dt_s,lat,lon,speed_kmh,speed_ms,distance_cum_km,heading_deg,accel_x_raw_g,accel_y_raw_g,accel_z_raw_g,accel_lat_comp_g,accel_lon_comp_g,gyro_x_dps,gyro_y_dps,gyro_z_dps,road_grade_pct,kamm_index,session_id,driver,vehicle,power_hp,curb_weight_kg,pilot_weight_kg,passenger_weight_kg,payload_kg,gross_mass_kg,limit_lat_g,limit_accel_g,limit_brake_g';
 
+// Recorded trips are not committed. Without them these tests are reported as skipped, not passed.
+const localTrip = (id: string): string =>
+  resolve(process.cwd(), `tmp/csv/session_TRIP_20261117_${id}_telemetry.csv`);
+
 function buildSyntheticV22Csv(sampleCount: number): string {
   const rows = [V22_HEADER];
   const baseMs = 1794936091800;
@@ -131,12 +135,8 @@ describe('integration — runTelemetryPipeline (v2.2 5 Hz ponta a ponta)', () =>
     expect(result.summary.maxMassConservationErrorN).toBeLessThan(1e-3);
   });
 
-  it('regressão 5 Hz real: session_TRIP_20261117_172131 (Audi A3 40 TFSI e, 150 kg payload)', () => {
-    const csvPath = resolve(
-      process.cwd(),
-      'tmp/session_TRIP_20261117_172131_telemetry.csv',
-    );
-    if (!existsSync(csvPath)) return;
+  it.skipIf(!existsSync(localTrip('172131')))('regressão 5 Hz real: session_TRIP_20261117_172131 (Audi A3 40 TFSI e, 150 kg payload)', () => {
+    const csvPath = localTrip('172131');
 
     const audiCatalog: Partial<VehicleCatalogEntry> = {
       id: 25374,
@@ -166,12 +166,8 @@ describe('integration — runTelemetryPipeline (v2.2 5 Hz ponta a ponta)', () =>
     expect(result.pillars).toHaveLength(5);
   });
 
-  it('regressão anti-rampa 5 Hz: session_TRIP_20261117_175207 em recalibrate_raw elimina travagem fantasma no arranque', () => {
-    const csvPath = resolve(
-      process.cwd(),
-      'tmp/session_TRIP_20261117_175207_telemetry.csv',
-    );
-    if (!existsSync(csvPath)) return;
+  it.skipIf(!existsSync(localTrip('175207')))('regressão anti-rampa 5 Hz: session_TRIP_20261117_175207 em recalibrate_raw elimina travagem fantasma no arranque', () => {
+    const csvPath = localTrip('175207');
 
     const result = runTelemetryPipeline(readFileSync(csvPath, 'utf-8'), {
       tripMode: 'road',
