@@ -330,7 +330,7 @@ There is room for this. The current build uses 678 of 2,048 bytes of static RAM.
 | 3. Scoring v2.3 | A-03, A-11, A-12, A-15, A-21 | The incident and limit tests use `it`, and grades show their version |
 | 4. Validate the score (needs drives and new firmware) | A-10, A-32 | Three labelled drives rank in the expected order |
 | 5. Trust the outputs | A-08, A-13, A-16, A-27 | The recorder, trajectory and export tests use `it` |
-| 6. Interface and delivery | A-09, A-17, A-19, A-22 to A-25, A-28 to A-31, A-33 | Checked by hand at 1366 × 768, offline and with the keyboard only |
+| 6. Interface and delivery | A-09, A-17 to A-19, A-22 to A-25, A-28 to A-31, A-33 | Checked by hand at 1366 × 768, offline and with the keyboard only |
 
 Steps 1 to 3 change grades, so keep the before-and-after scores of both recorded trips with each change. Set up CI (A-31) early if possible, since it protects every later step.
 
