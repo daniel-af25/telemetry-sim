@@ -3,7 +3,7 @@
  * Interactive Dark Motorsport replica of `rallysim-master`'s `tools/topdown.py` dashboard:
  * - Main panel (top-left): scaled car, 4 tires steered by `steerRad`,
  *   grip discs `grip * forceScale`, tire force vectors `(Fx, Fy)`, velocity (green),
- *   net force (orange), yaw moment arc (purple), 2 m grid, and 3.0 s trail.
+ *   net force (orange), 2 m grid, and 3.0 s trail.
  * - Synchronized time series (bottom-left): Yaw rate (°/s), Lateral ay (G), Speed (km/h)
  *   with click/drag scrub (`onSeek`).
  * - Right column: ENU map + asymmetric G-G diagram, 4-wheel `Fz` bars, and driver
@@ -23,8 +23,6 @@ import {
   OVERHANG_M,
   TRAIL_2D_SEC,
   VELOCITY_TIME_S,
-  YAW_ARC_MAX_SWEEP_RAD,
-  YAW_ARC_RADIUS_M,
   type LabRunScales,
 } from './labTelemetryMath.ts';
 import { RDYLGN_R_PALETTE } from './mapView.ts';
@@ -619,7 +617,7 @@ export function createTopDownLab(options: TopDownLabOptions): TopDownLabControll
       drawArrow2D(ctx, sx, sy, toSx(pxM + fxW), toSy(pyM + fyW), '#f8fafc', 2.4, 9);
     }
 
-    // CG vectors: green velocity (v * 0.15 s), orange net force, purple yaw moment arc
+    // CG vectors: green velocity (v * 0.15 s), orange net force
     const cgSx = toSx(frame.x);
     const cgSy = toSy(frame.y);
 
@@ -649,38 +647,6 @@ export function createTopDownLab(options: TopDownLabOptions): TopDownLabControll
       11,
     );
 
-    // Purple yaw moment arc (r = 0.9 m, sweep = 270° * momentShare, hidden if <= 0.02)
-    if (dyn.momentShare > 0.02) {
-      const turn = dyn.yawMoment >= 0 ? 1 : -1;
-      const sweep = YAW_ARC_MAX_SWEEP_RAD * dyn.momentShare;
-      const steps = 36;
-      ctx.save();
-      ctx.strokeStyle = '#a855f7';
-      ctx.lineWidth = 2.8;
-      ctx.beginPath();
-      let endAngle = frame.yaw;
-      for (let i = 0; i <= steps; i++) {
-        const frac = i / steps;
-        const a = frame.yaw + turn * (-sweep * 0.5 + frac * sweep);
-        endAngle = a;
-        const axM = frame.x + YAW_ARC_RADIUS_M * Math.cos(a);
-        const ayM = frame.y + YAW_ARC_RADIUS_M * Math.sin(a);
-        const asx = toSx(axM);
-        const asy = toSy(ayM);
-        if (i === 0) ctx.moveTo(asx, asy);
-        else ctx.lineTo(asx, asy);
-      }
-      ctx.stroke();
-
-      // Directional tangent arrowhead at end of arc
-      const exM = frame.x + YAW_ARC_RADIUS_M * Math.cos(endAngle);
-      const eyM = frame.y + YAW_ARC_RADIUS_M * Math.sin(endAngle);
-      const txM = turn * -Math.sin(endAngle) * 0.35;
-      const tyM = turn * Math.cos(endAngle) * 0.35;
-      drawArrow2D(ctx, toSx(exM), toSy(eyM), toSx(exM + txM), toSy(eyM + tyM), '#a855f7', 2.8, 10);
-      ctx.restore();
-    }
-
     // CG dot
     ctx.beginPath();
     ctx.arc(cgSx, cgSy, 3.8, 0, Math.PI * 2);
@@ -697,7 +663,6 @@ export function createTopDownLab(options: TopDownLabOptions): TopDownLabControll
       { color: '#f8fafc', text: 'Branco: força pneu (Fx, Fy)' },
       { color: '#10b981', text: 'Verde: velocidade (0.15 s)' },
       { color: '#f97316', text: 'Laranja: resultante 4 pneus' },
-      { color: '#a855f7', text: 'Roxo: momento guinada' },
     ];
     const lx = 10;
     const ly = h - legendLines.length * 14 - 14;
