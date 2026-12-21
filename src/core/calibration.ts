@@ -133,12 +133,20 @@ export function calibrateSamples(
   let prevGyroY: number | null = null;
   let prevGyroZ: number | null = null;
 
+  let firstMeasuredSec: number | undefined;
+
   for (let i = 0; i < rawPoints.length; i++) {
     const p = rawPoints[i];
-    if (!p) continue;
+    // An estimated speed says neither that the car stood still nor that it had started
+    if (!p || p.speedEstimated) continue;
 
+    // The window starts at the first measured speed, however late the first fix came
     const elapsed = p.elapsedSec ?? i * 0.2;
-    if (elapsed > MAX_TARE_WINDOW_SEC || tareRollX.length >= MAX_TARE_SAMPLES) {
+    firstMeasuredSec ??= elapsed;
+    if (
+      elapsed - firstMeasuredSec > MAX_TARE_WINDOW_SEC ||
+      tareRollX.length >= MAX_TARE_SAMPLES
+    ) {
       break;
     }
 
@@ -209,7 +217,7 @@ export function calibrateSamples(
 
       const isGap = curr.isGap ?? false;
       const dt = curr.dtSec ?? 0.2;
-      if (isGap || dt <= 0) continue;
+      if (isGap || dt <= 0 || usesEstimatedSpeed(curr, prev)) continue;
 
       const u = curr.speed / 3.6;
       const prevU = prev.speed / 3.6;
@@ -257,6 +265,7 @@ export function calibrateSamples(
       !isGap &&
       i > 0 &&
       dt > 0 &&
+      !usesEstimatedSpeed(p, rawPoints[i - 1]) &&
       Math.abs(gyroZComp) < 8.0 &&
       Math.abs(gpsKinematicG) < 0.35 &&
       p.speed > 10.0 &&
@@ -336,7 +345,14 @@ function calibrateFromCsvCompensated(
     const latCompG = heldLatCompG;
     const roadGradePct = p.roadGradePct ?? 0;
 
-    if (!isGap && i > 0 && dt > 0 && elapsedSec <= MAX_TARE_WINDOW_SEC && speedMs > 4.0) {
+    if (
+      !isGap &&
+      i > 0 &&
+      dt > 0 &&
+      elapsedSec <= MAX_TARE_WINDOW_SEC &&
+      speedMs > 4.0 &&
+      !usesEstimatedSpeed(p, rawPoints[i - 1])
+    ) {
       const gpsKinematicG = (speedMs - prevSpeedMs) / dt / GRAVITY;
       startupDiffs.push(lonCompG - gpsKinematicG);
     }
@@ -381,6 +397,11 @@ function calibrateFromCsvCompensated(
       ...(warning !== undefined ? { warning } : {}),
     },
   };
+}
+
+/** The change in speed into a row means nothing if either end of it was estimated. */
+function usesEstimatedSpeed(curr: TelemetryPointRaw, prev: TelemetryPointRaw | undefined): boolean {
+  return curr.speedEstimated === true || prev?.speedEstimated === true;
 }
 
 function mean(values: readonly number[]): number {

@@ -21,7 +21,7 @@ export interface RepairedTimeline {
   timesMs: number[];
   /** Rows whose time was missing, repeated or out of order. */
   repairedCount: number;
-  /** Rows in a run of one identical time longer than `MAX_REPEATED_TIME_ROWS`. */
+  /** Rows in a run of one identical (or unreadable) time longer than `MAX_REPEATED_TIME_ROWS`. */
   frozen: boolean[];
 }
 
@@ -85,10 +85,14 @@ export function repairTimeline(
   const n = rawMs.length;
   const raw = (i: number): number => rawMs[i] ?? Number.NaN;
 
+  const unreadable = (i: number): boolean => !Number.isFinite(raw(i));
+  const mostReadable = rawMs.filter(Number.isFinite).length * 2 >= n;
   const frozen = new Array<boolean>(n).fill(false);
   for (let start = 0, i = 1; i <= n; i++) {
-    if (i < n && raw(i) === raw(start)) continue;
-    if (i - start > MAX_REPEATED_TIME_ROWS) frozen.fill(true, start, i);
+    if (i < n && (raw(i) === raw(start) || (unreadable(i) && unreadable(start)))) continue;
+    // Unreadable times before the first fix can be counted back from it, if most rows have one
+    const coldStart = start === 0 && unreadable(start) && mostReadable;
+    if (i - start > MAX_REPEATED_TIME_ROWS && !coldStart) frozen.fill(true, start, i);
     start = i;
   }
 
@@ -105,8 +109,20 @@ export function repairTimeline(
       const a = anchors[k] ?? 0;
       const b = anchors[k + 1];
       const end = b ?? n;
-      const step = b === undefined ? nominalMs : Math.min(nominalMs, (raw(b) - raw(a)) / (b - a));
-      for (let i = a; i < end; i++) timesMs[i] = raw(a) + step * (i - a);
+      const gap = b !== undefined && spansGap(a, b, raw, nominalMs);
+      const step =
+        b === undefined || gap ? nominalMs : Math.min(nominalMs, (raw(b) - raw(a)) / (b - a));
+      // Across a recording gap, rows from the first one whose own time is nearer the far side
+      // are counted back from there instead of forward from before the gap
+      let afterGap = false;
+      for (let i = a; i < end; i++) {
+        if (gap && i > a && !afterGap) {
+          // A time further past the far side than the gap is long is corrupt, not after it
+          afterGap =
+            raw(i) - raw(a) > raw(end) - raw(i) && raw(i) - raw(end) <= raw(end) - raw(a);
+        }
+        timesMs[i] = afterGap ? raw(end) - step * (end - i) : raw(a) + step * (i - a);
+      }
     }
   }
 
@@ -148,9 +164,20 @@ function longestIncreasingRun(values: readonly number[]): number[] {
   return result.reverse();
 }
 
+/** Whether rows `a` to `b` are too far apart to have been recorded without an interruption. */
+function spansGap(
+  a: number,
+  b: number,
+  raw: (i: number) => number,
+  nominalMs: number,
+): boolean {
+  return raw(b) - raw(a) - (b - a - 1) * nominalMs > DEFAULT_GAP_THRESHOLD_SEC * 1000;
+}
+
 /**
  * Where rows are squeezed closer than the nominal interval, releases the neighbouring anchor
  * that has spare time around it (the 200, 400, 0, 200 ms pattern becomes four even steps).
+ * A recording gap is not spare time: an anchor next to one is never released.
  */
 function relaxCrowdedAnchors(
   anchors: number[],
@@ -159,7 +186,9 @@ function relaxCrowdedAnchors(
 ): void {
   const toleranceMs = 1;
   const spareMs = (a: number | undefined, b: number | undefined): number =>
-    a === undefined || b === undefined ? 0 : (raw(b) - raw(a)) / (b - a) - nominalMs;
+    a === undefined || b === undefined || spansGap(a, b, raw, nominalMs)
+      ? 0
+      : (raw(b) - raw(a)) / (b - a) - nominalMs;
 
   for (let k = 0; k + 1 < anchors.length; k++) {
     const a = anchors[k] ?? 0;

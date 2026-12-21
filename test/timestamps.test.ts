@@ -126,3 +126,60 @@ describe('timestamps — repairTimeline', () => {
     expect(steps(frozen.timesMs).every((step) => step > 0)).toBe(true);
   });
 });
+
+describe('timestamps — recording gaps', () => {
+  const elapsed = (stamps: readonly number[]): number[] =>
+    computeSampleTiming(stamps).map((t) => Math.round(t.elapsedSec * 10) / 10);
+  const gaps = (stamps: readonly number[]): boolean[] =>
+    computeSampleTiming(stamps).map((t) => t.isGap);
+
+  it('keeps rows that repeat the first time after a gap on the far side of it', () => {
+    const stamps = [0, 200, 60_000, 60_000, 60_200, 60_400, 60_600];
+    expect(elapsed(stamps)).toEqual([0, 0.2, 60, 60.1, 60.2, 60.4, 60.6]);
+    expect(gaps(stamps)).toEqual([false, false, true, false, false, false, false]);
+  });
+
+  it('places an out-of-order row on the side of the gap its own time indicates', () => {
+    const stamps = [0, 200, 60_200, 60_000, 60_400];
+    expect(elapsed(stamps)).toEqual([0, 0.2, 59.8, 60, 60.4]);
+    expect(gaps(stamps)).toEqual([false, false, true, false, false]);
+  });
+
+  it('flags a long run without a readable time, except a short cold start', () => {
+    const blank = (rows: number): number[] => new Array<number>(rows).fill(Number.NaN);
+    const good = (from: number, rows: number): number[] =>
+      Array.from({ length: rows }, (_, i) => from + i * 200);
+    const run = MAX_REPEATED_TIME_ROWS + 1;
+
+    expect(repairTimeline(blank(100)).frozen).toContain(true);
+    expect(repairTimeline([...good(0, 100), ...blank(run), ...good(60_000, 100)]).frozen)
+      .toContain(true);
+    expect(repairTimeline([...blank(run), ...good(60_000, 100)]).frozen).not.toContain(true);
+    expect(repairTimeline([...blank(100), ...good(60_000, run)]).frozen).toContain(true);
+  });
+});
+
+describe('timestamps — rows far from their neighbours across a gap', () => {
+  const elapsed = (stamps: readonly number[]): number[] =>
+    computeSampleTiming(stamps).map((t) => Math.round(t.elapsedSec * 10) / 10);
+
+  it('keeps a row well ahead of the first time after a gap on the far side of it', () => {
+    expect(elapsed([0, 200, 62_000, 60_000, 60_200, 60_400]))
+      .toEqual([0, 0.2, 59.8, 60, 60.2, 60.4]);
+  });
+
+  it('counts readable rows before accepting a cold start', () => {
+    const stamps = Array.from({ length: 2000 }, (_, i) =>
+      i >= 1000 && i % MAX_REPEATED_TIME_ROWS === 0 ? i * 200 : Number.NaN,
+    );
+    expect(repairTimeline(stamps).frozen).toContain(true);
+  });
+});
+
+describe('timestamps — a corrupt time right before a gap', () => {
+  it('leaves that row, and the blank rows after it, before the gap', () => {
+    const stamps = [0, 200, 9e12, Number.NaN, 60_000, 60_200];
+    const elapsed = computeSampleTiming(stamps).map((t) => Math.round(t.elapsedSec * 10) / 10);
+    expect(elapsed).toEqual([0, 0.2, 0.4, 0.6, 60, 60.2]);
+  });
+});

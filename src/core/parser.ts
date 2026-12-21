@@ -57,6 +57,8 @@ export interface ImuRowCounts {
   missing: number;
   dead: number;
   frozen: number;
+  /** Rows rejected for unreadable or impossible IMU values. */
+  invalid: number;
 }
 
 export interface ParseCsvResult {
@@ -76,6 +78,8 @@ export interface ParseCsvResult {
   gpsTimeFrozen: boolean[];
   /** One entry per `data` row: true when the speed was unknown and `speed` is an estimate. */
   speedEstimated: boolean[];
+  /** Estimated rows without a measured speed on both sides: they prove no movement. */
+  speedOneSided: boolean[];
 }
 
 const GENERIC_CORE_COLUMNS = new Set([
@@ -191,7 +195,7 @@ export function parseCsv(csvContent: string): ParseCsvResult {
       columns: [],
       delimiter: ',',
       rejectedRows: { incompleteRow: 0, invalidValue: 0, spike: 0 },
-      imuRows: { missing: 0, dead: 0, frozen: 0 },
+      imuRows: { missing: 0, dead: 0, frozen: 0, invalid: 0 },
       metadata,
       scalingFactor: 1,
       extraChannels: [],
@@ -199,6 +203,7 @@ export function parseCsv(csvContent: string): ParseCsvResult {
       repairedTimestampCount: 0,
       gpsTimeFrozen: [],
       speedEstimated: [],
+      speedOneSided: [],
     };
   }
 
@@ -227,6 +232,8 @@ export function parseCsv(csvContent: string): ParseCsvResult {
   const absAccelZValues: number[] = [];
   const maxAbsXyValues: number[] = [];
   let sessionVehicleMeta: ParsedSessionVehicleMeta | undefined;
+  /** Rows dropped because of what the IMU wrote; they count against the grade. */
+  let rejectedImuRows = 0;
 
   for (const line of dataLines) {
     const cells = splitCsvLine(line, delimiter).map((c) => c.trim());
@@ -271,6 +278,7 @@ export function parseCsv(csvContent: string): ParseCsvResult {
       gyroZ === null
     ) {
       rejectedRows.invalidValue++;
+      if ([accelX, accelY, accelZ, gyroZ].includes(null)) rejectedImuRows++;
       continue;
     }
 
@@ -363,6 +371,7 @@ export function parseCsv(csvContent: string): ParseCsvResult {
       Math.abs(row.gyroZ) > SPIKE_GYRO_LIMIT_DPS
     ) {
       rejectedRows.spike++;
+      rejectedImuRows++;
       continue;
     }
 
@@ -374,11 +383,14 @@ export function parseCsv(csvContent: string): ParseCsvResult {
     });
   }
 
-  const imuRows = checkImuReadings(filteredRows);
+  const imuRows = { ...checkImuReadings(filteredRows), invalid: rejectedImuRows };
 
   const timeline = repairTimeline(filteredRows.map((r) => r.timestampMs));
   const timing = computeSampleTiming(timeline.timesMs);
-  const speedEstimated = estimateUnknownSpeeds(filteredRows, timing);
+  const { estimated: speedEstimated, oneSided: speedOneSided } = estimateUnknownSpeeds(
+    filteredRows,
+    timing,
+  );
   const data: TelemetryPointRaw[] = filteredRows.map((row, idx) => {
     const sampleTiming = timing[idx];
     return {
@@ -387,6 +399,7 @@ export function parseCsv(csvContent: string): ParseCsvResult {
       elapsedSec: sampleTiming?.elapsedSec ?? 0,
       dtSec: sampleTiming?.dtSec ?? 0.2,
       isGap: sampleTiming?.isGap ?? false,
+      ...(speedEstimated[idx] ? { speedEstimated: true } : {}),
     };
   });
 
@@ -406,6 +419,7 @@ export function parseCsv(csvContent: string): ParseCsvResult {
     repairedTimestampCount: timeline.repairedCount,
     gpsTimeFrozen: timeline.frozen,
     speedEstimated,
+    speedOneSided,
   };
 }
 
@@ -413,8 +427,8 @@ export function parseCsv(csvContent: string): ParseCsvResult {
  * Counts rows with a missing, dead (0 g) or frozen IMU and, so that playback still works,
  * replaces their unusable values with the last good ones or with a level, still car.
  */
-function checkImuReadings(rows: RawParsedRow[]): ImuRowCounts {
-  const counts: ImuRowCounts = { missing: 0, dead: 0, frozen: 0 };
+function checkImuReadings(rows: RawParsedRow[]): Omit<ImuRowCounts, 'invalid'> {
+  const counts = { missing: 0, dead: 0, frozen: 0 };
   const hasCompensated = rows.some(
     (r) => r.accelLatCompG !== undefined && r.accelLonCompG !== undefined,
   );
@@ -460,10 +474,15 @@ function checkImuReadings(rows: RawParsedRow[]): ImuRowCounts {
 
 /**
  * Fills unknown speeds, interpolating over time between the last and the next known ones (so a
- * parked car stays at 0). With one side only it holds that value. Recording gaps are not crossed.
+ * parked car stays at 0). With one side only it holds that value and marks the row `oneSided`,
+ * as it does with no side at all. Recording gaps are not crossed.
  */
-function estimateUnknownSpeeds(rows: RawParsedRow[], timing: SampleTiming[]): boolean[] {
+function estimateUnknownSpeeds(
+  rows: RawParsedRow[],
+  timing: SampleTiming[],
+): { estimated: boolean[]; oneSided: boolean[] } {
   const unknown = rows.map((r) => Number.isNaN(r.speed));
+  const oneSided = new Array<boolean>(rows.length).fill(false);
   const elapsed = (i: number): number => timing[i]?.elapsedSec ?? 0;
 
   for (let start = 0; start < rows.length; start++) {
@@ -483,11 +502,12 @@ function estimateUnknownSpeeds(rows: RawParsedRow[], timing: SampleTiming[]): bo
       if (!row) continue;
       const share = spanSec > 0 ? (elapsed(i) - elapsed(start - 1)) / spanSec : 0;
       row.speed = from + (to - from) * share;
+      oneSided[i] = !(before && after);
     }
     start = end - 1;
   }
 
-  return unknown;
+  return { estimated: unknown, oneSided };
 }
 
 function extractV22SessionMeta(
