@@ -142,6 +142,9 @@ export function calibrateSamples(
       break;
     }
 
+    // An estimated speed says neither that the car stood still nor that it had started
+    if (p.speedEstimated) continue;
+
     // Anti-ramp: once the vehicle starts moving, stop collecting stationary tare samples
     if (p.speed >= 0.8) {
       break;

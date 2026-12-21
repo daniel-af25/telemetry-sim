@@ -6,6 +6,7 @@
  *   npx vitest run test/inputValidation.test.ts
  */
 import { describe, expect, it } from 'vitest';
+import { calibrateSamples } from '../src/core/calibration.ts';
 import { runTelemetryPipeline } from '../src/core/pipeline.ts';
 import { TRACK_FLAG } from '../src/core/soa.ts';
 import { processCsvToTrack } from '../src/workers/telemetry.worker.ts';
@@ -209,5 +210,41 @@ describe('a file without a usable timeline', () => {
     expect(samplesIso).toHaveLength(1600);
     expect(summary.grade).toBe('N/A');
     expect(summary.dataQuality.gradeWithheldReasons).toEqual(['gps_time_frozen']);
+  });
+});
+
+describe('stationary tare with an estimated speed', () => {
+  it('does not take braking without a fix for standing still', () => {
+    // 10 s of 0.2 g braking with no fix, and the first fix once the car has stopped
+    const csv = labsisCsv(300, (i) => {
+      if (i < 50) return { ...NO_FIX, accel_y_raw_g: -0.2 };
+      return { speed_kmh: i < 100 ? 0 : 30 };
+    });
+    const { samplesIso, calibrationStats } = runTelemetryPipeline(csv, {
+      calibrationMode: 'recalibrate_raw',
+    });
+
+    expect(calibrationStats.method).toBe('stationary_tare');
+    expect(calibrationStats.initialPitchBiasY).toBeCloseTo(0, 6);
+    expect(samplesIso[10]!.ax).toBeCloseTo(-0.2 * G, 2);
+    expect(Math.max(...samplesIso.map((s) => Math.abs(s.roadGradePct)))).toBeLessThan(0.5);
+  });
+
+  it('does not end the search for stationary rows at an estimated speed', () => {
+    const points = Array.from({ length: 30 }, (_, i) => ({
+      timestamp: i * 0.2,
+      lat: null,
+      lon: null,
+      speed: i < 10 ? 20 : 0,
+      accelX: 0,
+      accelY: 0,
+      accelZ: 1,
+      gyroZ: 0,
+      ...(i < 10 ? { speedEstimated: true } : {}),
+    }));
+    const { stats } = calibrateSamples(points, { mode: 'recalibrate_raw' });
+
+    expect(stats.method).toBe('stationary_tare');
+    expect(stats.tareCount).toBe(20);
   });
 });
