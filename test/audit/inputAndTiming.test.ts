@@ -40,13 +40,13 @@ describe('A-01 a grade requires real IMU data', () => {
     expect(runTelemetryPipeline(withoutImu).samplesIso).toHaveLength(LONG_TRIP);
   });
 
-  knownDefect('withholds the grade when every IMU cell is blank', () => {
+  it('withholds the grade when every IMU cell is blank', () => {
     expect(runTelemetryPipeline(withoutImu).summary.grade).toBe('N/A');
   });
 
   // When the MPU6050 does not answer at boot, the firmware sends zeros instead of blanks.
   // A working accelerometer always measures about 1 g, so 0 g on every axis means no sensor.
-  knownDefect('withholds the grade when the accelerometer reports 0 g on every axis', () => {
+  it('withholds the grade when the accelerometer reports 0 g on every axis', () => {
     const deadImu = labsisCsv(LONG_TRIP, () => ({ accel_z_raw_g: 0 }));
     expect(runTelemetryPipeline(deadImu).summary.grade).toBe('N/A');
   });

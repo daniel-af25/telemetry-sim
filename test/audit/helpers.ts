@@ -65,6 +65,8 @@ export function labsisCsv(count: number, rowAt: (i: number) => LabsisRow = () =>
       ...LABSIS_DEFAULTS,
       sample_index: i,
       timestamp_ms: BASE_MS + i * 200,
+      // A working accelerometer never repeats exactly: identical readings count as a stuck sensor
+      accel_z_raw_g: 1 + (i % 5) * 1e-4,
       ...rowAt(i),
     };
     lines.push(columns.map((c) => row[c]).join(','));

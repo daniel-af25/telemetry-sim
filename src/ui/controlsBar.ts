@@ -4,6 +4,7 @@
  * All dynamic strings use `textContent` or `escapeHtml()` exclusively.
  */
 import type { SampleFrame } from '../core/interpolator.ts';
+import type { TelemetryDataQuality } from '../core/pipeline.ts';
 import type { TripMode } from '../core/types.ts';
 import type { AppState, CameraMode, RibbonMetric } from '../state/appStore.ts';
 import type { PlaybackRate } from '../state/playbackClock.ts';
@@ -554,10 +555,12 @@ export function createControlsBar(
   const statIncidents = createSummaryCard('INCIDENTES', '—');
   summaryGrid.append(statScore.root, statLimits.root, statDist.root, statIncidents.root);
 
+  const qualityBanner = el('div', 'alert-banner alert-banner--warn is-hidden');
+  qualityBanner.style.whiteSpace = 'pre-line';
   const warningBanner = el('div', 'alert-banner alert-banner--warn is-hidden');
   const errorBanner = el('div', 'alert-banner alert-banner--error is-hidden');
 
-  summarySection.append(summaryGrid, warningBanner, errorBanner);
+  summarySection.append(summaryGrid, qualityBanner, warningBanner, errorBanner);
 
   sidePanel.append(uploadSection, vehicleSection, visual3DSection, physicsSection, summarySection);
   sideShell.append(sidePanel, collapseBtn);
@@ -775,9 +778,14 @@ export function createControlsBar(
 
     // Summary KPIs
     if (state.summary) {
-      statScore.val.textContent = state.summary.isSufficientData
-        ? `${state.summary.finalScore}/100 (${state.summary.grade})`
-        : 'N/A (<5m)';
+      if (state.summary.isSufficientData) {
+        statScore.val.textContent = `${state.summary.finalScore}/100 (${state.summary.grade})`;
+      } else {
+        statScore.val.textContent =
+          state.summary.dataQuality.gradeWithheldReasons.length > 0
+            ? 'N/A (sensores)'
+            : 'N/A (<5m)';
+      }
       statDist.val.textContent = `${state.summary.totalDistanceKm.toFixed(2)} km`;
       statIncidents.val.textContent = String(state.summary.incidentCount);
     } else {
@@ -794,6 +802,10 @@ export function createControlsBar(
     }
 
     // Alerts (sanitized via textContent / escapeHtml)
+    const qualityNotes = state.summary ? describeDataQuality(state.summary.dataQuality) : [];
+    qualityBanner.textContent = qualityNotes.join('\n');
+    qualityBanner.classList.toggle('is-hidden', qualityNotes.length === 0);
+
     if (state.calibrationWarning) {
       warningBanner.textContent = `Calibração: ${state.calibrationWarning}`;
       warningBanner.classList.remove('is-hidden');
@@ -996,6 +1008,30 @@ export function createControlsBar(
     setOfflineBadge,
     dispose,
   };
+}
+
+/** One line per problem found in the CSV, for the diagnostics banner. */
+function describeDataQuality(quality: TelemetryDataQuality): string[] {
+  const { imuRows, rejectedRows, repairedTimestampCount } = quality;
+  const withheld = {
+    imu_missing: `sem leituras do IMU em ${imuRows.missing} linhas`,
+    imu_dead: `acelerómetro a 0 g em ${imuRows.dead} linhas`,
+    imu_frozen: `IMU bloqueado (valores iguais) em ${imuRows.frozen} linhas`,
+    gps_time_frozen: 'o GPS deixou de enviar dados (hora parada)',
+  };
+  const notes = quality.gradeWithheldReasons.map((reason) => `Nota retida: ${withheld[reason]}.`);
+
+  const rejected = rejectedRows.incompleteRow + rejectedRows.invalidValue + rejectedRows.spike;
+  if (rejected > 0) {
+    notes.push(
+      `Linhas rejeitadas: ${rejected} (${rejectedRows.incompleteRow} incompletas, ` +
+        `${rejectedRows.invalidValue} com valores inválidos, ${rejectedRows.spike} com picos).`,
+    );
+  }
+  if (repairedTimestampCount > 0) {
+    notes.push(`Hora reparada em ${repairedTimestampCount} linhas.`);
+  }
+  return notes;
 }
 
 function createTelemetryPill(

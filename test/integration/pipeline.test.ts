@@ -55,7 +55,7 @@ function buildSyntheticV22Csv(sampleCount: number): string {
         '295.00',
         rawX,
         rawY,
-        '0.9800',
+        (0.98 + (i % 5) * 1e-4).toFixed(4), // sensor noise: identical readings mean a stuck IMU
         latComp.toFixed(4),
         '0.0000',
         '0.00',

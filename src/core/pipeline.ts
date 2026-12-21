@@ -20,7 +20,10 @@ import { computeLoadTransfer } from './loadTransfer.ts';
 import {
   parseCsv,
   type CsvProfile,
+  type ImuRowCounts,
+  type ParseCsvResult,
   type ParsedSessionVehicleMeta,
+  type RejectedRowCounts,
 } from './parser.ts';
 import {
   computeDrivingSkillPillars,
@@ -46,6 +49,19 @@ import {
 const GRAVITY_MS2 = 9.80665;
 const EARTH_RADIUS_KM = 6371.0;
 const MAX_PLAUSIBLE_GPS_KMH = 260;
+/** Share of rows that may lack a trustworthy IMU reading before the grade is withheld. */
+const MAX_IMU_FAULT_SHARE = 0.01;
+/** Columns of the LABSIS v2.2 export that the physics cannot do without. */
+const REQUIRED_COLUMNS = [
+  'timestamp_ms',
+  'lat',
+  'lon',
+  'speed_kmh',
+  'accel_x_raw_g',
+  'accel_y_raw_g',
+  'accel_z_raw_g',
+  'gyro_z_dps',
+];
 
 export interface PipelineOptions {
   tripMode?: TripMode;
@@ -54,9 +70,11 @@ export interface PipelineOptions {
   vehicleOverrides?: VehicleSpecsOverrides | null;
 }
 
-export type GradeWithheldReason = 'gps_time_frozen';
+export type GradeWithheldReason = 'imu_missing' | 'imu_dead' | 'imu_frozen' | 'gps_time_frozen';
 
 export interface TelemetryDataQuality {
+  imuRows: ImuRowCounts;
+  rejectedRows: RejectedRowCounts;
   repairedTimestampCount: number;
   /** Empty when the data supports a grade. */
   gradeWithheldReasons: GradeWithheldReason[];
@@ -112,6 +130,7 @@ export function runTelemetryPipeline(
 
   // 1. Parse raw CSV
   const parsed = parseCsv(csvText);
+  assertSupportedInput(parsed);
 
   // 2. Resolve vehicle specs (curbMassKg + payloadKg; never GVWR)
   const sessionMeta = {
@@ -230,6 +249,12 @@ export function runTelemetryPipeline(
   // 7. Compute 5 Driving Skill Pillars & global summary
   const effectiveDistanceKm = computeEffectiveDistanceKm(totalDistanceKm, movingDurationSec);
   const gradeWithheldReasons: GradeWithheldReason[] = [];
+  const { missing, dead, frozen } = parsed.imuRows;
+  if (missing + dead + frozen > samplesIso.length * MAX_IMU_FAULT_SHARE) {
+    if (missing > 0) gradeWithheldReasons.push('imu_missing');
+    if (dead > 0) gradeWithheldReasons.push('imu_dead');
+    if (frozen > 0) gradeWithheldReasons.push('imu_frozen');
+  }
   if (parsed.gpsTimeFrozen.includes(true)) gradeWithheldReasons.push('gps_time_frozen');
   const isSufficientData =
     gradeWithheldReasons.length === 0 &&
@@ -285,11 +310,26 @@ export function runTelemetryPipeline(
       grade: isSufficientData ? overall.grade : 'N/A',
       tierLabel: isSufficientData ? overall.tierLabel : 'INSUFFICIENT DATA',
       dataQuality: {
+        imuRows: parsed.imuRows,
+        rejectedRows: parsed.rejectedRows,
         repairedTimestampCount: parsed.repairedTimestampCount,
         gradeWithheldReasons,
       },
     },
   };
+}
+
+/** Rejects, with a message for the user, input that the physics core cannot process. */
+function assertSupportedInput(parsed: ParseCsvResult): void {
+  if (parsed.profile === 'labsis_v22_export') {
+    const absent = REQUIRED_COLUMNS.filter((name) => !parsed.columns.includes(name));
+    if (absent.length > 0) {
+      throw new Error(
+        `Faltam colunas obrigatórias do LABSIS v2.2: ${absent.join(', ')}. ` +
+          'Exporta a sessão novamente no LABSIS v2.2.',
+      );
+    }
+  }
 }
 
 function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
