@@ -103,7 +103,7 @@ function report(csvPath: string): void {
   );
   const { sources, matchedCatalogId } = vehicleSpecs;
   console.log(
-    `Sources     : mass=${sources?.curbMass} | power=${sources?.power} | tyres=${sources?.tireSize} | geometry=${sources?.geometry} | catalog=${matchedCatalogId !== undefined ? `#${matchedCatalogId}` : 'not identified'}`,
+    `Sources     : mass=${sources?.curbMass} | power=${sources?.power} | tyres=${sources?.tireSize} | geometry=${sources?.geometry} | catalog=${matchedCatalogId !== undefined ? `#${matchedCatalogId}` : sources?.csvCar}`,
   );
   console.log(
     `Kamm Limits : accel=${kammLimits.accelLimit.toFixed(2)}G | brake=${kammLimits.brakeLimit.toFixed(2)}G | lat=${kammLimits.latLimit.toFixed(2)}G | grip=${kammLimits.gripLimitG.toFixed(2)}G`,

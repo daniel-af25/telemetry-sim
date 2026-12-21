@@ -32,10 +32,10 @@ export interface VehicleSpecsOverrides extends Partial<VehicleSpecs> {
 export type ValueSource = 'manual' | 'selected' | 'csv' | 'catalog' | 'default';
 
 /**
- * What became of the car the CSV names: `replaced` by a selected one, or `not_searched` because
- * there was no catalog to look in.
+ * What became of the car the CSV names: `replaced` by a selected one, `not_searched` because there
+ * was no catalog to look in, or `conflict` when its `catalog_id` and its name disagree.
  */
-export type CsvCarStatus = 'replaced' | 'matched' | 'not_found' | 'not_searched';
+export type CsvCarStatus = 'replaced' | 'matched' | 'not_found' | 'not_searched' | 'conflict';
 
 export interface VehicleSources {
   csvCar: CsvCarStatus;
@@ -62,7 +62,7 @@ export interface CsvVehicle {
   /** Catalog entry of the same car. It only fills what the CSV lacks. */
   match?: Partial<VehicleCatalogEntry> | null;
   /** Why there is no `match`. */
-  unmatched?: 'not_found' | 'not_searched';
+  unmatched?: 'not_found' | 'not_searched' | 'conflict';
 }
 
 export interface ResolvedVehicleSpecs extends VehicleSpecs {

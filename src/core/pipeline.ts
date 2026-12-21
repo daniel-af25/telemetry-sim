@@ -164,7 +164,7 @@ export function runTelemetryPipeline(
 
   const meta = parsed.sessionVehicleMeta;
   const find = options.catalogEntry ? undefined : options.findCatalogVehicle;
-  const match = find?.({ catalogId: meta?.catalogId, vehicle: meta?.vehicle });
+  const lookup = find?.({ catalogId: meta?.catalogId, vehicle: meta?.vehicle });
   const vehicleSpecs = resolveVehicleSpecs(
     options.catalogEntry,
     sessionMeta,
@@ -173,8 +173,8 @@ export function runTelemetryPipeline(
       name: meta?.vehicle,
       curbMassKg: meta?.curbWeightKg,
       powerHp: meta?.powerHp,
-      match,
-      unmatched: find ? 'not_found' : 'not_searched',
+      match: lookup?.entry,
+      unmatched: !lookup ? 'not_searched' : lookup.status === 'conflict' ? 'conflict' : 'not_found',
     },
   );
 

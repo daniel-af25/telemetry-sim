@@ -39,6 +39,15 @@ describe('describeVehicleSources', () => {
     ]);
   });
 
+  it('says when catalog_id and the vehicle text point to different cars', () => {
+    const specs = resolveVehicleSpecs(null, null, null, {
+      curbMassKg: 1635,
+      powerHp: 204,
+      unmatched: 'conflict',
+    });
+    expect(describeVehicleSources(specs, true).warnings[0]).toContain('catalog_id');
+  });
+
   it('says whether the CSV car was not found or not looked up', () => {
     const csv = { curbMassKg: 1635, powerHp: 204 };
     const specs = resolveVehicleSpecs(null, null, null, csv);

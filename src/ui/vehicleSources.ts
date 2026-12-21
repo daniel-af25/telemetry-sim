@@ -30,6 +30,11 @@ export function describeVehicleSources(
     info.push(`Carro do CSV identificado no catálogo (#${matchedCatalogId}).`);
   } else if (sources.csvCar === 'not_found') {
     info.push('Carro do CSV não identificado no catálogo.');
+  } else if (sources.csvCar === 'conflict') {
+    unidentified.push(
+      'Carro do CSV não identificado: o catalog_id e o nome do veículo no CSV indicam carros ' +
+        'diferentes.',
+    );
   } else if (sources.csvCar === 'not_searched') {
     unidentified.push(
       catalogAvailable

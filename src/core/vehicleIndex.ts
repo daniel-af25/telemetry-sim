@@ -87,7 +87,14 @@ export interface CsvVehicleKey {
   vehicle?: string;
 }
 
-export type VehicleMatcher = (key: CsvVehicleKey) => Partial<VehicleCatalogEntry> | undefined;
+export interface VehicleLookup {
+  /** `conflict`: the `catalog_id` and the `vehicle` text of the CSV point to different cars. */
+  status: 'matched' | 'not_found' | 'conflict';
+  /** The car, when `matched`. */
+  entry?: Partial<VehicleCatalogEntry>;
+}
+
+export type VehicleMatcher = (key: CsvVehicleKey) => VehicleLookup;
 
 const HASH_DIGITS = 8;
 const NO_HASH = '-'.repeat(HASH_DIGITS);
@@ -239,8 +246,9 @@ export function vehicleSummaryToEntry(summary: VehicleSummary): Partial<VehicleC
 }
 
 /**
- * Finds the car of a CSV by `catalog_id`, else by its `vehicle` text. A text that belongs to
- * several cars matches only if the physics cannot tell them apart.
+ * Finds the car of a CSV by `catalog_id`, else by its `vehicle` text. With both, the id must be a
+ * car of that text. A text that belongs to several cars, with no id, matches only if the physics
+ * cannot tell them apart.
  */
 export function createVehicleMatcher(cars: readonly VehicleSummary[]): VehicleMatcher {
   const byId = new Map<number, VehicleSummary>();
@@ -253,17 +261,26 @@ export function createVehicleMatcher(cars: readonly VehicleSummary[]): VehicleMa
     else byText.set(car.textHash, [car]);
   }
 
-  return ({ catalogId, vehicle }) => {
-    const byCatalogId = catalogId !== undefined ? byId.get(catalogId) : undefined;
-    if (byCatalogId) return vehicleSummaryToEntry(byCatalogId);
+  const matched = (car: VehicleSummary): VehicleLookup => ({
+    status: 'matched',
+    entry: vehicleSummaryToEntry(car),
+  });
 
+  return ({ catalogId, vehicle }) => {
     const sharing = vehicle ? byText.get(hashVehicleText(vehicle)) : undefined;
+
+    if (catalogId !== undefined) {
+      const car = byId.get(catalogId);
+      if (car && (!vehicle || sharing?.includes(car))) return matched(car);
+      return { status: car || sharing ? 'conflict' : 'not_found' };
+    }
+
     const first = sharing?.[0];
-    if (!sharing || !first) return undefined;
+    if (!sharing || !first) return { status: 'not_found' };
     const physics = physicsKey(first);
     return sharing.every((car) => physicsKey(car) === physics)
-      ? vehicleSummaryToEntry(first)
-      : undefined;
+      ? matched(first)
+      : { status: 'not_found' };
   };
 }
 

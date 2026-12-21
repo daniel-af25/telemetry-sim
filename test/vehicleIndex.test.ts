@@ -88,23 +88,38 @@ describe('looking up the car of a CSV', () => {
 
   it('matches the exact "model // spec_summary" text only', () => {
     const match = matcherFor(car({ id: 1 }));
-    expect(match({ vehicle: TEXT })?.id).toBe(1);
-    expect(match({ vehicle: `${TEXT} ` })).toBeUndefined();
-    expect(match({ vehicle: 'CSV CAR' })).toBeUndefined();
-    expect(match({})).toBeUndefined();
+    expect(match({ vehicle: TEXT }).entry?.id).toBe(1);
+    expect(match({ vehicle: `${TEXT} ` })).toEqual({ status: 'not_found' });
+    expect(match({ vehicle: 'CSV CAR' })).toEqual({ status: 'not_found' });
+    expect(match({})).toEqual({ status: 'not_found' });
   });
 
-  it('prefers catalog_id, and falls back to the text when the id is unknown', () => {
-    const match = matcherFor(car({ id: 1 }), car({ id: 2, model: 'TEST Other' }));
-    expect(match({ catalogId: 2, vehicle: TEXT })?.id).toBe(2);
-    expect(match({ catalogId: 99, vehicle: TEXT })?.id).toBe(1);
+  it('takes a catalog_id on its own, but not one that contradicts the text', () => {
+    const cars = [car({ id: 1 }), car({ id: 2, model: 'TEST Other', drivetrain: 'RWD' })];
+    const identified = (catalogId: number, vehicle?: string) => {
+      const [header, ...rows] = labsisCsv(5, () => ({ vehicle: vehicle ?? '' })).split('\n');
+      const csv = [`${header},catalog_id`, ...rows.map((r) => `${r},${catalogId}`)].join('\n');
+      const { vehicleSpecs } = runTelemetryPipeline(csv, {
+        findCatalogVehicle: matcherFor(...cars),
+      });
+      return [vehicleSpecs.matchedCatalogId, vehicleSpecs.sources?.csvCar, vehicleSpecs.drivetrain];
+    };
+
+    expect(identified(1, TEXT)).toEqual([1, 'matched', undefined]);
+    expect(identified(2)).toEqual([2, 'matched', 'RWD']);
+    // Another car's id, an unknown id on a known car, a known id on an unknown car
+    expect(identified(2, TEXT)).toEqual([undefined, 'conflict', undefined]);
+    expect(identified(99, TEXT)).toEqual([undefined, 'conflict', undefined]);
+    expect(identified(2, 'CSV CAR')).toEqual([undefined, 'conflict', undefined]);
+    expect(identified(99, 'CSV CAR')).toEqual([undefined, 'not_found', undefined]);
   });
 
   it('uses a text shared by several cars only when their physics values are identical', () => {
-    expect(matcherFor(car({ id: 1 }), car({ id: 2 }))({ vehicle: TEXT })?.id).toBe(1);
+    expect(matcherFor(car({ id: 1 }), car({ id: 2 }))({ vehicle: TEXT }).entry?.id).toBe(1);
     const differing = matcherFor(car({ id: 1 }), car({ id: 2, torque_nm: 200 }));
-    expect(differing({ vehicle: TEXT })).toBeUndefined();
-    expect(differing({ catalogId: 2, vehicle: TEXT })?.id).toBe(2);
+    expect(differing({ vehicle: TEXT })).toEqual({ status: 'not_found' });
+    // The id says which of them it is
+    expect(differing({ catalogId: 2, vehicle: TEXT }).entry?.id).toBe(2);
   });
 
   it('fails the build when two different texts share a hash', () => {
@@ -114,7 +129,7 @@ describe('looking up the car of a CSV', () => {
   });
 
   it('reads the catalog_id column of a CSV', () => {
-    const [header, ...rows] = labsisCsv(5).split('\n');
+    const [header, ...rows] = labsisCsv(5, () => ({ vehicle: TEXT })).split('\n');
     const csv = [`${header},catalog_id`, ...rows.map((r) => `${r},7`)].join('\n');
     const result = runTelemetryPipeline(csv, {
       findCatalogVehicle: matcherFor(car({ id: 7, drivetrain: 'RWD' })),
