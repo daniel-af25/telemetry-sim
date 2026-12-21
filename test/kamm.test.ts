@@ -136,3 +136,36 @@ describe('kamm — computeKammIndex (elipse assimétrica Bloco D)', () => {
     expect(computeKammIndex(-0.3, 0.4, limits)).toBeCloseTo(Math.hypot(0.5, 0.8), 5);
   });
 });
+
+describe('kamm — Wet (0.55) and Ice (0.25) presets keep their road limits (A-11)', () => {
+  const hatch = {
+    ...audiA3Base,
+    curbMassKg: 1440,
+    grossMassKg: 1515,
+    payloadKg: 75,
+    powerHp: 260,
+    torqueNm: undefined,
+    accel0100S: undefined,
+    drivetrain: 'RWD',
+    segment: 'Compact',
+    bodyStyle: undefined,
+    tireSize: '225/45 R17',
+  };
+  const van = { ...hatch, segment: 'Large MPV', bodyStyle: 'Van', tireSize: '185/65 R15' };
+  const supercar = { ...hatch, segment: 'Exotic', bodyStyle: 'Coupé', tireSize: '305/30 R20' };
+
+  it.each([
+    // [car, grip, accel, brake, lateral]
+    ['Audi A3', audiA3Base, 0.55, 0.28, 0.3, 0.27],
+    ['Audi A3', audiA3Base, 0.25, 0.13, 0.14, 0.12],
+    ['hatchback', hatch, 0.55, 0.42, 0.42, 0.28],
+    ['hatchback', hatch, 0.25, 0.19, 0.19, 0.13],
+    ['van', van, 0.55, 0.42, 0.42, 0.25],
+    ['van', van, 0.25, 0.19, 0.19, 0.12],
+    ['supercar', supercar, 0.55, 0.42, 0.46, 0.43],
+    ['supercar', supercar, 0.25, 0.19, 0.21, 0.19],
+  ])('%s at grip %f', (_name, car, surfaceGrip, accel, brake, lat) => {
+    const limits = computeDynamicKammLimits({ ...car, surfaceGrip }, 'road');
+    expect([limits.accelLimit, limits.brakeLimit, limits.latLimit]).toEqual([accel, brake, lat]);
+  });
+});
