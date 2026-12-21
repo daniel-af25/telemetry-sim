@@ -2086,3 +2086,90 @@ body,
     width: min(400px, calc(100vw - 48px));
   }
 }
+
+/* -------------------------------------------------------------------------
+   Narrow viewports: the HUD takes the space the open side drawers leave free
+   ------------------------------------------------------------------------- */
+@media (max-width: 1520px) {
+  #app {
+    --hud-left: 12px;
+    --hud-right: 12px;
+  }
+
+  /* Past the side panel and its collapse button */
+  #app:has(.side-shell:not(.is-collapsed)) {
+    --hud-left: 346px;
+  }
+
+  /* Past the Black Box panel */
+  #app:has(.blackbox-shell:not(.is-collapsed)) {
+    --hud-right: 320px;
+  }
+
+  .hud-shell {
+    left: var(--hud-left);
+    right: var(--hud-right);
+    transform: none;
+    max-width: none;
+    container-type: inline-size;
+  }
+}
+
+/* Four columns with the charts scaled down */
+@container (max-width: 879px) {
+  .hud-deck {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 0.9fr) minmax(0, 1.25fr) minmax(0, 1.1fr);
+    align-self: stretch;
+  }
+
+  .hud-canvas {
+    max-width: 100%;
+    height: auto !important; /* overrides the inline size so the aspect ratio is kept */
+  }
+
+  .hud-col__header {
+    flex-wrap: wrap;
+  }
+
+  .hud-pillar-row {
+    grid-template-columns: minmax(0, 112px) minmax(16px, 1fr) 18px;
+    gap: 4px;
+  }
+}
+
+/* Two rows of two */
+@container (max-width: 639px) {
+  .hud-deck {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .hud-col:nth-child(2) {
+    padding-right: 0;
+    border-right: none;
+  }
+
+  .hud-col--gg .hud-canvas,
+  .hud-col--fz .hud-canvas {
+    max-width: min(100%, 150px);
+  }
+}
+
+/* The HUD is two rows tall here: move the Black Box button above its panel, clear of the HUD */
+@media (max-width: 1305px) {
+  .blackbox-shell {
+    flex-direction: column;
+    align-items: flex-end;
+  }
+
+  .blackbox-shell.is-collapsed {
+    transform: none;
+  }
+
+  .blackbox-shell.is-collapsed .blackbox-panel {
+    display: none;
+  }
+
+  .blackbox-panel {
+    min-height: 0;
+  }
+}
