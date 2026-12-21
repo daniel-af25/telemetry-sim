@@ -47,10 +47,12 @@ Read the "Decisions" section of `docs/AUDIT.md` before changing parsing, calibra
 
 ## Workflow
 
-1. Start from an issue. Branch from `main` as `<type>/<finding>-<short-name>`, for example `fix/a-08-recorder`.
+1. Start from an issue and branch from `main` with the branch name it gives, for example `fix/phase7.5-outputs`.
 2. Done means: every acceptance point in the issue is met, `npm run check` passes, and the README matches the new behavior.
 3. Open a pull request with one `Closes #<number>` line per issue. If grades can change, include the score and incident count of both recorded trips before and after.
 4. The maintainer merges.
+
+Issues are written in Portuguese with the sections of the existing ones: Objetivo, Branch & Ficheiros, Requisitos Técnicos, Critérios de Aceitação (TDD). New issues also need a phase label, milestone, priority and size on the project board. Code, commits and pull requests are in English.
 
 ## Commit Conventions
 
@@ -72,4 +74,5 @@ All commit messages MUST follow Conventional Commits in English:
 - Keep the subject line under 72 characters, in the imperative mood, and lowercase (no trailing period).
 - `<scope>` is optional for `docs` and `chore`.
 - Generate a single-line subject by default (add a bulleted body only if strictly necessary for multi-part changes).
-- A `Co-Authored-By` trailer is allowed. Issue numbers go in the pull request, not in the subject.
+- Issue numbers go in the pull request, not in the subject.
+- Commits, code, issues and pull requests carry no AI attribution: no co-author trailer and no "Generated with" line.
