@@ -277,7 +277,9 @@ export function createControlsBar(
   const dropHint = el('span', 'drop-zone__hint', 'Apenas CSV LABSIS v2.2 a 5 Hz');
   const fileBadge = el('span', 'drop-zone__file is-hidden');
   dropZone.append(fileInput, dropTitle, dropHint, fileBadge);
-  uploadSection.append(dropZone);
+  // Right under the upload box: a rejected file must be visible without scrolling the panel
+  const errorBanner = el('div', 'alert-banner alert-banner--error is-hidden');
+  uploadSection.append(dropZone, errorBanner);
 
   const handleFile = (file: File | undefined) => {
     if (!file) return;
@@ -557,9 +559,8 @@ export function createControlsBar(
   const qualityBanner = el('div', 'alert-banner alert-banner--warn is-hidden');
   qualityBanner.style.whiteSpace = 'pre-line';
   const warningBanner = el('div', 'alert-banner alert-banner--warn is-hidden');
-  const errorBanner = el('div', 'alert-banner alert-banner--error is-hidden');
 
-  summarySection.append(summaryGrid, qualityBanner, warningBanner, errorBanner);
+  summarySection.append(summaryGrid, qualityBanner, warningBanner);
 
   sidePanel.append(uploadSection, vehicleSection, visual3DSection, physicsSection, summarySection);
   sideShell.append(sidePanel, collapseBtn);
@@ -814,8 +815,11 @@ export function createControlsBar(
     }
 
     if (state.errorMessage) {
-      errorBanner.textContent = `Erro: ${state.errorMessage}`;
+      const text = `Erro: ${state.errorMessage}`;
+      const isNew = errorBanner.textContent !== text;
+      errorBanner.textContent = text;
       errorBanner.classList.remove('is-hidden');
+      if (isNew) errorBanner.scrollIntoView({ block: 'nearest' });
     } else {
       errorBanner.textContent = '';
       errorBanner.classList.add('is-hidden');
