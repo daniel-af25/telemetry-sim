@@ -66,7 +66,7 @@ const tripMode: TripMode =
 
 const targets = resolveCsvTargets(fileArg);
 
-for (const csvPath of targets) {
+function report(csvPath: string): void {
   const csvText = readFileSync(csvPath, 'utf-8');
   const r = runTelemetryPipeline(csvText, { tripMode, calibrationMode });
   const { summary, vehicleSpecs, kammLimits, calibrationStats } = r;
@@ -108,5 +108,15 @@ for (const csvPath of targets) {
         `  - ${inc.timeStr} | ${inc.category} | -${inc.points} pts | ${inc.intensity}`,
       );
     }
+  }
+}
+
+for (const csvPath of targets) {
+  try {
+    report(csvPath);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    console.error(`\n=== ${basename(csvPath)} ===\nErro        : ${message}`);
+    process.exitCode = 1;
   }
 }
