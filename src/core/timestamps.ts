@@ -116,7 +116,11 @@ export function repairTimeline(
       // are counted back from there instead of forward from before the gap
       let afterGap = false;
       for (let i = a; i < end; i++) {
-        if (gap && i > a && !afterGap) afterGap = raw(i) - raw(a) > raw(end) - raw(i);
+        if (gap && i > a && !afterGap) {
+          // A time further past the far side than the gap is long is corrupt, not after it
+          afterGap =
+            raw(i) - raw(a) > raw(end) - raw(i) && raw(i) - raw(end) <= raw(end) - raw(a);
+        }
         timesMs[i] = afterGap ? raw(end) - step * (end - i) : raw(a) + step * (i - a);
       }
     }

@@ -175,3 +175,11 @@ describe('timestamps — rows far from their neighbours across a gap', () => {
     expect(repairTimeline(stamps).frozen).toContain(true);
   });
 });
+
+describe('timestamps — a corrupt time right before a gap', () => {
+  it('leaves that row, and the blank rows after it, before the gap', () => {
+    const stamps = [0, 200, 9e12, Number.NaN, 60_000, 60_200];
+    const elapsed = computeSampleTiming(stamps).map((t) => Math.round(t.elapsedSec * 10) / 10);
+    expect(elapsed).toEqual([0, 0.2, 0.4, 0.6, 60, 60.2]);
+  });
+});
