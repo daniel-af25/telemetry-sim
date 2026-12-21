@@ -153,7 +153,7 @@ describe('A-07 unreadable files are rejected instead of replacing the trip', () 
 });
 
 describe('A-20 unsupported sample rates are rejected', () => {
-  knownDefect('rejects a 50 Hz log instead of processing it with 5 Hz constants', () => {
+  it('rejects a 50 Hz log instead of processing it with 5 Hz constants', () => {
     expect(() => trackOf(labsisCsv(200, (i) => ({ timestamp_ms: BASE_MS + i * 20 })))).toThrow();
   });
 });

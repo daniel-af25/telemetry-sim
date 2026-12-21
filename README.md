@@ -8,7 +8,7 @@
 ![MapLibre GL](https://img.shields.io/badge/MapLibre_GL-3D_DEM-396CB2)
 ![Tests](https://img.shields.io/badge/Vitest-22_suites_%7C_94_tests-6E9F18?logo=vitest&logoColor=white)
 
-**telemetry-sim** ingests raw or **LABSIS v2.2** CSV driving logs, reconstructs 4-wheel vehicle dynamics, ENU kinematics, and driving skill scores inside a dependency-free Web Worker physics core, and renders synchronized 60 FPS 2D/3D telemetry visualizations directly in the browser.
+**telemetry-sim** ingests **LABSIS v2.2** CSV driving logs recorded at 5 Hz, reconstructs 4-wheel vehicle dynamics, ENU kinematics, and driving skill scores inside a dependency-free Web Worker physics core, and renders synchronized 60 FPS 2D/3D telemetry visualizations directly in the browser.
 
 ---
 
@@ -30,7 +30,7 @@ https://github.com/user-attachments/assets/06fbfd61-6547-4625-a162-fbc65d86253c
 
 | Area | Capabilities |
 | :--- | :--- |
-| **Physics Core (ISO 8855 / SI)** | Multi-format CSV parser (`labsis_v22_export` 33-col & `generic_iso`), anti-ramp MPU6050 calibration with road-grade estimation, dynamic Kamm v2.2 friction circle, 4-wheel load transfer (`Fz`, `Fx`, `Fy`, `yawMoment`) with strict mass conservation (`∑Fz = m·g`), Block C low-speed steering, 7-category incident clustering, and 5 Driving Skill Pillars (`A+`–`D`). |
+| **Physics Core (ISO 8855 / SI)** | LABSIS v2.2 (`labsis_v22_export`, 33 columns, 5 Hz) CSV parser with timeline repair and sensor checks, anti-ramp MPU6050 calibration with road-grade estimation, dynamic Kamm v2.2 friction circle, 4-wheel load transfer (`Fz`, `Fx`, `Fy`, `yawMoment`) with strict mass conservation (`∑Fz = m·g`), Block C low-speed steering, 7-category incident clustering, and 5 Driving Skill Pillars (`A+`–`D`). |
 | **Off-Main-Thread Processing** | Dedicated Web Worker with lazy-loaded 25,374-vehicle catalog (`< 5 ms` token search), cooperative cancellation, zero-copy `TypedArray` SoA transfers (`TelemetryTrackSoA`), and 60+ FPS Fritsch-Carlson monotone Hermite + shortest-angle interpolation. |
 | **Interactive 2D/3D Map & 3D Car** | 3 free zero-key basemaps (**Dark 3D** CARTO Dark Matter, **Satellite 3D** Esri World Imagery, **Vector 3D** OpenFreeMap Liberty) + offline dark fallback, AWS Terrarium 3D DEM + hillshade, OpenFreeMap 3D extruded buildings, 24-bin `RdYlGn_r` Telemetry Ribbon, dashed tunnel dead-reckoning (`C0` loop-closed), and a Three.js articulated 3D vehicle aligned to the 4-wheel DEM terrain slope (steering, wheel spin `∫(u/R)dt`, `1×–6×` suspension roll/pitch, `Fz` arrows, grip discs, and dynamic acceleration vectors). |
 | **Live What-If Simulation** | Re-runs the full physics pipeline in real time when changing **surface grip (`μ`)** (Dry / Wet / Ice presets), **payload mass (kg)**, **Kamm envelope mode** (Road vs. Competition), or **vehicle specs** (25k catalog autocomplete). |
@@ -41,13 +41,27 @@ https://github.com/user-attachments/assets/06fbfd61-6547-4625-a162-fbc65d86253c
 
 ---
 
+## Supported Input and Data Quality
+
+Only the **LABSIS v2.2 CSV export recorded at 5 Hz** is supported. Other formats and sample rates, files without the required columns and files without a single valid row are refused with a message, and the trip on screen stays loaded.
+
+A trip that is accepted always plays back. The app repairs and reports what it can:
+
+- **Time:** repeated, backward and missing timestamps are placed between their neighbours, so the timeline is strictly increasing and no row is dropped.
+- **Speed:** without a GPS fix the speed is unknown, not zero. It is estimated from the speeds before and after, and marked `VEL (EST.)`.
+- **Rejected rows:** incomplete lines, text in numeric cells and sensor spikes are counted by reason.
+
+There is **no overall grade** when the data cannot support one: more than 1% of the rows have a missing, dead (0 g) or frozen IMU reading, or the GPS time stops advancing for more than 25 rows (5 s).
+
+---
+
 ## System Architecture
 
 All physics, calibration, kinematics, SoA packing, and scientific export logic live under `src/core/` with **zero DOM or external math dependencies**, enabling identical execution in Vitest/Node.js tests and browser Web Workers.
 
 ```mermaid
 flowchart LR
-  CSV["CSV Log\n(LABSIS v2.2 / ISO)"] --> W["Web Worker\ntelemetry.worker.ts"]
+  CSV["CSV Log\n(LABSIS v2.2, 5 Hz)"] --> W["Web Worker\ntelemetry.worker.ts"]
   CAT["25k Vehicle Index\nvehicles.index.json"] --> W
   subgraph CORE["Headless Physics Core (src/core/)"]
     W --> P["Parser & Calibration\n(ISO 8855 / SI)"]
@@ -83,7 +97,7 @@ npm run dev
 ```
 
 Open **http://localhost:5173** and:
-1. **Load a CSV:** click **Carregar Ficheiro CSV** (or drag and drop a LABSIS v2.2 / ISO CSV).
+1. **Load a CSV:** click **Carregar Ficheiro CSV** (or drag and drop a LABSIS v2.2 CSV recorded at 5 Hz).
 2. **Explore in 2D / 3D:** switch basemaps (**Escuro 3D**, **Satélite**, **Vetorial**), camera modes (**Chase**, **Top**, **Livre**), toggle **Fz 3D** force/acceleration vectors, or experiment with **What-If** grip/load/vehicle overrides.
 3. **Inspect Deep Telemetry:** expand the bottom **Telemetry HUD**, click any incident in **Black Box** for `0.25×` slow-motion replay, or click **`Lab 2D/3D`** for the live 2D Top-Down / 3D Isometric engineering lab.
 4. **Export:** record a `.webm` clip (**Gravar Vídeo**) or download a 16 s **`# schema=6`** CSV clip for `rallysim-master`.
@@ -136,10 +150,10 @@ src/
 ├── core/                        # 100% pure physics, kinematics & export (zero DOM/libs)
 │   ├── types.ts                 # Shared SI / ISO 8855 data contracts (incl. Incident)
 │   ├── csvUtils.ts              # RFC 4180 splitCsvLine & escapeCsvField
-│   ├── timestamps.ts            # Multi-format ms timestamp parser & gap detection (> 1.0 s)
+│   ├── timestamps.ts            # Timestamp parser, timeline repair & gap detection (> 1.0 s)
 │   ├── vehicleCatalog.ts        # Catalog CSV parser indexed by numeric id
 │   ├── vehicleSpecs.ts          # Running mass (curb + payload) & parametric geometry estimator
-│   ├── parser.ts                # Multi-format CSV parser (labsis_v22_export & generic_iso)
+│   ├── parser.ts                # LABSIS v2.2 CSV parser: rejected rows, IMU checks, speed estimate
 │   ├── calibration.ts           # Single LABSIS -> ISO 8855 / SI boundary (anti-ramp tare & grade)
 │   ├── kamm.ts                  # Kamm v2.2 friction circle & tire size parser
 │   ├── loadTransfer.ts          # 4-wheel Fz/Fx/Fy, yawMoment & Block C low-speed steering

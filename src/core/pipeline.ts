@@ -25,6 +25,7 @@ import {
   type ParsedSessionVehicleMeta,
   type RejectedRowCounts,
 } from './parser.ts';
+import { DEFAULT_DT_SEC, DEFAULT_GAP_THRESHOLD_SEC } from './timestamps.ts';
 import {
   computeDrivingSkillPillars,
   computeEffectiveDistanceKm,
@@ -62,6 +63,10 @@ const REQUIRED_COLUMNS = [
   'accel_z_raw_g',
   'gyro_z_dps',
 ];
+/** The filters are tuned for 5 Hz: a median interval further than this from 0.2 s is refused. */
+const RATE_TOLERANCE_SEC = 0.05;
+/** Fewer intervals than this say too little about the sample rate (and can never be graded). */
+const MIN_RATE_INTERVALS = 10;
 
 export interface PipelineOptions {
   tripMode?: TripMode;
@@ -325,15 +330,36 @@ export function runTelemetryPipeline(
 
 /** Rejects, with a message for the user, input that the physics core cannot process. */
 function assertSupportedInput(parsed: ParseCsvResult): void {
-  if (parsed.profile === 'labsis_v22_export') {
-    const absent = REQUIRED_COLUMNS.filter((name) => !parsed.columns.includes(name));
-    if (absent.length > 0) {
-      throw new Error(
-        `Faltam colunas obrigatórias do LABSIS v2.2: ${absent.join(', ')}. ` +
-          'Exporta a sessão novamente no LABSIS v2.2.',
-      );
-    }
+  if (parsed.profile !== 'labsis_v22_export') {
+    throw new Error(
+      'Formato não suportado. Só é aceite o CSV exportado pelo LABSIS v2.2, com registo a 5 Hz.',
+    );
   }
+
+  const absent = REQUIRED_COLUMNS.filter((name) => !parsed.columns.includes(name));
+  if (absent.length > 0) {
+    throw new Error(
+      `Faltam colunas obrigatórias do LABSIS v2.2: ${absent.join(', ')}. ` +
+        'Exporta a sessão novamente no LABSIS v2.2.',
+    );
+  }
+
+  const intervalSec = medianIntervalSec(parsed.data);
+  if (intervalSec !== null && Math.abs(intervalSec - DEFAULT_DT_SEC) > RATE_TOLERANCE_SEC) {
+    throw new Error(
+      `Taxa de amostragem não suportada: detetados ${Number((1 / intervalSec).toFixed(2))} Hz. ` +
+        'Só é suportado o LABSIS v2.2 a 5 Hz.',
+    );
+  }
+}
+
+/** Median time between rows, ignoring recording gaps unless every interval is one. */
+function medianIntervalSec(data: ParseCsvResult['data']): number | null {
+  const all = data.slice(1).map((p, i) => (p.elapsedSec ?? 0) - (data[i]?.elapsedSec ?? 0));
+  if (all.length < MIN_RATE_INTERVALS) return null;
+  const gapFree = all.filter((dt) => dt <= DEFAULT_GAP_THRESHOLD_SEC);
+  const intervals = (gapFree.length > 0 ? gapFree : all).sort((a, b) => a - b);
+  return intervals[intervals.length >> 1] ?? null;
 }
 
 function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): number {

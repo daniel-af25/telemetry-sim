@@ -273,7 +273,7 @@ export function createControlsBar(
   fileInput.className = 'sr-only';
 
   const dropTitle = el('span', 'drop-zone__title', 'Arrastar CSV ou clicar para escolher');
-  const dropHint = el('span', 'drop-zone__hint', 'Suporta LABSIS v2.2 (33 col.) e ISO 8855');
+  const dropHint = el('span', 'drop-zone__hint', 'Apenas CSV LABSIS v2.2 a 5 Hz');
   const fileBadge = el('span', 'drop-zone__file is-hidden');
   dropZone.append(fileInput, dropTitle, dropHint, fileBadge);
   uploadSection.append(dropZone);
