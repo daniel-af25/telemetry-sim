@@ -3,7 +3,7 @@
  * Interactive Dark Motorsport replica of `rallysim-master`'s `tools/topdown.py` dashboard:
  * - Main panel (top-left): scaled car, 4 tires steered by `steerRad`,
  *   grip discs `grip * forceScale`, tire force vectors `(Fx, Fy)`, velocity (green),
- *   net force (orange), yaw moment arc (purple), 2 m grid, and 3.0 s trail.
+ *   net force (orange), 2 m grid, and 3.0 s trail.
  * - Synchronized time series (bottom-left): Yaw rate (°/s), Lateral ay (G), Speed (km/h)
  *   with click/drag scrub (`onSeek`).
  * - Right column: ENU map + asymmetric G-G diagram, 4-wheel `Fz` bars, and driver
@@ -23,8 +23,6 @@ import {
   OVERHANG_M,
   TRAIL_2D_SEC,
   VELOCITY_TIME_S,
-  YAW_ARC_MAX_SWEEP_RAD,
-  YAW_ARC_RADIUS_M,
   type LabRunScales,
 } from './labTelemetryMath.ts';
 import { RDYLGN_R_PALETTE } from './mapView.ts';
@@ -75,15 +73,17 @@ interface DownsampledTimeSeries {
   yawDegS: Float32Array;
   ayG: Float32Array;
   speedKmh: Float32Array;
+  gap: Uint8Array;
   durationSec: number;
 }
 
 interface DownsampledPath {
   x: Float64Array;
   y: Float64Array;
+  gap: Uint8Array;
   axG: Float32Array;
   ayG: Float32Array;
-  gap: Uint8Array;
+  ggGap: Uint8Array;
 }
 
 function el<K extends keyof HTMLElementTagNameMap>(
@@ -176,63 +176,129 @@ function drawArrow2D(
   ctx.restore();
 }
 
-function buildDownsampledSeries(track: TelemetryTrackSoA): DownsampledTimeSeries {
-  const n = track.length;
-  if (n === 0) {
-    return {
-      t: new Float64Array(0),
-      yawDegS: new Float32Array(0),
-      ayG: new Float32Array(0),
-      speedKmh: new Float32Array(0),
-      durationSec: 0,
-    };
+/**
+ * `gap[k]` is set when any sample after pick `k - 1`, up to and including pick `k`, starts a gap.
+ */
+function flagGaps(track: TelemetryTrackSoA, indices: readonly number[]): Uint8Array {
+  const gap = new Uint8Array(indices.length);
+  let next = 0; // first sample not yet checked
+  indices.forEach((pick, k) => {
+    for (; next <= pick; next++) {
+      if (((track.flags[next] ?? 0) & TRACK_FLAG.IS_GAP) !== 0) gap[k] = 1;
+    }
+  });
+  return gap;
+}
+
+/**
+ * Picks at most `maxPoints` sample indices: the first, the last, and the minimum and maximum of
+ * the finite values of every channel in each group of consecutive samples.
+ */
+function pickExtremeSamples(
+  channels: ReadonlyArray<ArrayLike<number>>,
+  n: number,
+  maxPoints: number,
+): number[] {
+  const groups = Math.floor((maxPoints - 2) / (channels.length * 2));
+  const step = n <= maxPoints ? 1 : Math.ceil(n / groups);
+  const indices: number[] = [];
+
+  for (let start = 0; start < n; start += step) {
+    const end = Math.min(n, start + step);
+    const picks = new Set<number>();
+    if (start === 0) picks.add(0);
+    if (end === n) picks.add(n - 1);
+    for (const channel of channels) {
+      let min = -1;
+      let max = -1;
+      for (let i = start; i < end; i++) {
+        const value = channel[i] ?? 0;
+        if (!Number.isFinite(value)) continue;
+        if (min < 0 || value < (channel[min] ?? 0)) min = i;
+        if (max < 0 || value > (channel[max] ?? 0)) max = i;
+      }
+      if (min >= 0) picks.add(min).add(max);
+    }
+    indices.push(...[...picks].sort((a, b) => a - b));
   }
-  const step = Math.max(1, Math.ceil(n / MAX_TIMESERIES_SAMPLES));
-  const count = Math.ceil(n / step);
+
+  return indices;
+}
+
+/**
+ * Picks at most `maxPoints` evenly spaced sample indices, plus the first, the last and the samples
+ * on both sides of each gap. Even spacing keeps the drawn path close to the real one.
+ */
+function pickPathSamples(track: TelemetryTrackSoA, maxPoints: number): number[] {
+  const n = track.length;
+  const picks = new Set<number>();
+  // Gap neighbours use at most half of the points, so the spacing stays bounded
+  for (let i = 1; i < n && picks.size < maxPoints / 2; i++) {
+    if (((track.flags[i] ?? 0) & TRACK_FLAG.IS_GAP) !== 0) picks.add(i - 1).add(i);
+  }
+  const step = Math.max(1, Math.ceil(n / (maxPoints - picks.size - 1)));
+  for (let i = 0; i < n; i += step) picks.add(i);
+  if (n > 0) picks.add(n - 1);
+  return [...picks].sort((a, b) => a - b);
+}
+
+export function buildDownsampledSeries(track: TelemetryTrackSoA): DownsampledTimeSeries {
+  const n = track.length;
+  const indices = pickExtremeSamples(
+    [track.omegaZ, track.ay, track.speedMs],
+    n,
+    MAX_TIMESERIES_SAMPLES,
+  );
+  const gap = flagGaps(track, indices);
+  const count = indices.length;
   const t = new Float64Array(count);
   const yawDegS = new Float32Array(count);
   const ayG = new Float32Array(count);
   const speedKmh = new Float32Array(count);
 
-  let outIdx = 0;
-  for (let i = 0; i < n && outIdx < count; i += step) {
-    t[outIdx] = track.t[i] ?? 0;
-    yawDegS[outIdx] = (track.omegaZ[i] ?? 0) * RAD_TO_DEG;
-    ayG[outIdx] = (track.ay[i] ?? 0) / GRAVITY_MS2;
-    speedKmh[outIdx] = (track.speedMs[i] ?? 0) * 3.6;
-    outIdx += 1;
-  }
+  indices.forEach((i, k) => {
+    t[k] = track.t[i] ?? 0;
+    yawDegS[k] = (track.omegaZ[i] ?? 0) * RAD_TO_DEG;
+    ayG[k] = (track.ay[i] ?? 0) / GRAVITY_MS2;
+    speedKmh[k] = (track.speedMs[i] ?? 0) * 3.6;
+  });
 
   return {
     t,
     yawDegS,
     ayG,
     speedKmh,
-    durationSec: Math.max(0.01, (track.t[n - 1] ?? 0) - (track.t[0] ?? 0)),
+    gap,
+    durationSec: n === 0 ? 0 : Math.max(0.01, (track.t[n - 1] ?? 0) - (track.t[0] ?? 0)),
   };
 }
 
-function buildDownsampledPath(track: TelemetryTrackSoA): DownsampledPath {
-  const n = track.length;
-  const step = Math.max(1, Math.ceil(n / MAX_FULL_PATH_SAMPLES));
-  const count = Math.ceil(n / step);
-  const x = new Float64Array(count);
-  const y = new Float64Array(count);
-  const axG = new Float32Array(count);
-  const ayG = new Float32Array(count);
-  const gap = new Uint8Array(count);
+export function buildDownsampledPath(track: TelemetryTrackSoA): DownsampledPath {
+  const pathIndices = pickPathSamples(track, MAX_FULL_PATH_SAMPLES);
+  const x = new Float64Array(pathIndices.length);
+  const y = new Float64Array(pathIndices.length);
+  pathIndices.forEach((i, k) => {
+    x[k] = track.x[i] ?? 0;
+    y[k] = track.y[i] ?? 0;
+  });
 
-  let outIdx = 0;
-  for (let i = 0; i < n && outIdx < count; i += step) {
-    x[outIdx] = track.x[i] ?? 0;
-    y[outIdx] = track.y[i] ?? 0;
-    axG[outIdx] = (track.ax[i] ?? 0) / GRAVITY_MS2;
-    ayG[outIdx] = (track.ay[i] ?? 0) / GRAVITY_MS2;
-    gap[outIdx] = ((track.flags[i] ?? 0) & TRACK_FLAG.IS_GAP) !== 0 ? 1 : 0;
-    outIdx += 1;
-  }
+  // The G-G trace needs the acceleration peaks, so it is sampled separately from the path
+  const ggIndices = pickExtremeSamples([track.ax, track.ay], track.length, MAX_FULL_PATH_SAMPLES);
+  const axG = new Float32Array(ggIndices.length);
+  const ayG = new Float32Array(ggIndices.length);
+  ggIndices.forEach((i, k) => {
+    axG[k] = (track.ax[i] ?? 0) / GRAVITY_MS2;
+    ayG[k] = (track.ay[i] ?? 0) / GRAVITY_MS2;
+  });
 
-  return { x, y, axG, ayG, gap };
+  return {
+    x,
+    y,
+    gap: flagGaps(track, pathIndices),
+    axG,
+    ayG,
+    ggGap: flagGaps(track, ggIndices),
+  };
 }
 
 /**
@@ -473,13 +539,9 @@ export function createTopDownLab(options: TopDownLabOptions): TopDownLabControll
     ctx.beginPath();
     let pen = false;
     for (let i = 0; i < pathCache.x.length; i++) {
-      if (pathCache.gap[i] === 1) {
-        pen = false;
-        continue;
-      }
       const sx = toSx(pathCache.x[i] ?? 0);
       const sy = toSy(pathCache.y[i] ?? 0);
-      if (!pen) {
+      if (!pen || pathCache.gap[i] === 1) {
         ctx.moveTo(sx, sy);
         pen = true;
       } else {
@@ -619,7 +681,7 @@ export function createTopDownLab(options: TopDownLabOptions): TopDownLabControll
       drawArrow2D(ctx, sx, sy, toSx(pxM + fxW), toSy(pyM + fyW), '#f8fafc', 2.4, 9);
     }
 
-    // CG vectors: green velocity (v * 0.15 s), orange net force, purple yaw moment arc
+    // CG vectors: green velocity (v * 0.15 s), orange net force
     const cgSx = toSx(frame.x);
     const cgSy = toSy(frame.y);
 
@@ -649,38 +711,6 @@ export function createTopDownLab(options: TopDownLabOptions): TopDownLabControll
       11,
     );
 
-    // Purple yaw moment arc (r = 0.9 m, sweep = 270° * momentShare, hidden if <= 0.02)
-    if (dyn.momentShare > 0.02) {
-      const turn = dyn.yawMoment >= 0 ? 1 : -1;
-      const sweep = YAW_ARC_MAX_SWEEP_RAD * dyn.momentShare;
-      const steps = 36;
-      ctx.save();
-      ctx.strokeStyle = '#a855f7';
-      ctx.lineWidth = 2.8;
-      ctx.beginPath();
-      let endAngle = frame.yaw;
-      for (let i = 0; i <= steps; i++) {
-        const frac = i / steps;
-        const a = frame.yaw + turn * (-sweep * 0.5 + frac * sweep);
-        endAngle = a;
-        const axM = frame.x + YAW_ARC_RADIUS_M * Math.cos(a);
-        const ayM = frame.y + YAW_ARC_RADIUS_M * Math.sin(a);
-        const asx = toSx(axM);
-        const asy = toSy(ayM);
-        if (i === 0) ctx.moveTo(asx, asy);
-        else ctx.lineTo(asx, asy);
-      }
-      ctx.stroke();
-
-      // Directional tangent arrowhead at end of arc
-      const exM = frame.x + YAW_ARC_RADIUS_M * Math.cos(endAngle);
-      const eyM = frame.y + YAW_ARC_RADIUS_M * Math.sin(endAngle);
-      const txM = turn * -Math.sin(endAngle) * 0.35;
-      const tyM = turn * Math.cos(endAngle) * 0.35;
-      drawArrow2D(ctx, toSx(exM), toSy(eyM), toSx(exM + txM), toSy(eyM + tyM), '#a855f7', 2.8, 10);
-      ctx.restore();
-    }
-
     // CG dot
     ctx.beginPath();
     ctx.arc(cgSx, cgSy, 3.8, 0, Math.PI * 2);
@@ -697,7 +727,6 @@ export function createTopDownLab(options: TopDownLabOptions): TopDownLabControll
       { color: '#f8fafc', text: 'Branco: força pneu (Fx, Fy)' },
       { color: '#10b981', text: 'Verde: velocidade (0.15 s)' },
       { color: '#f97316', text: 'Laranja: resultante 4 pneus' },
-      { color: '#a855f7', text: 'Roxo: momento guinada' },
     ];
     const lx = 10;
     const ly = h - legendLines.length * 14 - 14;
@@ -790,7 +819,7 @@ export function createTopDownLab(options: TopDownLabOptions): TopDownLabControll
     for (let i = 0; i < n; i++) {
       const sx = xOfT(tsCache.t[i] ?? t0);
       const sy = padT + plotH - ((tsCache.speedKmh[i] ?? 0) / maxSpd) * plotH;
-      if (i === 0) ctx.moveTo(sx, sy);
+      if (i === 0 || tsCache.gap[i] === 1) ctx.moveTo(sx, sy);
       else ctx.lineTo(sx, sy);
     }
     ctx.stroke();
@@ -802,7 +831,7 @@ export function createTopDownLab(options: TopDownLabOptions): TopDownLabControll
     for (let i = 0; i < n; i++) {
       const sx = xOfT(tsCache.t[i] ?? t0);
       const sy = midY - ((tsCache.ayG[i] ?? 0) / maxAy) * (plotH * 0.46);
-      if (i === 0) ctx.moveTo(sx, sy);
+      if (i === 0 || tsCache.gap[i] === 1) ctx.moveTo(sx, sy);
       else ctx.lineTo(sx, sy);
     }
     ctx.stroke();
@@ -814,7 +843,7 @@ export function createTopDownLab(options: TopDownLabOptions): TopDownLabControll
     for (let i = 0; i < n; i++) {
       const sx = xOfT(tsCache.t[i] ?? t0);
       const sy = midY - ((tsCache.yawDegS[i] ?? 0) / maxYaw) * (plotH * 0.46);
-      if (i === 0) ctx.moveTo(sx, sy);
+      if (i === 0 || tsCache.gap[i] === 1) ctx.moveTo(sx, sy);
       else ctx.lineTo(sx, sy);
     }
     ctx.stroke();
@@ -900,13 +929,9 @@ export function createTopDownLab(options: TopDownLabOptions): TopDownLabControll
     ctx.beginPath();
     let pen = false;
     for (let i = 0; i < pathCache.x.length; i++) {
-      if (pathCache.gap[i] === 1) {
-        pen = false;
-        continue;
-      }
       const sx = toX(pathCache.x[i] ?? 0);
       const sy = toY(pathCache.y[i] ?? 0);
-      if (!pen) {
+      if (!pen || pathCache.gap[i] === 1) {
         ctx.moveTo(sx, sy);
         pen = true;
       } else {
@@ -1017,13 +1042,9 @@ export function createTopDownLab(options: TopDownLabOptions): TopDownLabControll
     ctx.beginPath();
     let pen = false;
     for (let i = 0; i < pathCache.axG.length; i++) {
-      if (pathCache.gap[i] === 1) {
-        pen = false;
-        continue;
-      }
       const gx = cx - (pathCache.ayG[i] ?? 0) * pxPerG;
       const gy = cy - (pathCache.axG[i] ?? 0) * pxPerG;
-      if (!pen) {
+      if (!pen || pathCache.ggGap[i] === 1) {
         ctx.moveTo(gx, gy);
         pen = true;
       } else {

@@ -81,11 +81,11 @@ describe('A-13 the schema 6 export agrees with the physics core', () => {
   const values = csv.trim().split('\n')[2]!.split(',').map(Number);
   const column = (name: (typeof SCHEMA6_COLUMNS)[number]): number => values[SCHEMA6_COLUMNS.indexOf(name)]!;
 
-  knownDefect('exports the same yaw moment as computeLoadTransfer', () => {
+  it('exports the same yaw moment as computeLoadTransfer', () => {
     expect(column('yaw_moment')).toBeCloseTo(core.yawMoment, 1);
   });
 
-  knownDefect('writes front forces in the wheel frame, so they add up to m·a', () => {
+  it('writes front forces in the wheel frame, so they add up to m·a', () => {
     // view3d.py turns each front force by the steering angle before adding them
     const sin = Math.sin(core.steerRad);
     const cos = Math.cos(core.steerRad);

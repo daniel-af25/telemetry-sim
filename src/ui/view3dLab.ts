@@ -10,7 +10,7 @@
  * - 100% pre-allocated geometry updated in-place (zero allocations in 60 FPS loop):
  *   translucent chassis (`Rz·Ry·Rx`), 4 `coolwarm` struts, 4 `RdYlGn_r` wheels with
  *   spinning spoke `π/2 - spin`, grip discs, outboard blue `Fz` arrows, white tire
- *   force arrows, green velocity, orange net force, and purple `yaw_moment` arc.
+ *   force arrows, green velocity, and orange net force.
  * - Side HUD panel faithful to `write_hud` + `input_bars.py` (100% sanitized via `textContent`).
  */
 import * as THREE from 'three';
@@ -33,8 +33,6 @@ import {
   STRUT_LENGTH_M,
   TRAIL_3D_SEC,
   VELOCITY_TIME_S,
-  YAW_ARC_MAX_SWEEP_RAD,
-  YAW_ARC_RADIUS_M,
   type LabRunScales,
   type LabWheelId,
 } from './labTelemetryMath.ts';
@@ -44,7 +42,6 @@ const DEG_TO_RAD = Math.PI / 180;
 const PERSP_DEFAULT_ELEV_RAD = 22 * DEG_TO_RAD;
 const PERSP_DEFAULT_AZIM_RAD = -60 * DEG_TO_RAD;
 const MAX_TRAIL_VERTICES = 1024;
-const YAW_ARC_SAMPLES = 40;
 const GRID_HALF_M = 12;
 const GRID_STEP_M = 2;
 
@@ -241,9 +238,6 @@ export function createView3dLab(options: View3dLabOptions): View3dLabController 
   let wheelNodes: Record<LabWheelId, Wheel3DNodes> | null = null;
   let velArrow: Arrow3D | null = null;
   let netArrow: Arrow3D | null = null;
-  let yawArcLine: THREE.Line | null = null;
-  let yawArcPositions: Float32Array | null = null;
-  let yawArcCone: THREE.Mesh | null = null;
   let builtGeomSignature = '';
 
   // -------------------------------------------------------------------------
@@ -267,9 +261,8 @@ export function createView3dLab(options: View3dLabOptions): View3dLabController 
   const statSpeed = el('div', 'view3d-hud__line', 'vel 0.0 m/s (0 km/h)');
   const statRoll = el('div', 'view3d-hud__line', 'roll +0.00° (+ dir. em baixo)');
   const statPitch = el('div', 'view3d-hud__line', 'pitch +0.00° (+ nariz em baixo)');
-  const statYawM = el('div', 'view3d-hud__line', 'momento +0.00 kN·m (+ esq.)');
   const statExag = el('div', 'view3d-hud__note', `movimento carroceria ×${exaggerate}`);
-  hudStats.append(statTime, statSpeed, statRoll, statPitch, statYawM, statExag);
+  hudStats.append(statTime, statSpeed, statRoll, statPitch, statExag);
 
   const wheelTable = el('div', 'view3d-hud__wheels tabular-nums');
   const wheelRowEls = {} as Record<LabWheelId, HTMLDivElement>;
@@ -287,7 +280,6 @@ export function createView3dLab(options: View3dLabOptions): View3dLabController 
     createLegendLine('#f8fafc', 'branco · força pneu (Fx, Fy)'),
     createLegendLine('#10b981', 'disco · aderência μ·Fz (% uso)'),
     createLegendLine('#f97316', 'laranja · resultante 4 pneus'),
-    createLegendLine('#a855f7', 'roxo · momento guinada (arco)'),
     createLegendLine('#34d399', 'verde · velocidade (0.15 s)'),
     createLegendLine('#94a3b8', 'molas: azul aliviada ↔ verm. carregada'),
   );
@@ -574,26 +566,6 @@ export function createView3dLab(options: View3dLabOptions): View3dLabController 
     netArrow = createArrow3D(0xf97316, 0.04, 0.095, 0.21, 14);
     scene.add(velArrow.group, netArrow.group);
 
-    // Pre-allocated purple yaw_moment arc around CG + directional cone tip
-    yawArcPositions = new Float32Array(YAW_ARC_SAMPLES * 3);
-    const arcGeo = new THREE.BufferGeometry();
-    arcGeo.setAttribute('position', new THREE.BufferAttribute(yawArcPositions, 3));
-    const arcMat = new THREE.LineBasicMaterial({ color: 0xa855f7, depthTest: false });
-    yawArcLine = new THREE.Line(arcGeo, arcMat);
-    yawArcLine.frustumCulled = false;
-    yawArcLine.renderOrder = 14;
-    yawArcLine.visible = false;
-
-    const coneGeo = new THREE.ConeGeometry(0.085, 0.24, 12);
-    coneGeo.rotateX(Math.PI / 2);
-    yawArcCone = new THREE.Mesh(
-      coneGeo,
-      new THREE.MeshBasicMaterial({ color: 0xa855f7, depthTest: false }),
-    );
-    yawArcCone.renderOrder = 14;
-    yawArcCone.visible = false;
-    scene.add(yawArcLine, yawArcCone);
-
     if (session) {
       rebuildVehicleGeometry(session.vehicleSpecs);
     }
@@ -792,7 +764,7 @@ export function createView3dLab(options: View3dLabOptions): View3dLabController 
       setArrowVector(wn.forceArrow, patchX, patchY, 0.015, fxWorld, fyWorld, 0);
     }
 
-    // 5. CG Velocity (green), Net Force (orange) & Yaw Moment Arc (purple)
+    // 5. CG Velocity (green) & Net Force (orange)
     if (velArrow) {
       setArrowVector(
         velArrow,
@@ -814,37 +786,6 @@ export function createView3dLab(options: View3dLabOptions): View3dLabController 
         (dyn.netFx * sinY + dyn.netFy * cosY) * k,
         0,
       );
-    }
-
-    if (yawArcLine && yawArcPositions && yawArcCone) {
-      if (dyn.momentShare > 0.02) {
-        const turn = dyn.yawMoment >= 0 ? 1 : -1;
-        const sweep = YAW_ARC_MAX_SWEEP_RAD * dyn.momentShare;
-        let endAngle = frame.yaw;
-        for (let i = 0; i < YAW_ARC_SAMPLES; i++) {
-          const frac = i / (YAW_ARC_SAMPLES - 1);
-          const a = frame.yaw + turn * (-sweep * 0.5 + frac * sweep);
-          endAngle = a;
-          yawArcPositions[i * 3] = YAW_ARC_RADIUS_M * Math.cos(a);
-          yawArcPositions[i * 3 + 1] = YAW_ARC_RADIUS_M * Math.sin(a);
-          yawArcPositions[i * 3 + 2] = cgZ;
-        }
-        (yawArcLine.geometry.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true;
-        yawArcLine.visible = true;
-
-        const ex = YAW_ARC_RADIUS_M * Math.cos(endAngle);
-        const ey = YAW_ARC_RADIUS_M * Math.sin(endAngle);
-        const tx = turn * -Math.sin(endAngle);
-        const ty = turn * Math.cos(endAngle);
-        yawArcCone.position.set(ex + tx * 0.08, ey + ty * 0.08, cgZ);
-        TEMP_DIR.set(tx, ty, 0);
-        TEMP_QUAT.setFromUnitVectors(UP_Z, TEMP_DIR);
-        yawArcCone.quaternion.copy(TEMP_QUAT);
-        yawArcCone.visible = true;
-      } else {
-        yawArcLine.visible = false;
-        yawArcCone.visible = false;
-      }
     }
 
     // 6. Camera positioning (Isometric Ortho vs Perspective + Chase lock from view3d.py L323)
@@ -874,7 +815,6 @@ export function createView3dLab(options: View3dLabOptions): View3dLabController 
     const pitchDeg = frame.pitchRad * RAD_TO_DEG;
     statRoll.textContent = `roll ${rollDeg >= 0 ? '+' : ''}${rollDeg.toFixed(2)}° (+ dir. em baixo)`;
     statPitch.textContent = `pitch ${pitchDeg >= 0 ? '+' : ''}${pitchDeg.toFixed(2)}° (+ nariz em baixo)`;
-    statYawM.textContent = `momento ${dyn.yawMoment >= 0 ? '+' : ''}${(dyn.yawMoment / 1000).toFixed(2)} kN·m (+ esq.)`;
     statExag.textContent = `movimento carroceria ×${exaggerate.toFixed(1).replace(/\.0$/, '')}`;
     legendScaleLine.textContent = `forças: 1 m = ${(1 / (k * 1000)).toFixed(1)} kN`;
 

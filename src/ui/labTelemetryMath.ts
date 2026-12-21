@@ -29,8 +29,6 @@ export const STRUT_LENGTH_M = 0.35;
 export const VELOCITY_TIME_S = 0.15;
 export const FORCE_ARROW_M = 1.2;
 export const LOAD_OFFSET_M = 0.28;
-export const YAW_ARC_RADIUS_M = 0.9;
-export const YAW_ARC_MAX_SWEEP_RAD = (270 * Math.PI) / 180;
 export const ISO_ELEV_RAD = Math.atan(1 / Math.sqrt(2));
 export const ISO_AZIM_RAD = -Math.PI / 4;
 export const TRAIL_2D_SEC = 3.0;
@@ -49,6 +47,7 @@ export interface LabRunScales {
   staticFzRR: number;
   maxFz: number;
   forceScale: number;
+  /** Not drawn by the labs; kept for a later inertia-based yaw moment estimate. */
   momentMax: number;
   minX: number;
   maxX: number;
@@ -83,6 +82,7 @@ export interface LabFrameDynamics {
   wheels: Record<LabWheelId, LabWheelDynamics>;
   netFx: number;
   netFy: number;
+  /** Not drawn by the labs; kept for a later inertia-based yaw moment estimate. */
   yawMoment: number;
   momentShare: number;
   throttle: number;
@@ -281,7 +281,7 @@ export function computeLabRunScales(
 
 /**
  * Computes instantaneous 4-wheel tire forces, grip utilization, strut coolwarm ratios,
- * CG net force, yaw moment share, and normalized driver inputs for a single 60 FPS frame.
+ * CG net force, yaw moment share (not drawn), and normalized driver inputs for a single 60 FPS frame.
  */
 export function computeLabFrameDynamics(
   frame: SampleFrame,

@@ -87,6 +87,10 @@ export interface Schema6SourceFrame {
   fzFR: number;
   fzRL: number;
   fzRR: number;
+  /**
+   * Optional horizontal tire forces (N) in the car's body frame (ISO 8855), as returned by
+   * `computeLoadTransfer`. The exporter rotates the front pair into the wheel frame.
+   */
   fxFL?: number;
   fxFR?: number;
   fxRL?: number;
@@ -99,6 +103,7 @@ export interface Schema6SourceFrame {
   slipRatioFR?: number;
   slipRatioRL?: number;
   slipRatioRR?: number;
+  /** Optional yaw moment (N·m, + left). Defaults to the moment of the body-frame forces. */
   yawMoment?: number;
 }
 
@@ -211,6 +216,8 @@ export function extractSchema6FramesFromSoA(
  *
  * - Line 1: `# schema=6 dt=... model=2 lf=... lr=... track_front=... track_rear=... cg_height=... wheel_radius=... max_steer=... springs=1 mu=...`
  * - Line 2: 40 exact headers (`SCHEMA6_COLUMNS`)
+ * - `wheel.F*.Fx/Fy` are in each front wheel's own frame (the viewer turns them by `steer`);
+ *   rear forces and explicit input forces are in the body frame.
  * - Rows: origin translated to `(time = 0.0, pos.x = 0.0, pos.y = 0.0)` at the start of the clip.
  */
 export function exportSchema6Csv(
@@ -319,22 +326,18 @@ export function exportSchema6Csv(
     const fyRL = finiteOr(f.fyRL, totalFy * fzRL * invTotalFz);
     const fyRR = finiteOr(f.fyRR, totalFy * fzRR * invTotalFz);
 
-    // Yaw moment coherent with rallysim-master tools/view3d.py line 137:
-    // sum_w [ wx * (fx * sin(delta) + fy * cos(delta)) - wy * (fx * cos(delta) - fy * sin(delta)) ]
-    let yawMoment: number;
-    if (f.yawMoment !== undefined && Number.isFinite(f.yawMoment)) {
-      yawMoment = f.yawMoment;
-    } else {
-      const sinD = Math.sin(steer);
-      const cosD = Math.cos(steer);
-      const mFL =
-        lf * (fxFL * sinD + fyFL * cosD) - halfTrackF * (fxFL * cosD - fyFL * sinD);
-      const mFR =
-        lf * (fxFR * sinD + fyFR * cosD) - -halfTrackF * (fxFR * cosD - fyFR * sinD);
-      const mRL = -lr * fyRL - halfTrackR * fxRL;
-      const mRR = -lr * fyRR - -halfTrackR * fxRR;
-      yawMoment = mFL + mFR + mRL + mRR;
-    }
+    // Same yaw moment as computeLoadTransfer, from the body-frame forces
+    const yawMoment = finiteOr(
+      f.yawMoment,
+      lf * (fyFL + fyFR) -
+        lr * (fyRL + fyRR) +
+        halfTrackF * (fxFR - fxFL) +
+        halfTrackR * (fxRR - fxRL),
+    );
+
+    // Front forces in the wheel frame: body-frame force rotated by -steer
+    const sinD = Math.sin(steer);
+    const cosD = Math.cos(steer);
 
     const wheelOmega = speed / tireRadiusM;
     const slipFL = finiteOr(f.slipRatioFL, 0);
@@ -366,15 +369,15 @@ export function exportSchema6Csv(
         fmt(ay, 5),
         fmt(yawMoment, 3),
         // FL
-        fmt(fxFL, 3),
-        fmt(fyFL, 3),
+        fmt(fxFL * cosD + fyFL * sinD, 3),
+        fmt(fyFL * cosD - fxFL * sinD, 3),
         fmt(fzFL, 3),
         fmt(wheelOmega, 4),
         fmt(slipFL, 4),
         fmt(gripFL, 3),
         // FR
-        fmt(fxFR, 3),
-        fmt(fyFR, 3),
+        fmt(fxFR * cosD + fyFR * sinD, 3),
+        fmt(fyFR * cosD - fxFR * sinD, 3),
         fmt(fzFR, 3),
         fmt(wheelOmega, 4),
         fmt(slipFR, 4),
