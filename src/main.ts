@@ -112,6 +112,11 @@ let pendingFile: { csvText: string; fileName: string; previousPayloadKg: number 
   null;
 let selectedVehicleId: number | undefined;
 let payloadOverrideKg: number | null = null;
+/** Settings of the latest request, and of the request that produced the trip on screen. */
+let requestedSettings = '';
+let shownSettings = '';
+/** Why an upload was refused, kept on screen while the loaded trip is processed again. */
+let refusedFileMessage: string | null = null;
 let activeProcessRequestId: string | null = null;
 let pendingFitToTrack = false;
 let currentTrack: TelemetryTrackSoA | null = null;
@@ -127,6 +132,11 @@ function cancelActiveProcessing(): void {
   activeProcessRequestId = null;
 }
 
+function currentSettings(): string {
+  const { tripMode, surfaceGrip } = store.getState();
+  return JSON.stringify([tripMode, surfaceGrip, selectedVehicleId ?? null, payloadOverrideKg]);
+}
+
 function discardPendingFile(): void {
   if (!pendingFile) return;
   payloadOverrideKg = pendingFile.previousPayloadKg;
@@ -134,17 +144,28 @@ function discardPendingFile(): void {
   pendingFitToTrack = false;
 }
 
-function triggerCsvReprocess(fitToTrack: boolean): void {
-  const csvText = pendingFile?.csvText ?? lastCsvText;
-  if (!csvText) return;
-
+function stopRecording(): void {
   if (videoRecorder.isRecording()) {
     void videoRecorder.stopAndDownload(store.getState().sessionId ?? undefined);
   }
+}
 
-  cancelActiveProcessing();
+function pausePlayback(): void {
   clock.pause();
   controls.setPlaybackState(false, clock.getRate(), clock.getDurationSec());
+}
+
+function triggerCsvReprocess(fitToTrack: boolean, keptErrorMessage: string | null = null): void {
+  const csvText = pendingFile?.csvText ?? lastCsvText;
+  if (!csvText) return;
+
+  // A new file may still be refused, so a recording of the trip on screen keeps running
+  if (!pendingFile) stopRecording();
+
+  cancelActiveProcessing();
+  if (!videoRecorder.isRecording()) pausePlayback();
+  refusedFileMessage = keptErrorMessage;
+  requestedSettings = currentSettings();
 
   const state = store.getState();
   const reqId = nextRequestId('primary');
@@ -155,7 +176,7 @@ function triggerCsvReprocess(fitToTrack: boolean): void {
   store.setState({
     isLoading: true,
     loadingMessage: 'A processar CSV...',
-    errorMessage: null,
+    errorMessage: keptErrorMessage,
   });
 
   postWorker({
@@ -264,6 +285,8 @@ const controls = createControlsBar(appRoot, store.getState(), {
 
   onPayloadChange(payloadKg) {
     payloadOverrideKg = payloadKg;
+    // An edit made while a file loads also stands if that file is refused
+    if (pendingFile) pendingFile.previousPayloadKg = payloadKg;
     triggerCsvReprocess(false);
   },
 
@@ -456,8 +479,11 @@ function applyPrimaryTrack(payload: ProcessedTrackPayload): void {
   const previousTimeSec = clock.getTimeSec();
   const shouldFit = pendingFitToTrack;
   pendingFitToTrack = false;
+  shownSettings = requestedSettings;
 
   if (pendingFile) {
+    stopRecording();
+    pausePlayback();
     lastCsvText = pendingFile.csvText;
     controls.setLoadedFileName(pendingFile.fileName);
     pendingFile = null;
@@ -480,7 +506,7 @@ function applyPrimaryTrack(payload: ProcessedTrackPayload): void {
     calibrationWarning: payload.calibrationStats.warning ?? null,
     isLoading: false,
     loadingMessage: null,
-    errorMessage: null,
+    errorMessage: refusedFileMessage,
   });
 
   if (payloadOverrideKg === null) {
@@ -567,8 +593,14 @@ worker.addEventListener('message', (event: MessageEvent<WorkerResponse>) => {
     case 'ERROR':
       if (msg.requestId === activeProcessRequestId) {
         activeProcessRequestId = null;
+        const refusedFile = pendingFile !== null;
         discardPendingFile();
         controls.setProgress(null, 0);
+        // A What-If change made around the upload never reached the trip on screen
+        if (refusedFile && lastCsvText && currentSettings() !== shownSettings) {
+          triggerCsvReprocess(false, msg.message);
+          break;
+        }
       }
       store.setState({
         isLoading: false,
