@@ -86,11 +86,12 @@ export function repairTimeline(
   const raw = (i: number): number => rawMs[i] ?? Number.NaN;
 
   const unreadable = (i: number): boolean => !Number.isFinite(raw(i));
+  const mostReadable = rawMs.filter(Number.isFinite).length * 2 >= n;
   const frozen = new Array<boolean>(n).fill(false);
   for (let start = 0, i = 1; i <= n; i++) {
     if (i < n && (raw(i) === raw(start) || (unreadable(i) && unreadable(start)))) continue;
     // Unreadable times before the first fix can be counted back from it, if most rows have one
-    const coldStart = start === 0 && unreadable(start) && i * 2 <= n;
+    const coldStart = start === 0 && unreadable(start) && mostReadable;
     if (i - start > MAX_REPEATED_TIME_ROWS && !coldStart) frozen.fill(true, start, i);
     start = i;
   }
@@ -115,10 +116,7 @@ export function repairTimeline(
       // are counted back from there instead of forward from before the gap
       let afterGap = false;
       for (let i = a; i < end; i++) {
-        if (gap && i > a && !afterGap) {
-          afterGap =
-            raw(i) - raw(a) > raw(b) - raw(i) && raw(i) - raw(b) <= DEFAULT_GAP_THRESHOLD_SEC * 1000;
-        }
+        if (gap && i > a && !afterGap) afterGap = raw(i) - raw(a) > raw(end) - raw(i);
         timesMs[i] = afterGap ? raw(end) - step * (end - i) : raw(a) + step * (i - a);
       }
     }

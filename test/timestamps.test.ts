@@ -158,3 +158,20 @@ describe('timestamps — recording gaps', () => {
     expect(repairTimeline([...blank(100), ...good(60_000, run)]).frozen).toContain(true);
   });
 });
+
+describe('timestamps — rows far from their neighbours across a gap', () => {
+  const elapsed = (stamps: readonly number[]): number[] =>
+    computeSampleTiming(stamps).map((t) => Math.round(t.elapsedSec * 10) / 10);
+
+  it('keeps a row well ahead of the first time after a gap on the far side of it', () => {
+    expect(elapsed([0, 200, 62_000, 60_000, 60_200, 60_400]))
+      .toEqual([0, 0.2, 59.8, 60, 60.2, 60.4]);
+  });
+
+  it('counts readable rows before accepting a cold start', () => {
+    const stamps = Array.from({ length: 2000 }, (_, i) =>
+      i >= 1000 && i % MAX_REPEATED_TIME_ROWS === 0 ? i * 200 : Number.NaN,
+    );
+    expect(repairTimeline(stamps).frozen).toContain(true);
+  });
+});
