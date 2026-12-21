@@ -14,6 +14,8 @@ const DEFAULT_TIRE_RADIUS_M = 0.316;
 const DEFAULT_TIRE_WIDTH_MM = 205.0;
 const HP_TO_WATTS = 745.7;
 const REF_SPEED_MS = 15.0;
+/** Dry grip for which the road limits are defined. */
+const REF_GRIP_G = 0.95;
 const IMPLICIT_COMMERCIAL_ASPECT_RATIO = 80;
 
 export interface KammVehicleInput extends VehicleSpecs {
@@ -145,7 +147,7 @@ export function computeDynamicKammLimits(
   specs: KammVehicleInput,
   mode: TripMode,
 ): DynamicKammLimitsResult {
-  const gripLimitG = specs.surfaceGrip > 0 ? specs.surfaceGrip : 0.95;
+  const gripLimitG = specs.surfaceGrip > 0 ? specs.surfaceGrip : REF_GRIP_G;
   const curbMassKg = Math.max(1, specs.curbMassKg || specs.grossMassKg);
   const grossMassKg = Math.max(curbMassKg, specs.grossMassKg);
   const effectivePayloadKg = Math.max(0, specs.payloadKg ?? grossMassKg - curbMassKg);
@@ -281,9 +283,9 @@ export function computeDynamicKammLimits(
     brakeLimit = round2(
       Math.min(gripLimitG, Math.max(roadBrake, accelLimit, latLimit, gripLimitG * 0.95)),
     );
-  } else if (gripLimitG < 0.85) {
-    // Low-grip scaling (wet/snow/ice): never exceed physical tire grip
-    const gripScale = gripLimitG / 0.95;
+  } else if (gripLimitG < REF_GRIP_G) {
+    // Low-grip scaling (wet/snow/ice), continuous from the dry reference grip down
+    const gripScale = gripLimitG / REF_GRIP_G;
     accelLimit = round2(Math.min(gripLimitG, roadAccel * gripScale));
     latLimit = round2(Math.min(gripLimitG, roadLat * gripScale));
     brakeLimit = round2(Math.min(gripLimitG, Math.max(roadBrake * gripScale, accelLimit, latLimit)));

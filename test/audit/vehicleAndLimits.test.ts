@@ -100,7 +100,7 @@ describe('A-11 limits change smoothly with surface grip', () => {
     }
   });
 
-  knownDefect('a 0.01 change in grip moves no limit by more than 0.03 g', () => {
+  it('a 0.01 change in grip moves no limit by more than 0.03 g', () => {
     for (let mu = 110; mu > 20; mu--) {
       const high = limitsFor(HATCHBACK, 'road', mu / 100);
       const low = limitsFor(HATCHBACK, 'road', (mu - 1) / 100);
