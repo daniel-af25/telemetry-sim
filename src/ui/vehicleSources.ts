@@ -25,12 +25,16 @@ export function describeVehicleSources(
   if (!sources) return { info: [], warnings: [] };
 
   const info: string[] = [];
-  if (matchedCatalogId !== undefined) {
+  const unidentified: string[] = [];
+  if (sources.csvCar === 'matched') {
     info.push(`Carro do CSV identificado no catálogo (#${matchedCatalogId}).`);
-  } else if (!sources.carSelected) {
-    info.push(
+  } else if (sources.csvCar === 'not_found') {
+    info.push('Carro do CSV não identificado no catálogo.');
+  } else if (sources.csvCar === 'not_searched') {
+    unidentified.push(
       catalogAvailable
-        ? 'Carro do CSV não identificado no catálogo.'
+        ? 'Carro do CSV não identificado: o catálogo ainda não tinha carregado. É procurado no ' +
+            'próximo carregamento ou alteração What-If.'
         : 'Catálogo indisponível: o carro do CSV não foi procurado.',
     );
   }
@@ -49,11 +53,14 @@ export function describeVehicleSources(
     `Geometria: ${geometry}`,
   );
 
-  const warnings = rejectedValues.map(
-    ({ field, value, from }) =>
-      `${FIELD_LABELS[field]}: ${value} ${field === 'curbMass' ? 'kg' : 'hp'} ` +
-      `(${SOURCE_LABELS[from]}) é impossível e foi ignorado.`,
-  );
+  const warnings = [
+    ...unidentified,
+    ...rejectedValues.map(
+      ({ field, value, from }) =>
+        `${FIELD_LABELS[field]}: ${value} ${field === 'curbMass' ? 'kg' : 'hp'} ` +
+        `(${SOURCE_LABELS[from]}) é impossível e foi ignorado.`,
+    ),
+  ];
   const defaults = [
     sources.curbMass === 'default' ? `massa em vazio (${specs.curbMassKg} kg)` : null,
     sources.power === 'default' ? `potência (${specs.powerHp} hp)` : null,

@@ -171,13 +171,16 @@ describe('display names', () => {
 describe('the worker and the catalog that is still loading', () => {
   const AUDI = 'AUDI A3 Sportback 40 TFSI e (2020-Present) // 1.4L 40 TFSI e S tronic (204 HP)';
 
+  const trip = labsisCsv(5, () => ({ vehicle: AUDI }));
+
   afterEach(() => {
+    vi.useRealTimers();
     vi.unstubAllGlobals();
     vi.resetModules();
   });
 
-  /** Asks for the catalog, then sends a trip while the download is still pending. */
-  async function sendTripBeforeCatalog(download: (body: string) => Response) {
+  /** Starts the worker and asks for the catalog, whose download stays pending until told. */
+  async function startWorker(download: (body: string) => Response) {
     const replies: WorkerResponse[] = [];
     let deliver!: (event: { data: WorkerRequest }) => void;
     vi.stubGlobal('self', {
@@ -195,17 +198,27 @@ describe('the worker and the catalog that is still loading', () => {
     vi.resetModules();
     await import('../src/workers/telemetry.worker.ts');
 
-    deliver({ data: { type: 'LOAD_CATALOG', requestId: 'catalog' } });
-    const csvText = labsisCsv(5, () => ({ vehicle: AUDI }));
-    deliver({ data: { type: 'PROCESS_PRIMARY_CSV', requestId: 'trip', csvText } });
-    expect(replies).toEqual([]);
-    finishDownload();
-    await vi.waitFor(() =>
-      expect(replies.some((r) => r.type === 'PROCESSED_TRACK')).toBe(true),
-    );
-    const track = replies.find((r) => r.type === 'PROCESSED_TRACK')!;
-    const error = replies.find((r) => r.type === 'ERROR');
-    return { specs: track.payload.vehicleSpecs, error };
+    const send = (data: WorkerRequest) => deliver({ data });
+    send({ type: 'LOAD_CATALOG', requestId: 'catalog' });
+    return {
+      replies,
+      finishDownload: () => finishDownload(),
+      sendTrip: (requestId: string, csvText = trip) =>
+        send({ type: 'PROCESS_PRIMARY_CSV', requestId, csvText }),
+      cancel: (targetRequestId: string) =>
+        send({ type: 'CANCEL', requestId: 'cancel', targetRequestId }),
+      tracks: () => replies.filter((r) => r.type === 'PROCESSED_TRACK'),
+    };
+  }
+
+  async function sendTripBeforeCatalog(download: (body: string) => Response) {
+    const worker = await startWorker(download);
+    worker.sendTrip('trip');
+    expect(worker.tracks()).toEqual([]);
+    worker.finishDownload();
+    await vi.waitFor(() => expect(worker.tracks()).toHaveLength(1));
+    const error = worker.replies.find((r) => r.type === 'ERROR');
+    return { specs: worker.tracks()[0]!.payload.vehicleSpecs, error };
   }
 
   it('waits for it, so the trip still gets its car', async () => {
@@ -220,6 +233,54 @@ describe('the worker and the catalog that is still loading', () => {
     );
     expect(specs.matchedCatalogId).toBeUndefined();
     expect(error).toMatchObject({ requestId: 'catalog' });
+  });
+
+  it('stops waiting after 8 s, and says the car was not looked up', async () => {
+    const worker = await startWorker((body) => new Response(body));
+    vi.useFakeTimers();
+    worker.sendTrip('trip');
+    expect(worker.replies).toMatchObject([
+      { type: 'PROGRESS', requestId: 'trip', message: expect.stringContaining('catálogo') },
+    ]);
+    await vi.advanceTimersByTimeAsync(7_900);
+    expect(worker.tracks()).toEqual([]);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(worker.tracks()).toHaveLength(1);
+    expect(worker.tracks()[0]!.payload.vehicleSpecs).toMatchObject({
+      sources: { csvCar: 'not_searched' },
+    });
+
+    // The same trip does not wait a second time
+    worker.sendTrip('what-if');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(worker.tracks()).toHaveLength(2);
+
+    // The catalog arriving later processes nothing by itself; the next request gets the match
+    vi.useRealTimers();
+    worker.finishDownload();
+    await vi.waitFor(() =>
+      expect(worker.replies.some((r) => r.type === 'CATALOG_LOADED')).toBe(true),
+    );
+    expect(worker.tracks()).toHaveLength(2);
+    worker.sendTrip('next');
+    expect(worker.tracks()[2]!.payload.vehicleSpecs.matchedCatalogId).toBe(25374);
+  });
+
+  it('counts the 8 s per trip, and never shows a replaced upload', async () => {
+    const worker = await startWorker((body) => new Response(body));
+    vi.useFakeTimers();
+    worker.sendTrip('first');
+    await vi.advanceTimersByTimeAsync(5_000);
+    worker.cancel('first');
+    worker.sendTrip('changed'); // a What-If change while waiting
+    await vi.advanceTimersByTimeAsync(3_100);
+    expect(worker.tracks().map((r) => r.requestId)).toEqual(['changed']);
+
+    worker.sendTrip('replaced', labsisCsv(6));
+    worker.cancel('replaced');
+    worker.sendTrip('second', labsisCsv(7));
+    await vi.advanceTimersByTimeAsync(8_100);
+    expect(worker.tracks().map((r) => r.requestId)).toEqual(['changed', 'second']);
   });
 
   it('reports an index in another format and goes on without it', async () => {

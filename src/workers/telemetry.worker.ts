@@ -1,7 +1,7 @@
 /**
  * Telemetry processing Web Worker (`telemetry.worker.ts`).
  * - `LOAD_CATALOG`: lazy-loads `/data/vehicles.index.json` (~480 KB gzip) with search index.
- *   A CSV sent while it loads waits for it, so that its car can be identified.
+ *   A CSV sent while it loads waits for it, at most 8 s, so that its car can be identified.
  * - `SEARCH_VEHICLES`: instant token search (< 5 ms across 25k entries).
  * - `PROCESS_PRIMARY_CSV` / `PROCESS_GHOST_CSV`: runs `pipeline.ts` + `kinematics.ts` + `packToSoA()`
  *   and returns `TelemetryTrackSoA` via `postMessage(msg, getTransferables(track))` (zero-copy).
@@ -40,6 +40,8 @@ import type {
 const GRAVITY_MS2 = 9.80665;
 const DEFAULT_CATALOG_URL = '/data/vehicles.index.json';
 const DEFAULT_SEARCH_LIMIT = 30;
+/** Longest a trip waits for the catalog before it is processed without identifying its car. */
+const CATALOG_WAIT_MS = 8000;
 
 export interface IndexedCatalog {
   byId: Map<number, VehicleSummary>;
@@ -228,6 +230,8 @@ interface WorkerScopeLike {
 let cachedCatalog: IndexedCatalog | null = null;
 /** Settles, successfully or not, when the catalog that is loading is done. */
 let catalogLoad: Promise<unknown> | null = null;
+/** The wait of the latest CSV that needed one. Sending that CSV again does not start it over. */
+let catalogWait: { csvText: string; timeout: Promise<void> } | null = null;
 const cancelledRequestIds = new Set<string>();
 
 function getWorkerScope(): WorkerScopeLike | null {
@@ -283,6 +287,13 @@ async function handleLoadCatalog(requestId: string, url: string): Promise<void> 
     count: catalog.items.length,
     makesCount: catalog.makesCount,
   });
+}
+
+function waitForCatalog(csvText: string): Promise<unknown> {
+  if (catalogWait?.csvText !== csvText) {
+    catalogWait = { csvText, timeout: new Promise((done) => setTimeout(done, CATALOG_WAIT_MS)) };
+  }
+  return Promise.race([catalogLoad, catalogWait.timeout]);
 }
 
 function handleSearchVehicles(requestId: string, query: string, limit?: number): void {
@@ -367,8 +378,20 @@ if (workerScope) {
             break;
           case 'PROCESS_PRIMARY_CSV':
           case 'PROCESS_GHOST_CSV': {
-            // A trip sent before the catalog arrives still gets its car; if loading fails it goes on
-            if (!cachedCatalog && catalogLoad) await catalogLoad;
+            // A trip sent before the catalog arrives still gets its car; if loading fails or takes
+            // too long it goes on without one
+            if (!cachedCatalog && catalogLoad) {
+              send({
+                type: 'PROGRESS',
+                requestId: req.requestId,
+                stage: 'parsing',
+                progress: 0.05,
+                message: 'A aguardar o catálogo de veículos',
+              });
+              await waitForCatalog(req.csvText);
+              // Cancelled or replaced during the wait: CANCEL has already been answered
+              if (cancelledRequestIds.delete(req.requestId)) return;
+            }
             const role = req.type === 'PROCESS_PRIMARY_CSV' ? 'primary' : 'ghost';
             handleProcessCsv(req.requestId, role, req.csvText, req.vehicleId, req.options);
             break;

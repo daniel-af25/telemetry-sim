@@ -163,14 +163,19 @@ export function runTelemetryPipeline(
   };
 
   const meta = parsed.sessionVehicleMeta;
-  const match = options.catalogEntry
-    ? undefined
-    : options.findCatalogVehicle?.({ catalogId: meta?.catalogId, vehicle: meta?.vehicle });
+  const find = options.catalogEntry ? undefined : options.findCatalogVehicle;
+  const match = find?.({ catalogId: meta?.catalogId, vehicle: meta?.vehicle });
   const vehicleSpecs = resolveVehicleSpecs(
     options.catalogEntry,
     sessionMeta,
     options.vehicleOverrides,
-    { name: meta?.vehicle, curbMassKg: meta?.curbWeightKg, powerHp: meta?.powerHp, match },
+    {
+      name: meta?.vehicle,
+      curbMassKg: meta?.curbWeightKg,
+      powerHp: meta?.powerHp,
+      match,
+      unmatched: find ? 'not_found' : 'not_searched',
+    },
   );
 
   // 3. Calibrate to ISO 8855 / SI

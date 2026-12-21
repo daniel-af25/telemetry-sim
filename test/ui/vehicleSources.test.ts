@@ -40,11 +40,14 @@ describe('describeVehicleSources', () => {
   });
 
   it('says whether the CSV car was not found or not looked up', () => {
-    const specs = resolveVehicleSpecs(null, null, null, { curbMassKg: 1635, powerHp: 204 });
+    const csv = { curbMassKg: 1635, powerHp: 204 };
+    const specs = resolveVehicleSpecs(null, null, null, csv);
     expect(describeVehicleSources(specs, true).info[0]).toBe(
       'Carro do CSV não identificado no catálogo.',
     );
-    expect(describeVehicleSources(specs, false).info[0]).toContain('Catálogo indisponível');
+    const early = resolveVehicleSpecs(null, null, null, { ...csv, unmatched: 'not_searched' });
+    expect(describeVehicleSources(early, true).warnings[0]).toContain('ainda não tinha carregado');
+    expect(describeVehicleSources(early, false).warnings[0]).toContain('Catálogo indisponível');
     expect(describeVehicleSources(specs, true).info).toContain(
       'Geometria: genérica (valor por defeito)',
     );
