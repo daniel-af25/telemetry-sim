@@ -156,3 +156,149 @@ describe('videoRecorder — start/stop lifecycle with mock MediaRecorder', () =>
     expect(onError).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('videoRecorder — failures never leave the recorder stuck', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  function setup() {
+    const context = new Proxy({} as Record<string, unknown>, {
+      get: (target, key) => target[String(key)] ?? (() => undefined),
+    });
+    const trackStop = vi.fn();
+    vi.stubGlobal('document', {
+      createElement: () => ({
+        width: 0,
+        height: 0,
+        getContext: () => context,
+        captureStream: () => ({ getTracks: () => [{ stop: trackStop }] }),
+      }),
+    });
+
+    const recorders: MediaRecorderLike[] = [];
+    const control = { failOnStart: false };
+    const onError = vi.fn();
+    const onStateChange = vi.fn();
+    const triggerDownload = vi.fn();
+    const recorder = createTripVideoRecorder({
+      getSourceCanvas: () => ({ width: 320, height: 240 }) as HTMLCanvasElement,
+      getOverlayData: () => makeOverlay(true),
+      isTypeSupported: () => true,
+      createMediaRecorder: () => {
+        const fake: MediaRecorderLike = {
+          state: 'inactive',
+          ondataavailable: null,
+          onstop: null,
+          onerror: null,
+          start() {
+            if (control.failOnStart) throw new Error('encoder unavailable');
+            (this as { state: string }).state = 'recording';
+          },
+          stop() {
+            (this as { state: string }).state = 'inactive';
+          },
+        };
+        recorders.push(fake);
+        return fake;
+      },
+      onError,
+      onStateChange,
+      triggerDownload,
+    });
+    return { recorder, recorders, control, trackStop, onError, onStateChange, triggerDownload };
+  }
+
+  it('recusa um novo arranque enquanto a anterior está a ser guardada e aceita depois', async () => {
+    const { recorder, recorders, onError } = setup();
+    recorder.start();
+    const done = recorder.stopAndDownload('a');
+
+    expect(recorder.start()).toBe(false);
+    expect(onError).toHaveBeenLastCalledWith(expect.stringContaining('ainda está a ser guardada'));
+    expect(recorders).toHaveLength(1);
+
+    recorders[0]!.onstop?.();
+    await done;
+    expect(recorder.start()).toBe(true);
+  });
+
+  it('devolve false, pára o stream e permite repetir quando start() lança', () => {
+    const { recorder, control, trackStop, onError, onStateChange } = setup();
+    control.failOnStart = true;
+
+    expect(recorder.start()).toBe(false);
+    expect(recorder.isRecording()).toBe(false);
+    expect(trackStop).toHaveBeenCalledTimes(1);
+    expect(onError).toHaveBeenCalledWith(expect.stringContaining('encoder unavailable'));
+    expect(onStateChange).not.toHaveBeenCalled();
+
+    control.failOnStart = false;
+    expect(recorder.start()).toBe(true);
+  });
+
+  /** A browser leaves the recorder inactive, then fires `error`, `dataavailable` and `stop`. */
+  function fail(fake: MediaRecorderLike): void {
+    (fake as { state: string }).state = 'inactive';
+    fake.onerror?.(new Event('error'));
+  }
+
+  it('guarda o vídeo parcial quando o codificador reporta um erro durante a gravação', async () => {
+    const { recorder, recorders, trackStop, onError, onStateChange, triggerDownload } = setup();
+    recorder.start();
+    fail(recorders[0]!);
+
+    expect(recorder.isRecording()).toBe(false);
+    expect(onStateChange).toHaveBeenLastCalledWith(false, expect.any(Number));
+    expect(onError).toHaveBeenCalledWith(expect.stringContaining('pode estar incompleto'));
+    expect(triggerDownload).not.toHaveBeenCalled();
+
+    const done = recorder.stopAndDownload();
+    recorders[0]!.ondataavailable?.({ data: new Blob(['partial']) });
+    recorders[0]!.onstop?.();
+
+    expect(await done).toContain('.webm');
+    expect(triggerDownload).toHaveBeenCalledTimes(1);
+    expect(await (triggerDownload.mock.calls[0]![0] as Blob).text()).toBe('partial');
+    expect(trackStop).toHaveBeenCalledTimes(1);
+    expect(recorder.start()).toBe(true);
+  });
+
+  it('guarda o que foi captado se `onstop` nunca chegar', () => {
+    vi.useFakeTimers();
+    const { recorder, recorders, trackStop, triggerDownload } = setup();
+    recorder.start();
+    recorders[0]!.ondataavailable?.({ data: new Blob(['partial']) });
+    fail(recorders[0]!);
+
+    vi.advanceTimersByTime(3000);
+    expect(triggerDownload).toHaveBeenCalledTimes(1);
+    expect(trackStop).toHaveBeenCalledTimes(1);
+    expect(recorder.start()).toBe(true);
+    vi.useRealTimers();
+  });
+
+  it('não descarrega nada quando o erro não deixa dados', () => {
+    const { recorder, recorders, trackStop, triggerDownload } = setup();
+    recorder.start();
+    fail(recorders[0]!);
+    recorders[0]!.onstop?.();
+
+    expect(triggerDownload).not.toHaveBeenCalled();
+    expect(trackStop).toHaveBeenCalledTimes(1);
+    expect(recorder.start()).toBe(true);
+  });
+
+  it('dispose durante a gravação em disco não descarrega e pára o stream uma vez', async () => {
+    const { recorder, recorders, trackStop, triggerDownload } = setup();
+    recorder.start();
+    const done = recorder.stopAndDownload();
+    recorder.dispose();
+    recorders[0]!.ondataavailable?.({ data: new Blob(['last']) });
+    recorders[0]!.onstop?.();
+
+    expect(await done).toBeNull();
+    expect(triggerDownload).not.toHaveBeenCalled();
+    expect(trackStop).toHaveBeenCalledTimes(1);
+  });
+});

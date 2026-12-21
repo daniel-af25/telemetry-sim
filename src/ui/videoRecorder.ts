@@ -14,6 +14,8 @@ const PREFERRED_VIDEO_MIMES = [
 ] as const;
 
 const TARGET_FPS = 30;
+/** How long to wait for `onstop` after an encoder error before saving what was captured. */
+const ERROR_STOP_TIMEOUT_MS = 3000;
 const VIDEO_BITRATE_BPS = 6_000_000;
 const MAX_VIDEO_WIDTH = 1920;
 const MAX_VIDEO_HEIGHT = 1080;
@@ -250,6 +252,23 @@ function defaultTriggerDownload(blob: Blob, filename: string): void {
   }, 5000);
 }
 
+/** Everything that belongs to one recording, so consecutive recordings never share state. */
+interface RecordingSession {
+  recorder: MediaRecorderLike;
+  stream: MediaStream;
+  canvas: HTMLCanvasElement;
+  ctx: CanvasRenderingContext2D;
+  mimeType: string;
+  chunks: Blob[];
+  startedAtMs: number;
+  lastReportedSec: number;
+  rafId: number | null;
+  stopping: boolean;
+  stopPromise: Promise<string | null> | null;
+  /** Resolves a pending save without downloading anything. */
+  abortSave: (() => void) | null;
+}
+
 /**
  * Creates a browser-native WebM video recorder that composites the MapLibre
  * WebGL canvas and a telemetry HUD watermark at 30 FPS.
@@ -257,43 +276,59 @@ function defaultTriggerDownload(blob: Blob, filename: string): void {
 export function createTripVideoRecorder(
   options: TripVideoRecorderOptions,
 ): TripVideoRecorder {
-  let recording = false;
-  let rafId: number | null = null;
-  let startedAtMs = 0;
-  let lastReportedSec = -1;
-  let activeMimeType = 'video/webm';
-  let chunks: Blob[] = [];
-  let mediaRecorder: MediaRecorderLike | null = null;
-  let activeStream: MediaStream | null = null;
-  let compositorCanvas: HTMLCanvasElement | null = null;
-  let compositorCtx: CanvasRenderingContext2D | null = null;
-  let stopPromise: Promise<string | null> | null = null;
+  /** The recording in progress or still being saved. */
+  let session: RecordingSession | null = null;
 
-  function stopStreamTracks(): void {
-    if (!activeStream) return;
-    for (const track of activeStream.getTracks()) {
+  function stopStreamTracks(stream: MediaStream): void {
+    for (const track of stream.getTracks()) {
       track.stop();
     }
-    activeStream = null;
   }
 
-  function cancelRenderLoop(): void {
-    if (rafId !== null && typeof globalThis.cancelAnimationFrame === 'function') {
-      globalThis.cancelAnimationFrame(rafId);
+  function cancelRenderLoop(current: RecordingSession): void {
+    if (current.rafId !== null && typeof globalThis.cancelAnimationFrame === 'function') {
+      globalThis.cancelAnimationFrame(current.rafId);
     }
-    rafId = null;
+    current.rafId = null;
   }
 
-  function renderCompositeFrame(): boolean {
-    if (!compositorCanvas || !compositorCtx) return false;
+  /** Frees the session's resources and lets a new recording start. */
+  function release(current: RecordingSession): void {
+    cancelRenderLoop(current);
+    stopStreamTracks(current.stream);
+    current.chunks = [];
+    if (session === current) session = null;
+  }
+
+  /** Drops a recording without saving it. */
+  function discard(current: RecordingSession): void {
+    release(current);
+    current.recorder.ondataavailable = null;
+    current.recorder.onstop = null;
+    current.recorder.onerror = null;
+    try {
+      if (current.recorder.state !== 'inactive') current.recorder.stop();
+    } catch {
+      // Ignore teardown errors
+    }
+  }
+
+  function elapsedSecOf(current: RecordingSession): number {
+    return Math.max(0, (performance.now() - current.startedAtMs) / 1000);
+  }
+
+  function renderCompositeFrame(
+    canvas: HTMLCanvasElement,
+    ctx: CanvasRenderingContext2D,
+  ): boolean {
     const srcCanvas = options.getSourceCanvas();
-    const w = compositorCanvas.width;
-    const h = compositorCanvas.height;
+    const w = canvas.width;
+    const h = canvas.height;
 
     try {
-      compositorCtx.fillStyle = '#070c18';
-      compositorCtx.fillRect(0, 0, w, h);
-      compositorCtx.drawImage(srcCanvas, 0, 0, w, h);
+      ctx.fillStyle = '#070c18';
+      ctx.fillRect(0, 0, w, h);
+      ctx.drawImage(srcCanvas, 0, 0, w, h);
     } catch (err) {
       const msg =
         err instanceof Error
@@ -304,12 +339,18 @@ export function createTripVideoRecorder(
     }
 
     const overlay = options.getOverlayData();
-    drawTelemetryWatermark(compositorCtx, w, h, overlay);
+    drawTelemetryWatermark(ctx, w, h, overlay);
     return true;
   }
 
   function start(): boolean {
-    if (recording) return true;
+    if (session) {
+      if (!session.stopping) return true;
+      options.onError?.(
+        'A gravação anterior ainda está a ser guardada. Aguarde um momento e tente novamente.',
+      );
+      return false;
+    }
 
     const mimeType = selectSupportedVideoMimeType(options.isTypeSupported);
     if (!mimeType) {
@@ -339,15 +380,8 @@ export function createTripVideoRecorder(
       return false;
     }
 
-    compositorCanvas = canvas;
-    compositorCtx = ctx;
-    activeMimeType = mimeType;
-    chunks = [];
-
     // Draw initial frame before starting MediaRecorder
-    if (!renderCompositeFrame()) {
-      compositorCanvas = null;
-      compositorCtx = null;
+    if (!renderCompositeFrame(canvas, ctx)) {
       return false;
     }
 
@@ -373,7 +407,7 @@ export function createTripVideoRecorder(
         videoBitsPerSecond: VIDEO_BITRATE_BPS,
       });
     } catch (err) {
-      for (const track of stream.getTracks()) track.stop();
+      stopStreamTracks(stream);
       const msg =
         err instanceof Error
           ? `Erro ao iniciar MediaRecorder: ${err.message}`
@@ -382,80 +416,118 @@ export function createTripVideoRecorder(
       return false;
     }
 
+    const current: RecordingSession = {
+      recorder,
+      stream,
+      canvas,
+      ctx,
+      mimeType,
+      chunks: [],
+      startedAtMs: performance.now(),
+      lastReportedSec: 0,
+      rafId: null,
+      stopping: false,
+      stopPromise: null,
+      abortSave: null,
+    };
+
     recorder.ondataavailable = (ev) => {
       if (ev.data && ev.data.size > 0) {
-        chunks.push(ev.data);
+        current.chunks.push(ev.data);
       }
     };
 
     recorder.onerror = () => {
-      options.onError?.('Erro durante a codificação do vídeo WebM.');
+      options.onError?.(
+        'Erro durante a codificação do vídeo WebM. O vídeo guardado pode estar incompleto.',
+      );
+      // While saving, `onstop` still finishes the session
+      if (session !== current || current.stopping) return;
+      // The browser delivers the captured data and `onstop` after this event
+      const elapsedSec = elapsedSecOf(current);
+      void save(current, undefined, ERROR_STOP_TIMEOUT_MS);
+      options.onStateChange?.(false, elapsedSec);
     };
 
-    activeStream = stream;
-    mediaRecorder = recorder;
-    recording = true;
-    startedAtMs = performance.now();
-    lastReportedSec = 0;
-
-    recorder.start(250);
+    session = current;
+    try {
+      recorder.start(250);
+    } catch (err) {
+      discard(current);
+      const msg =
+        err instanceof Error
+          ? `Erro ao iniciar MediaRecorder: ${err.message}`
+          : 'Erro ao inicializar MediaRecorder.';
+      options.onError?.(msg);
+      return false;
+    }
     options.onStateChange?.(true, 0);
 
     const tick = () => {
-      rafId = null;
-      if (!recording) return;
+      current.rafId = null;
+      if (session !== current || current.stopping) return;
 
-      const ok = renderCompositeFrame();
+      const ok = renderCompositeFrame(current.canvas, current.ctx);
       if (!ok) {
         void stopAndDownload();
         return;
       }
 
-      const elapsed = Math.max(0, (performance.now() - startedAtMs) / 1000);
+      const elapsed = elapsedSecOf(current);
       const wholeSec = Math.floor(elapsed);
-      if (wholeSec !== lastReportedSec) {
-        lastReportedSec = wholeSec;
+      if (wholeSec !== current.lastReportedSec) {
+        current.lastReportedSec = wholeSec;
         options.onStateChange?.(true, elapsed);
       }
 
-      if (recording && typeof globalThis.requestAnimationFrame === 'function') {
-        rafId = globalThis.requestAnimationFrame(tick);
+      if (typeof globalThis.requestAnimationFrame === 'function') {
+        current.rafId = globalThis.requestAnimationFrame(tick);
       }
     };
 
     if (typeof globalThis.requestAnimationFrame === 'function') {
-      rafId = globalThis.requestAnimationFrame(tick);
+      current.rafId = globalThis.requestAnimationFrame(tick);
     }
 
     return true;
   }
 
   function stopAndDownload(filenameBase?: string): Promise<string | null> {
-    if (stopPromise) return stopPromise;
-    if (!recording || !mediaRecorder) {
-      return Promise.resolve(null);
-    }
+    const current = session;
+    if (!current) return Promise.resolve(null);
+    if (current.stopping) return current.stopPromise ?? Promise.resolve(null);
+    return save(current, filenameBase);
+  }
 
-    recording = false;
-    cancelRenderLoop();
+  /**
+   * Stops the session and downloads its data once `onstop` arrives. With `timeoutMs`, the
+   * recorder has already failed: wait for `onstop`, but save without it after that long.
+   */
+  function save(
+    current: RecordingSession,
+    filenameBase?: string,
+    timeoutMs?: number,
+  ): Promise<string | null> {
+    current.stopping = true;
+    cancelRenderLoop(current);
 
-    const recorder = mediaRecorder;
+    const { recorder } = current;
     const overlay = options.getOverlayData();
     const filename = buildVideoFilename(
       filenameBase ?? overlay.sessionLabel,
       overlay.is3D,
     );
-    const elapsedSec = Math.max(0, (performance.now() - startedAtMs) / 1000);
+    const elapsedSec = elapsedSecOf(current);
 
-    stopPromise = new Promise<string | null>((resolve) => {
+    current.stopPromise = new Promise<string | null>((resolve) => {
+      let done = false;
+      let timer: ReturnType<typeof setTimeout> | undefined;
       const finalize = () => {
-        stopStreamTracks();
-        const blob = new Blob(chunks, { type: activeMimeType });
-        chunks = [];
-        mediaRecorder = null;
-        compositorCanvas = null;
-        compositorCtx = null;
-        stopPromise = null;
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        const blob = new Blob(current.chunks, { type: current.mimeType });
+        release(current);
 
         options.onStateChange?.(false, elapsedSec);
 
@@ -475,11 +547,19 @@ export function createTripVideoRecorder(
         }
       };
 
+      current.abortSave = () => {
+        done = true;
+        clearTimeout(timer);
+        options.onStateChange?.(false, elapsedSec);
+        resolve(null);
+      };
+
       recorder.onstop = finalize;
+      if (timeoutMs !== undefined) timer = setTimeout(finalize, timeoutMs);
       try {
         if (recorder.state !== 'inactive') {
           recorder.stop();
-        } else {
+        } else if (timeoutMs === undefined) {
           finalize();
         }
       } catch {
@@ -487,31 +567,20 @@ export function createTripVideoRecorder(
       }
     });
 
-    return stopPromise;
+    return current.stopPromise;
   }
 
   function dispose(): void {
-    recording = false;
-    cancelRenderLoop();
-    if (mediaRecorder && mediaRecorder.state !== 'inactive') {
-      try {
-        mediaRecorder.onstop = null;
-        mediaRecorder.stop();
-      } catch {
-        // Ignore teardown errors
-      }
-    }
-    mediaRecorder = null;
-    stopStreamTracks();
-    chunks = [];
-    compositorCanvas = null;
-    compositorCtx = null;
+    const current = session;
+    if (!current) return;
+    discard(current);
+    current.abortSave?.();
   }
 
   return {
     start,
     stopAndDownload,
-    isRecording: () => recording,
+    isRecording: () => session !== null && !session.stopping,
     dispose,
   };
 }

@@ -11,7 +11,6 @@ import {
   type MediaRecorderLike,
   type TripVideoRecorder,
 } from '../../src/ui/videoRecorder.ts';
-import { knownDefect } from './helpers.ts';
 
 describe('A-08 consecutive recordings stay separate', () => {
   let recorders: MediaRecorderLike[];
@@ -92,7 +91,7 @@ describe('A-08 consecutive recordings stay separate', () => {
     expect(await saved[0]!.blob.text()).toBe('AAAA');
   });
 
-  knownDefect('a recording started before the previous one is saved does not replace its data', async () => {
+  it('a recording started before the previous one is saved does not replace its data', async () => {
     const recorder = createRecorder();
     recorder.start();
     recorders[0]!.ondataavailable?.({ data: new Blob(['AAAA']) });
@@ -105,7 +104,7 @@ describe('A-08 consecutive recordings stay separate', () => {
     expect(await saved[0]!.blob.text()).toBe('AAAA');
   });
 
-  knownDefect('is not left recording when the encoder fails to start', () => {
+  it('is not left recording when the encoder fails to start', () => {
     failOnStart = true;
     const recorder = createRecorder();
     try {

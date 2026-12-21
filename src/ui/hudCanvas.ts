@@ -8,7 +8,7 @@
  * 3. 5 Driving Skill Pillars & live KPIs (`km/h`, `kammIndex`, `roadGradePct`, `steerDeg`, `roll`/`pitch`),
  *    with `INSUFFICIENT DATA` guard (< 1500 samples or < 120 s moving).
  * 4. Real-time extra-channel sparkline (`extraChannels`) + built-in fallback channels.
- * 5. Strict XSS protection: all CSV strings rendered via `textContent` / `escapeHtml()`.
+ * 5. Strict XSS protection: CSV strings are only assigned as plain text (`textContent`, `title`).
  *
  * Tests:
  *   npx vitest run test/ui/sanitize.test.ts test/ui/hudCanvas.test.ts
@@ -20,7 +20,6 @@ import type { DrivingSkillPillar } from '../core/scoring.ts';
 import { TRACK_FLAG, type TelemetryTrackSoA } from '../core/soa.ts';
 import type { ResolvedVehicleSpecs } from '../core/vehicleSpecs.ts';
 import { RDYLGN_R_PALETTE } from './mapView.ts';
-import { escapeHtml } from './sanitize.ts';
 
 const GRAVITY_MS2 = 9.80665;
 const RAD_TO_DEG = 180 / Math.PI;
@@ -82,25 +81,25 @@ export function computeWheelFrictionUtilization(
 }
 
 /**
- * Formats external CSV metadata (`# key=value`, driver, vehicle, session_id) into a
- * strictly HTML-escaped summary string safe against XSS injection.
+ * Formats external CSV metadata (`# key=value`, driver, vehicle, session_id) into a plain-text
+ * summary. The result is NOT HTML-safe: assign it to `textContent` or `title` only.
  */
-export function formatSanitizedSessionMetadata(input: {
+export function formatSessionMetadata(input: {
   sessionId?: string | null;
   driverName?: string | null;
   vehicleName?: string | null;
   metadata?: Record<string, string>;
 }): string {
   const parts: string[] = [];
-  if (input.sessionId) parts.push(escapeHtml(input.sessionId));
-  if (input.driverName) parts.push(escapeHtml(input.driverName));
-  if (input.vehicleName) parts.push(escapeHtml(input.vehicleName));
+  if (input.sessionId) parts.push(input.sessionId);
+  if (input.driverName) parts.push(input.driverName);
+  if (input.vehicleName) parts.push(input.vehicleName);
   if (input.metadata) {
     let extrasShown = 0;
     for (const [k, v] of Object.entries(input.metadata)) {
       if (!k || !v) continue;
       if (extrasShown >= 2) break;
-      parts.push(`${escapeHtml(k)}=${escapeHtml(v)}`);
+      parts.push(`${k}=${v}`);
       extrasShown += 1;
     }
   }
@@ -809,26 +808,10 @@ export function createHudCanvas(options: HudCanvasOptions): HudCanvasController 
       globalScoreBadge.classList.add('is-insufficient');
     }
 
-    // 2. Sanitized CSV metadata line (strict textContent; escapeHtml verified for title/summary)
-    const rawParts: string[] = [];
-    if (data.sessionId) rawParts.push(data.sessionId);
-    if (data.driverName) rawParts.push(data.driverName);
-    if (data.vehicleName) rawParts.push(data.vehicleName);
-    if (data.metadata) {
-      let count = 0;
-      for (const [k, v] of Object.entries(data.metadata)) {
-        if (!k || !v || count >= 2) continue;
-        rawParts.push(`${k}=${v}`);
-        count += 1;
-      }
-    }
-    metaLine.textContent = rawParts.length > 0 ? rawParts.join(' · ') : data.vehicleSpecs.name;
-    metaLine.title = formatSanitizedSessionMetadata({
-      sessionId: data.sessionId,
-      driverName: data.driverName,
-      vehicleName: data.vehicleName,
-      metadata: data.metadata,
-    });
+    // 2. CSV metadata line: plain text only (`textContent` and `title` never parse HTML)
+    const summaryText = formatSessionMetadata(data);
+    metaLine.textContent = summaryText || data.vehicleSpecs.name;
+    metaLine.title = summaryText;
 
     // 3. Render 5 Driving Skill Pillars (100% textContent)
     pillarsList.replaceChildren();
