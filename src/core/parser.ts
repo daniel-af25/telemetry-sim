@@ -320,6 +320,8 @@ export function parseCsv(csvContent: string): ParseCsvResult {
       Math.abs(accelX) > SPIKE_ACCEL_LIMIT_G ||
       Math.abs(accelY) > SPIKE_ACCEL_LIMIT_G ||
       Math.abs(accelZ) > SPIKE_ACCEL_LIMIT_G ||
+      Math.abs(row.accelLatCompG ?? 0) > SPIKE_ACCEL_LIMIT_G ||
+      Math.abs(row.accelLonCompG ?? 0) > SPIKE_ACCEL_LIMIT_G ||
       Math.abs(row.gyroZ) > SPIKE_GYRO_LIMIT_DPS
     ) {
       continue;

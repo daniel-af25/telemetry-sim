@@ -204,4 +204,15 @@ describe('calibration — tara estacionária & mapeamento LABSIS -> ISO 8855', (
     expect(res.samples[0]?.ay).toBeCloseTo(0.25 * G, 3);
     expect(res.samples[0]?.omegaZ).toBeCloseTo((10.0 * Math.PI) / 180, 4);
   });
+
+  it('nunca usa o eixo bruto quando falta o par compensado', () => {
+    const points: TelemetryPointRaw[] = [
+      makePoint({ i: 0, speed: 40, accelX: 0.1, accelLatCompG: -0.2, accelLonCompG: 0.1 }),
+      ...Array.from({ length: 8 }, (_, i) => makePoint({ i: i + 1, speed: 40, accelX: 0.1 })),
+    ];
+
+    const res = calibrateSamples(points, { mode: 'use_csv_compensated' });
+    expect(res.samples[1]?.ay).toBeCloseTo(0.2 * G, 6); // último par completo, até 1 s
+    expect(res.samples[8]?.ay).toBeCloseTo(0, 6);
+  });
 });

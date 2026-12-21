@@ -114,7 +114,7 @@ describe('A-02 one strictly increasing timeline', () => {
 });
 
 describe('A-06 compensated channels are validated like raw ones', () => {
-  knownDefect('does not mix an uncalibrated raw axis into a compensated trip', () => {
+  it('does not mix an uncalibrated raw axis into a compensated trip', () => {
     // Constant 0.1 g mounting tilt on the raw axis, already removed in the compensated column
     const { samplesIso } = runTelemetryPipeline(
       labsisCsv(10, (i) => ({ accel_x_raw_g: 0.1, accel_lat_comp_g: i === 5 ? '' : 0 })),
@@ -124,7 +124,7 @@ describe('A-06 compensated channels are validated like raw ones', () => {
     }
   });
 
-  knownDefect('filters spikes in the compensated acceleration', () => {
+  it('filters spikes in the compensated acceleration', () => {
     const { summary } = runTelemetryPipeline(
       labsisCsv(10, (i) => (i === 5 ? { accel_lat_comp_g: 999 } : {})),
     );
