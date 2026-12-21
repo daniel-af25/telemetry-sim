@@ -16,6 +16,13 @@ const HP_TO_WATTS = 745.7;
 const REF_SPEED_MS = 15.0;
 /** Dry grip for which the road limits are defined. */
 const REF_GRIP_G = 0.95;
+/**
+ * Competition headroom over the car's own road limit (PROVISIONAL until validated with labelled
+ * drives, A-10). 1.25 is the expansion v2.2 already applied to acceleration. A single ratio keeps
+ * the order between cars on every axis, and on dry grip only the strongest road limits
+ * (above 0.76 g) reach the grip ceiling, where cars stop being told apart.
+ */
+const COMPETITION_LIMIT_FACTOR = 1.25;
 const IMPLICIT_COMMERCIAL_ASPECT_RATIO = 80;
 
 export interface KammVehicleInput extends VehicleSpecs {
@@ -276,13 +283,12 @@ export function computeDynamicKammLimits(
   let brakeLimit = roadBrake;
 
   if (mode === 'competition') {
-    latLimit = round2(Math.min(gripLimitG, Math.max(roadLat, gripLimitG * 0.90)));
-    accelLimit = round2(
-      Math.min(gripLimitG, Math.max(roadAccel, Math.min(roadAccel * 1.25, gripLimitG * 0.88))),
-    );
-    brakeLimit = round2(
-      Math.min(gripLimitG, Math.max(roadBrake, accelLimit, latLimit, gripLimitG * 0.95)),
-    );
+    // Competition limit = min(grip, road limit * factor * grip / REF_GRIP_G), same factor on all
+    // three axes. Unlike road mode, the grip ratio also applies above REF_GRIP_G.
+    const compScale = COMPETITION_LIMIT_FACTOR * (gripLimitG / REF_GRIP_G);
+    accelLimit = round2(Math.min(gripLimitG, roadAccel * compScale));
+    latLimit = round2(Math.min(gripLimitG, roadLat * compScale));
+    brakeLimit = round2(Math.min(gripLimitG, roadBrake * compScale));
   } else if (gripLimitG < REF_GRIP_G) {
     // Low-grip scaling (wet/snow/ice), continuous from the dry reference grip down
     const gripScale = gripLimitG / REF_GRIP_G;

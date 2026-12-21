@@ -119,7 +119,7 @@ describe('A-12 competition limits depend on the vehicle', () => {
     expect(limitsFor(supercar, 'road').latLimit).toBeGreaterThan(limitsFor(van, 'road').latLimit);
   });
 
-  knownDefect('competition mode separates a van from a supercar', () => {
+  it('competition mode separates a van from a supercar', () => {
     expect(limitsFor(supercar, 'competition').latLimit).toBeGreaterThan(
       limitsFor(van, 'competition').latLimit,
     );
