@@ -11,6 +11,7 @@ export const TRACK_FLAG = {
   IS_GAP: 2,
   IS_TUNNEL_DR: 4,
   IS_SLIP: 8,
+  SPEED_ESTIMATED: 16,
 } as const;
 
 export interface ProcessedFrameInput {
@@ -39,6 +40,7 @@ export interface ProcessedFrameInput {
   isGap: boolean;
   isTunnelDr: boolean;
   isSlip: boolean;
+  isSpeedEstimated?: boolean;
 }
 
 export interface TelemetryTrackSoA {
@@ -131,6 +133,7 @@ export function packToSoA(frames: readonly ProcessedFrameInput[]): TelemetryTrac
     if (f.isGap) mask |= TRACK_FLAG.IS_GAP;
     if (f.isTunnelDr) mask |= TRACK_FLAG.IS_TUNNEL_DR;
     if (f.isSlip) mask |= TRACK_FLAG.IS_SLIP;
+    if (f.isSpeedEstimated) mask |= TRACK_FLAG.SPEED_ESTIMATED;
     flags[i] = mask;
   }
 

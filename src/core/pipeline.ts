@@ -33,9 +33,9 @@ import {
   hasSufficientTelemetry,
   type DrivingSkillPillar,
   type Incident,
+  type ScoredSample,
 } from './scoring.ts';
 import type {
-  CalibratedSampleIso,
   LoadTransferResult,
   TripMode,
 } from './types.ts';
@@ -74,6 +74,7 @@ export type GradeWithheldReason = 'imu_missing' | 'imu_dead' | 'imu_frozen' | 'g
 
 export interface TelemetryDataQuality {
   imuRows: ImuRowCounts;
+  estimatedSpeedRows: number;
   rejectedRows: RejectedRowCounts;
   repairedTimestampCount: number;
   /** Empty when the data supports a grade. */
@@ -109,7 +110,7 @@ export interface TelemetryPipelineResult {
   vehicleSpecs: ResolvedVehicleSpecs;
   kammLimits: DynamicKammLimitsResult;
   calibrationStats: CalibrationStats;
-  samplesIso: CalibratedSampleIso[];
+  samplesIso: ScoredSample[];
   loadTransfers: LoadTransferResult[];
   incidents: Incident[];
   pillars: DrivingSkillPillar[];
@@ -170,7 +171,9 @@ export function runTelemetryPipeline(
     profile: parsed.profile,
     mode: calibrationMode,
   });
-  const samplesIso = calibration.samples;
+  const samplesIso: ScoredSample[] = calibration.samples.map((s, i) =>
+    parsed.speedEstimated[i] ? { ...s, speedEstimated: true } : s,
+  );
 
   // 4. Compute dynamic Kamm v2.2 limits
   const kammLimits = computeDynamicKammLimits(
@@ -311,6 +314,7 @@ export function runTelemetryPipeline(
       tierLabel: isSufficientData ? overall.tierLabel : 'INSUFFICIENT DATA',
       dataQuality: {
         imuRows: parsed.imuRows,
+        estimatedSpeedRows: parsed.speedEstimated.filter(Boolean).length,
         rejectedRows: parsed.rejectedRows,
         repairedTimestampCount: parsed.repairedTimestampCount,
         gradeWithheldReasons,

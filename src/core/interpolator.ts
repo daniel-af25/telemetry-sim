@@ -37,6 +37,7 @@ export interface SampleFrame {
   isGap: boolean;
   isTunnelDr: boolean;
   isSlip: boolean;
+  isSpeedEstimated?: boolean;
   segmentIndex?: number;
 }
 
@@ -150,6 +151,7 @@ function createEmptyFrame(): SampleFrame {
     isGap: false,
     isTunnelDr: false,
     isSlip: false,
+    isSpeedEstimated: false,
     segmentIndex: 0,
   };
 }
@@ -186,6 +188,7 @@ function writeExactSample(
   target.isGap = (flags & TRACK_FLAG.IS_GAP) !== 0;
   target.isTunnelDr = (flags & TRACK_FLAG.IS_TUNNEL_DR) !== 0;
   target.isSlip = (flags & TRACK_FLAG.IS_SLIP) !== 0;
+  target.isSpeedEstimated = (flags & TRACK_FLAG.SPEED_ESTIMATED) !== 0;
   target.segmentIndex = idx;
   return target;
 }
@@ -355,6 +358,7 @@ export function createInterpolator(track: TelemetryTrackSoA): TelemetryInterpola
     target.isGap = false;
     target.isTunnelDr = (activeFlags & TRACK_FLAG.IS_TUNNEL_DR) !== 0;
     target.isSlip = (activeFlags & TRACK_FLAG.IS_SLIP) !== 0;
+    target.isSpeedEstimated = (activeFlags & TRACK_FLAG.SPEED_ESTIMATED) !== 0;
     target.segmentIndex = i;
 
     return target;

@@ -7,6 +7,8 @@
  */
 import { describe, expect, it } from 'vitest';
 import { runTelemetryPipeline } from '../src/core/pipeline.ts';
+import { TRACK_FLAG } from '../src/core/soa.ts';
+import { processCsvToTrack } from '../src/workers/telemetry.worker.ts';
 import { labsisCsv } from './audit/helpers.ts';
 
 const LONG_TRIP = 1550;
@@ -47,5 +49,30 @@ describe('IMU presence and health', () => {
     expect(() => runTelemetryPipeline('timestamp_ms,speed_kmh\n1794936091800,50')).toThrow(
       /accel_x_raw_g/,
     );
+  });
+});
+
+describe('speed without a GPS reading', () => {
+  const noFix = (i: number) => i >= 20 && i < 30;
+
+  it('keeps a row with a blank speed and no fix, and flags the estimate on the track', () => {
+    const csv = labsisCsv(50, (i) =>
+      noFix(i) ? { lat: '', lon: '', speed_kmh: '' } : { speed_kmh: i < 25 ? 36 : 72 },
+    );
+    const { track, summary } = processCsvToTrack(csv, undefined, undefined)!;
+
+    expect(track.length).toBe(50);
+    expect(summary.dataQuality.estimatedSpeedRows).toBe(10);
+    expect(track.speedMs[20]).toBeGreaterThan(10);
+    expect(track.speedMs[29]).toBeLessThan(20);
+    for (let i = 0; i < 50; i++) {
+      expect((track.flags[i]! & TRACK_FLAG.SPEED_ESTIMATED) !== 0).toBe(noFix(i));
+    }
+  });
+
+  it('does not read a blank speed with a fix as a stop', () => {
+    const csv = labsisCsv(10, (i) => (i === 5 ? { speed_kmh: '' } : {}));
+    const { samplesIso } = runTelemetryPipeline(csv);
+    expect(samplesIso[5]!.speedMs).toBeCloseTo(50 / 3.6, 6);
   });
 });

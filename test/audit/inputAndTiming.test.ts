@@ -169,7 +169,7 @@ describe('A-34 speed is unknown, not zero, while the GPS has no fix', () => {
     };
   });
 
-  knownDefect('keeps the car moving through a tunnel', () => {
+  it('keeps the car moving through a tunnel', () => {
     const { speedMs } = trackOf(tunnel);
     for (let i = 40; i < 60; i++) {
       expect(speedMs[i]!).toBeGreaterThan(18);

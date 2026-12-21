@@ -950,6 +950,8 @@ export function createControlsBar(
     const kamm = frame.kammIndex;
 
     pillSpeed.val.textContent = speedKmh.toFixed(1);
+    const speedLabel = frame.isSpeedEstimated ? 'VEL (EST.)' : 'VEL';
+    if (pillSpeed.label.textContent !== speedLabel) pillSpeed.label.textContent = speedLabel;
     pillKamm.val.textContent = kamm.toFixed(2);
     pillLat.val.textContent = `${ayG >= 0 ? '+' : ''}${ayG.toFixed(2)}`;
     pillLon.val.textContent = `${axG >= 0 ? '+' : ''}${axG.toFixed(2)}`;
@@ -1028,6 +1030,9 @@ function describeDataQuality(quality: TelemetryDataQuality): string[] {
         `${rejectedRows.invalidValue} com valores inválidos, ${rejectedRows.spike} com picos).`,
     );
   }
+  if (quality.estimatedSpeedRows > 0) {
+    notes.push(`Velocidade estimada em ${quality.estimatedSpeedRows} linhas (sem leitura do GPS).`);
+  }
   if (repairedTimestampCount > 0) {
     notes.push(`Hora reparada em ${repairedTimestampCount} linhas.`);
   }
@@ -1038,7 +1043,7 @@ function createTelemetryPill(
   label: string,
   initialVal: string,
   unit: string,
-): { root: HTMLElement; val: HTMLElement } {
+): { root: HTMLElement; label: HTMLElement; val: HTMLElement } {
   const root = el('div', 'telemetry-pill');
   const lbl = el('span', 'telemetry-pill__label', label);
   const valRow = el('div', 'telemetry-pill__readout');
@@ -1046,7 +1051,7 @@ function createTelemetryPill(
   const unitEl = el('span', 'telemetry-pill__unit', unit);
   valRow.append(val, unitEl);
   root.append(lbl, valRow);
-  return { root, val };
+  return { root, label: lbl, val };
 }
 
 function createSummaryCard(

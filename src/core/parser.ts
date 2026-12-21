@@ -7,7 +7,12 @@
  *   npx vitest run test/parser.test.ts
  */
 import { splitCsvLine } from './csvUtils.ts';
-import { computeSampleTiming, parseTimestampMs, repairTimeline } from './timestamps.ts';
+import {
+  computeSampleTiming,
+  parseTimestampMs,
+  repairTimeline,
+  type SampleTiming,
+} from './timestamps.ts';
 import type { TelemetryPointRaw } from './types.ts';
 
 const MILLI_G_MEDIAN_ACCEL_Z_THRESHOLD = 100;
@@ -68,6 +73,8 @@ export interface ParseCsvResult {
   repairedTimestampCount: number;
   /** One entry per `data` row: true while the GPS time was frozen. */
   gpsTimeFrozen: boolean[];
+  /** One entry per `data` row: true when the speed was unknown and `speed` is an estimate. */
+  speedEstimated: boolean[];
 }
 
 const GENERIC_CORE_COLUMNS = new Set([
@@ -189,6 +196,7 @@ export function parseCsv(csvContent: string): ParseCsvResult {
       data: [],
       repairedTimestampCount: 0,
       gpsTimeFrozen: [],
+      speedEstimated: [],
     };
   }
 
@@ -244,9 +252,9 @@ export function parseCsv(csvContent: string): ParseCsvResult {
     const lon = isTunnel ? null : rawLon;
     const gpsValid = !isTunnel;
 
-    const speed = Number(
-      isV22 ? getCell(cells, colIndex, 'speed_kmh') : getCell(cells, colIndex, 'speed'),
-    );
+    const reading = parseReading(cells, colIndex, isV22 ? 'speed_kmh' : 'speed');
+    // Without a fix the firmware sends 0.0. NaN marks the speed as unknown until it is estimated.
+    const speed = reading === 0 && !gpsValid ? Number.NaN : reading;
     // A blank IMU cell is NaN (unknown, never zero); text that is not a number is null
     const accelX = parseReading(cells, colIndex, isV22 ? 'accel_x_raw_g' : 'accelX');
     const accelY = parseReading(cells, colIndex, isV22 ? 'accel_y_raw_g' : 'accelY');
@@ -254,7 +262,7 @@ export function parseCsv(csvContent: string): ParseCsvResult {
     const gyroZ = parseReading(cells, colIndex, isV22 ? 'gyro_z_dps' : 'gyroZ');
 
     if (
-      !Number.isFinite(speed) ||
+      speed === null ||
       accelX === null ||
       accelY === null ||
       accelZ === null ||
@@ -368,6 +376,7 @@ export function parseCsv(csvContent: string): ParseCsvResult {
 
   const timeline = repairTimeline(filteredRows.map((r) => r.timestampMs));
   const timing = computeSampleTiming(timeline.timesMs);
+  const speedEstimated = estimateUnknownSpeeds(filteredRows, timing);
   const data: TelemetryPointRaw[] = filteredRows.map((row, idx) => {
     const sampleTiming = timing[idx];
     return {
@@ -393,6 +402,7 @@ export function parseCsv(csvContent: string): ParseCsvResult {
     data,
     repairedTimestampCount: timeline.repairedCount,
     gpsTimeFrozen: timeline.frozen,
+    speedEstimated,
   };
 }
 
@@ -443,6 +453,38 @@ function checkImuReadings(rows: RawParsedRow[]): ImuRowCounts {
   });
 
   return counts;
+}
+
+/**
+ * Fills unknown speeds, interpolating over time between the last and the next known ones (so a
+ * parked car stays at 0). With one side only it holds that value. Recording gaps are not crossed.
+ */
+function estimateUnknownSpeeds(rows: RawParsedRow[], timing: SampleTiming[]): boolean[] {
+  const unknown = rows.map((r) => Number.isNaN(r.speed));
+  const elapsed = (i: number): number => timing[i]?.elapsedSec ?? 0;
+
+  for (let start = 0; start < rows.length; start++) {
+    if (!unknown[start]) continue;
+
+    let end = start + 1;
+    while (end < rows.length && unknown[end] && !timing[end]?.isGap) end++;
+
+    const before = start > 0 && !timing[start]?.isGap ? rows[start - 1] : undefined;
+    const after = end < rows.length && !timing[end]?.isGap ? rows[end] : undefined;
+    const from = before?.speed ?? after?.speed ?? 0;
+    const to = after?.speed ?? from;
+    const spanSec = before && after ? elapsed(end) - elapsed(start - 1) : 0;
+
+    for (let i = start; i < end; i++) {
+      const row = rows[i];
+      if (!row) continue;
+      const share = spanSec > 0 ? (elapsed(i) - elapsed(start - 1)) / spanSec : 0;
+      row.speed = from + (to - from) * share;
+    }
+    start = end - 1;
+  }
+
+  return unknown;
 }
 
 function extractV22SessionMeta(

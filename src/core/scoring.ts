@@ -17,6 +17,9 @@ import type {
 
 export type { Incident, IncidentCandidate };
 
+/** A calibrated sample that may carry an estimated speed (no GPS fix). */
+export type ScoredSample = CalibratedSampleIso & { speedEstimated?: boolean };
+
 const GRAVITY_MS2 = 9.80665;
 const RAD_TO_DEG = 180 / Math.PI;
 
@@ -146,7 +149,7 @@ export function clusterDebouncedIncidents<T extends IncidentCandidate & { timest
  * gap-safe 1.0 s accumulated cooldown debouncing and descending severity sort.
  */
 export function detectIncidents(
-  samples: readonly CalibratedSampleIso[],
+  samples: readonly ScoredSample[],
   limits: KammLimits,
 ): Incident[] {
   const allIncidents: Incident[] = [];
@@ -184,7 +187,8 @@ export function detectIncidents(
     const isHarshBump =
       verticalDeltaG > 0.80 && Math.abs(pitchRateDps) > 18.0 && speedKmh > 35.0;
 
-    const slipEval = evaluateIncidentSlip(p.ay, p.speedMs, p.omegaZ);
+    // Slip compares the IMU with the speed, so an estimated speed cannot prove it
+    const slipEval = evaluateIncidentSlip(p.ay, p.speedEstimated ? 0 : p.speedMs, p.omegaZ);
 
     if (speedKmh > 5.0 && (kammIndex > 1.0 || isHarshBump || slipEval.isSlip)) {
       clusterCooldownSec = DEBOUNCE_WINDOW_S;

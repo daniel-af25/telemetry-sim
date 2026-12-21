@@ -204,7 +204,7 @@ export function processCsvToTrack(
     const axG = s.ax / GRAVITY_MS2;
     const ayG = s.ay / GRAVITY_MS2;
     const kammIndex = computeKammIndex(axG, ayG, pipeline.kammLimits);
-    const slip = evaluateIncidentSlip(s.ay, s.speedMs, s.omegaZ);
+    const slip = evaluateIncidentSlip(s.ay, s.speedEstimated ? 0 : s.speedMs, s.omegaZ);
 
     frames[i] = {
       t: s.elapsedSec,
@@ -232,6 +232,7 @@ export function processCsvToTrack(
       isGap: s.isGap,
       isTunnelDr: kp.isTunnelDr,
       isSlip: slip.isSlip,
+      isSpeedEstimated: s.speedEstimated === true,
     };
   }
 
