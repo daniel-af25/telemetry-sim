@@ -7,7 +7,7 @@
  *   npx vitest run test/parser.test.ts
  */
 import { splitCsvLine } from './csvUtils.ts';
-import { computeSampleTiming, parseTimestampMs } from './timestamps.ts';
+import { computeSampleTiming, parseTimestampMs, repairTimeline } from './timestamps.ts';
 import type { TelemetryPointRaw } from './types.ts';
 
 const MILLI_G_MEDIAN_ACCEL_Z_THRESHOLD = 100;
@@ -39,6 +39,10 @@ export interface ParseCsvResult {
   scalingFactor: number;
   extraChannels: string[];
   data: TelemetryPointRaw[];
+  /** Rows whose time was missing, repeated or out of order, and was repaired. */
+  repairedTimestampCount: number;
+  /** One entry per `data` row: true while the GPS time was frozen. */
+  gpsTimeFrozen: boolean[];
 }
 
 const GENERIC_CORE_COLUMNS = new Set([
@@ -155,6 +159,8 @@ export function parseCsv(csvContent: string): ParseCsvResult {
       scalingFactor: 1,
       extraChannels: [],
       data: [],
+      repairedTimestampCount: 0,
+      gpsTimeFrozen: [],
     };
   }
 
@@ -194,7 +200,7 @@ export function parseCsv(csvContent: string): ParseCsvResult {
 
     const rawTsMs = isV22 ? getCell(cells, colIndex, 'timestamp_ms') : '';
     const timestampMs =
-      rawTsMs !== '' ? parseTimestampMs(rawTsMs) : parseTimestampMs(timestamp);
+      rawTsMs !== '' ? parseTimestampMs(rawTsMs, 'ms') : parseTimestampMs(timestamp);
 
     const rawLat = parseOptionalNumber(cells, colIndex, 'lat');
     const rawLon = parseOptionalNumber(cells, colIndex, 'lon');
@@ -327,11 +333,13 @@ export function parseCsv(csvContent: string): ParseCsvResult {
     });
   }
 
-  const timing = computeSampleTiming(filteredRows.map((r) => r.timestampMs));
+  const timeline = repairTimeline(filteredRows.map((r) => r.timestampMs));
+  const timing = computeSampleTiming(timeline.timesMs);
   const data: TelemetryPointRaw[] = filteredRows.map((row, idx) => {
     const sampleTiming = timing[idx];
     return {
       ...row,
+      timestampMs: timeline.timesMs[idx] ?? row.timestampMs,
       elapsedSec: sampleTiming?.elapsedSec ?? 0,
       dtSec: sampleTiming?.dtSec ?? 0.2,
       isGap: sampleTiming?.isGap ?? false,
@@ -347,6 +355,8 @@ export function parseCsv(csvContent: string): ParseCsvResult {
     scalingFactor,
     extraChannels,
     data,
+    repairedTimestampCount: timeline.repairedCount,
+    gpsTimeFrozen: timeline.frozen,
   };
 }
 

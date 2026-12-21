@@ -227,13 +227,14 @@ export function createInterpolator(track: TelemetryTrackSoA): TelemetryInterpola
 
   let cursor = 0;
 
+  // Segments are half-open [t_i, t_i+1), so a time maps to one segment from any cursor position
   function findSegment(tSec: number): number {
     // O(1) fast path: stay in current segment
     if (
       cursor >= 0 &&
       cursor < n - 1 &&
       (track.t[cursor] ?? 0) <= tSec &&
-      tSec <= (track.t[cursor + 1] ?? 0)
+      tSec < (track.t[cursor + 1] ?? 0)
     ) {
       return cursor;
     }
@@ -242,7 +243,7 @@ export function createInterpolator(track: TelemetryTrackSoA): TelemetryInterpola
     if (
       cursor + 2 < n &&
       (track.t[cursor + 1] ?? 0) <= tSec &&
-      tSec <= (track.t[cursor + 2] ?? 0)
+      tSec < (track.t[cursor + 2] ?? 0)
     ) {
       cursor += 1;
       return cursor;
@@ -257,7 +258,7 @@ export function createInterpolator(track: TelemetryTrackSoA): TelemetryInterpola
       const tNext = track.t[mid + 1] ?? 0;
       if (tSec < tMid) {
         hi = mid - 1;
-      } else if (tSec > tNext) {
+      } else if (tSec >= tNext) {
         lo = mid + 1;
       } else {
         cursor = mid;

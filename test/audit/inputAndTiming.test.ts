@@ -61,12 +61,12 @@ describe('A-02 one strictly increasing timeline', () => {
     speed_kmh: speeds[i] ?? 0,
   }));
 
-  knownDefect('moving time never exceeds the observed time span', () => {
+  it('moving time never exceeds the observed time span', () => {
     const { summary } = runTelemetryPipeline(labsisCsv(LONG_TRIP, () => ({ timestamp_ms: BASE_MS })));
     expect(summary.movingDurationSec).toBeLessThanOrEqual(summary.totalElapsedSec + 0.2);
   });
 
-  knownDefect('repairs duplicate and backward timestamps before playback', () => {
+  it('repairs duplicate and backward timestamps before playback', () => {
     const backward = [0, 200, 400, 300, 600];
     for (const stamps of [offsets, backward]) {
       const { t } = trackOf(labsisCsv(5, (i) => ({ timestamp_ms: BASE_MS + (stamps[i] ?? 0) })));
@@ -78,7 +78,7 @@ describe('A-02 one strictly increasing timeline', () => {
 
   // The firmware reports every 200 ms on its own clock but sends the time of the latest GPS fix.
   // A repeated time is therefore a new IMU sample and must be moved, not deleted.
-  knownDefect('keeps both IMU samples when the GPS time repeats', () => {
+  it('keeps both IMU samples when the GPS time repeats', () => {
     const stamps = [0, 200, 600, 600, 1000, 1200]; // step pattern found in both recorded trips
     const { t } = trackOf(labsisCsv(6, (i) => ({ timestamp_ms: BASE_MS + (stamps[i] ?? 0) })));
     expect(t).toHaveLength(6);
@@ -88,7 +88,7 @@ describe('A-02 one strictly increasing timeline', () => {
     }
   });
 
-  knownDefect('returns the same sample for a seek, whatever the previous position', () => {
+  it('returns the same sample for a seek, whatever the previous position', () => {
     const track = trackOf(duplicated);
     const speedAt400ms = (previousSec: number): number => {
       const interpolator = createInterpolator(track);
@@ -98,13 +98,13 @@ describe('A-02 one strictly increasing timeline', () => {
     expect(speedAt400ms(0.5)).toBeCloseTo(speedAt400ms(0.3), 3);
   });
 
-  knownDefect('reads a relative timestamp_ms column as milliseconds', () => {
+  it('reads a relative timestamp_ms column as milliseconds', () => {
     const { samplesIso } = runTelemetryPipeline(labsisCsv(3, (i) => ({ timestamp_ms: i * 200 })));
     expect(samplesIso[2]!.elapsedSec).toBeCloseTo(0.4, 6);
     expect(samplesIso.some((s) => s.isGap)).toBe(false);
   });
 
-  knownDefect('does not count time twice around a missing timestamp', () => {
+  it('does not count time twice around a missing timestamp', () => {
     const { samplesIso } = runTelemetryPipeline(
       labsisCsv(3, (i) => (i === 1 ? { timestamp: '', timestamp_ms: '' } : {})),
     );

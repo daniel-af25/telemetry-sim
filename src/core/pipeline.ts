@@ -54,6 +54,14 @@ export interface PipelineOptions {
   vehicleOverrides?: VehicleSpecsOverrides | null;
 }
 
+export type GradeWithheldReason = 'gps_time_frozen';
+
+export interface TelemetryDataQuality {
+  repairedTimestampCount: number;
+  /** Empty when the data supports a grade. */
+  gradeWithheldReasons: GradeWithheldReason[];
+}
+
 export interface TelemetryPipelineSummary {
   sampleCount: number;
   movingDurationSec: number;
@@ -70,6 +78,7 @@ export interface TelemetryPipelineSummary {
   finalScore: number;
   grade: 'A+' | 'A' | 'B' | 'C' | 'D' | 'N/A';
   tierLabel: string;
+  dataQuality: TelemetryDataQuality;
 }
 
 export interface TelemetryPipelineResult {
@@ -187,7 +196,8 @@ export function runTelemetryPipeline(
 
     const speedKmh = s.speedMs * 3.6;
     if (speedKmh > peakSpeedKmh) peakSpeedKmh = speedKmh;
-    if (!s.isGap && speedKmh > 2.0) {
+    // While the GPS time is frozen the speed is stale, so it proves no movement
+    if (!s.isGap && !parsed.gpsTimeFrozen[i] && speedKmh > 2.0) {
       movingDurationSec += s.dtSec > 0 ? s.dtSec : 0.2;
     }
 
@@ -219,7 +229,11 @@ export function runTelemetryPipeline(
 
   // 7. Compute 5 Driving Skill Pillars & global summary
   const effectiveDistanceKm = computeEffectiveDistanceKm(totalDistanceKm, movingDurationSec);
-  const isSufficientData = hasSufficientTelemetry(samplesIso.length, movingDurationSec);
+  const gradeWithheldReasons: GradeWithheldReason[] = [];
+  if (parsed.gpsTimeFrozen.includes(true)) gradeWithheldReasons.push('gps_time_frozen');
+  const isSufficientData =
+    gradeWithheldReasons.length === 0 &&
+    hasSufficientTelemetry(samplesIso.length, movingDurationSec);
   const pillars = computeDrivingSkillPillars(samplesIso, incidents, effectiveDistanceKm);
   const overall = computeOverallScore(pillars);
 
@@ -270,6 +284,10 @@ export function runTelemetryPipeline(
       finalScore: isSufficientData ? overall.score : 0,
       grade: isSufficientData ? overall.grade : 'N/A',
       tierLabel: isSufficientData ? overall.tierLabel : 'INSUFFICIENT DATA',
+      dataQuality: {
+        repairedTimestampCount: parsed.repairedTimestampCount,
+        gradeWithheldReasons,
+      },
     },
   };
 }
