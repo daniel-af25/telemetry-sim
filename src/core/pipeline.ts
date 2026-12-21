@@ -20,8 +20,12 @@ import { computeLoadTransfer } from './loadTransfer.ts';
 import {
   parseCsv,
   type CsvProfile,
+  type ImuRowCounts,
+  type ParseCsvResult,
   type ParsedSessionVehicleMeta,
+  type RejectedRowCounts,
 } from './parser.ts';
+import { DEFAULT_DT_SEC, DEFAULT_GAP_THRESHOLD_SEC } from './timestamps.ts';
 import {
   computeDrivingSkillPillars,
   computeEffectiveDistanceKm,
@@ -30,9 +34,9 @@ import {
   hasSufficientTelemetry,
   type DrivingSkillPillar,
   type Incident,
+  type ScoredSample,
 } from './scoring.ts';
 import type {
-  CalibratedSampleIso,
   LoadTransferResult,
   TripMode,
 } from './types.ts';
@@ -46,12 +50,40 @@ import {
 const GRAVITY_MS2 = 9.80665;
 const EARTH_RADIUS_KM = 6371.0;
 const MAX_PLAUSIBLE_GPS_KMH = 260;
+/** Share of rows that may lack a trustworthy IMU reading before the grade is withheld. */
+const MAX_IMU_FAULT_SHARE = 0.01;
+/** Columns of the LABSIS v2.2 export that the physics cannot do without. */
+const REQUIRED_COLUMNS = [
+  'timestamp_ms',
+  'lat',
+  'lon',
+  'speed_kmh',
+  'accel_x_raw_g',
+  'accel_y_raw_g',
+  'accel_z_raw_g',
+  'gyro_z_dps',
+];
+/** The filters are tuned for 5 Hz: a median interval further than this from 0.2 s is refused. */
+const RATE_TOLERANCE_SEC = 0.05;
+/** Fewer intervals than this say too little about the sample rate (and can never be graded). */
+const MIN_RATE_INTERVALS = 10;
 
 export interface PipelineOptions {
   tripMode?: TripMode;
   calibrationMode?: CalibrationMode;
   catalogEntry?: Partial<VehicleCatalogEntry> | null;
   vehicleOverrides?: VehicleSpecsOverrides | null;
+}
+
+export type GradeWithheldReason = 'imu_missing' | 'imu_dead' | 'imu_frozen' | 'gps_time_frozen';
+
+export interface TelemetryDataQuality {
+  imuRows: ImuRowCounts;
+  estimatedSpeedRows: number;
+  rejectedRows: RejectedRowCounts;
+  repairedTimestampCount: number;
+  /** Empty when the data supports a grade. */
+  gradeWithheldReasons: GradeWithheldReason[];
 }
 
 export interface TelemetryPipelineSummary {
@@ -70,6 +102,7 @@ export interface TelemetryPipelineSummary {
   finalScore: number;
   grade: 'A+' | 'A' | 'B' | 'C' | 'D' | 'N/A';
   tierLabel: string;
+  dataQuality: TelemetryDataQuality;
 }
 
 export interface TelemetryPipelineResult {
@@ -82,7 +115,7 @@ export interface TelemetryPipelineResult {
   vehicleSpecs: ResolvedVehicleSpecs;
   kammLimits: DynamicKammLimitsResult;
   calibrationStats: CalibrationStats;
-  samplesIso: CalibratedSampleIso[];
+  samplesIso: ScoredSample[];
   loadTransfers: LoadTransferResult[];
   incidents: Incident[];
   pillars: DrivingSkillPillar[];
@@ -103,6 +136,7 @@ export function runTelemetryPipeline(
 
   // 1. Parse raw CSV
   const parsed = parseCsv(csvText);
+  assertSupportedInput(parsed);
 
   // 2. Resolve vehicle specs (curbMassKg + payloadKg; never GVWR)
   const sessionMeta = {
@@ -142,7 +176,9 @@ export function runTelemetryPipeline(
     profile: parsed.profile,
     mode: calibrationMode,
   });
-  const samplesIso = calibration.samples;
+  const samplesIso: ScoredSample[] = calibration.samples.map((s, i) =>
+    parsed.speedEstimated[i] ? { ...s, speedEstimated: true } : s,
+  );
 
   // 4. Compute dynamic Kamm v2.2 limits
   const kammLimits = computeDynamicKammLimits(
@@ -187,7 +223,8 @@ export function runTelemetryPipeline(
 
     const speedKmh = s.speedMs * 3.6;
     if (speedKmh > peakSpeedKmh) peakSpeedKmh = speedKmh;
-    if (!s.isGap && speedKmh > 2.0) {
+    // While the GPS time is frozen the speed is stale, so it proves no movement
+    if (!s.isGap && !parsed.gpsTimeFrozen[i] && speedKmh > 2.0) {
       movingDurationSec += s.dtSec > 0 ? s.dtSec : 0.2;
     }
 
@@ -219,7 +256,17 @@ export function runTelemetryPipeline(
 
   // 7. Compute 5 Driving Skill Pillars & global summary
   const effectiveDistanceKm = computeEffectiveDistanceKm(totalDistanceKm, movingDurationSec);
-  const isSufficientData = hasSufficientTelemetry(samplesIso.length, movingDurationSec);
+  const gradeWithheldReasons: GradeWithheldReason[] = [];
+  const { missing, dead, frozen } = parsed.imuRows;
+  if (missing + dead + frozen > samplesIso.length * MAX_IMU_FAULT_SHARE) {
+    if (missing > 0) gradeWithheldReasons.push('imu_missing');
+    if (dead > 0) gradeWithheldReasons.push('imu_dead');
+    if (frozen > 0) gradeWithheldReasons.push('imu_frozen');
+  }
+  if (parsed.gpsTimeFrozen.includes(true)) gradeWithheldReasons.push('gps_time_frozen');
+  const isSufficientData =
+    gradeWithheldReasons.length === 0 &&
+    hasSufficientTelemetry(samplesIso.length, movingDurationSec);
   const pillars = computeDrivingSkillPillars(samplesIso, incidents, effectiveDistanceKm);
   const overall = computeOverallScore(pillars);
 
@@ -270,8 +317,68 @@ export function runTelemetryPipeline(
       finalScore: isSufficientData ? overall.score : 0,
       grade: isSufficientData ? overall.grade : 'N/A',
       tierLabel: isSufficientData ? overall.tierLabel : 'INSUFFICIENT DATA',
+      dataQuality: {
+        imuRows: parsed.imuRows,
+        estimatedSpeedRows: parsed.speedEstimated.filter(Boolean).length,
+        rejectedRows: parsed.rejectedRows,
+        repairedTimestampCount: parsed.repairedTimestampCount,
+        gradeWithheldReasons,
+      },
     },
   };
+}
+
+/** Rejects, with a message for the user, input that the physics core cannot process. */
+function assertSupportedInput(parsed: ParseCsvResult): void {
+  if (parsed.columns.length === 0) {
+    throw new Error('O ficheiro está vazio.');
+  }
+  if (parsed.delimiter === ';') {
+    throw new Error(
+      'O CSV está separado por ";", como o grava o Excel em português. Carrega o ficheiro ' +
+        'original exportado pelo LABSIS v2.2, sem o abrir nem gravar no Excel.',
+    );
+  }
+  if (parsed.profile !== 'labsis_v22_export') {
+    throw new Error(
+      'Formato não suportado. Só é aceite o CSV exportado pelo LABSIS v2.2, com registo a 5 Hz.',
+    );
+  }
+
+  const absent = REQUIRED_COLUMNS.filter((name) => !parsed.columns.includes(name));
+  if (absent.length > 0) {
+    throw new Error(
+      `Faltam colunas obrigatórias do LABSIS v2.2: ${absent.join(', ')}. ` +
+        'Exporta a sessão novamente no LABSIS v2.2.',
+    );
+  }
+
+  if (parsed.data.length === 0) {
+    const { incompleteRow, invalidValue, spike } = parsed.rejectedRows;
+    const rejected = incompleteRow + invalidValue + spike;
+    throw new Error(
+      'O CSV não tem nenhuma linha válida' +
+        (rejected > 0 ? ` (${rejected} linhas rejeitadas)` : '') +
+        '. Exporta a sessão novamente no LABSIS v2.2.',
+    );
+  }
+
+  const intervalSec = medianIntervalSec(parsed.data);
+  if (intervalSec !== null && Math.abs(intervalSec - DEFAULT_DT_SEC) > RATE_TOLERANCE_SEC) {
+    throw new Error(
+      `Taxa de amostragem não suportada: detetados ${Number((1 / intervalSec).toFixed(2))} Hz. ` +
+        'Só é suportado o LABSIS v2.2 a 5 Hz.',
+    );
+  }
+}
+
+/** Median time between rows, ignoring recording gaps unless every interval is one. */
+function medianIntervalSec(data: ParseCsvResult['data']): number | null {
+  const all = data.slice(1).map((p, i) => (p.elapsedSec ?? 0) - (data[i]?.elapsedSec ?? 0));
+  if (all.length < MIN_RATE_INTERVALS) return null;
+  const gapFree = all.filter((dt) => dt <= DEFAULT_GAP_THRESHOLD_SEC);
+  const intervals = (gapFree.length > 0 ? gapFree : all).sort((a, b) => a - b);
+  return intervals[intervals.length >> 1] ?? null;
 }
 
 function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): number {

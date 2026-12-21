@@ -7,13 +7,24 @@
  *   npx vitest run test/parser.test.ts
  */
 import { splitCsvLine } from './csvUtils.ts';
-import { computeSampleTiming, parseTimestampMs } from './timestamps.ts';
+import {
+  computeSampleTiming,
+  parseTimestampMs,
+  repairTimeline,
+  type SampleTiming,
+} from './timestamps.ts';
 import type { TelemetryPointRaw } from './types.ts';
 
 const MILLI_G_MEDIAN_ACCEL_Z_THRESHOLD = 100;
 const MILLI_G_P95_XY_THRESHOLD = 15;
 const SPIKE_ACCEL_LIMIT_G = 25;
 const SPIKE_GYRO_LIMIT_DPS = 2000;
+/** A working accelerometer measures about 1 g. Readings far below that mean there is no sensor. */
+const IMU_DEAD_ACCEL_G = 0.3;
+/** Identical readings for this long (5 s at 5 Hz) mean a stuck bus: real values keep changing. */
+const IMU_FROZEN_MIN_ROWS = 25;
+/** An isolated bad reading repeats the last good one for this long (1 s), then reads as level. */
+const IMU_HOLD_ROWS = 5;
 
 export type CsvProfile = 'labsis_v22_export' | 'generic_iso';
 
@@ -32,13 +43,39 @@ export interface ParsedSessionVehicleMeta {
   limitBrakeG?: number;
 }
 
+export interface RejectedRowCounts {
+  /** Fewer cells than the header. */
+  incompleteRow: number;
+  /** Text where a number was expected. */
+  invalidValue: number;
+  /** Acceleration or rotation beyond the sensor's plausible range. */
+  spike: number;
+}
+
+/** Rows without a trustworthy IMU reading. Each row counts once. */
+export interface ImuRowCounts {
+  missing: number;
+  dead: number;
+  frozen: number;
+}
+
 export interface ParseCsvResult {
+  columns: string[];
+  delimiter: ',' | ';';
+  rejectedRows: RejectedRowCounts;
+  imuRows: ImuRowCounts;
   profile: CsvProfile;
   metadata: Record<string, string>;
   sessionVehicleMeta?: ParsedSessionVehicleMeta;
   scalingFactor: number;
   extraChannels: string[];
   data: TelemetryPointRaw[];
+  /** Rows whose time was missing, repeated or out of order, and was repaired. */
+  repairedTimestampCount: number;
+  /** One entry per `data` row: true while the GPS time was frozen. */
+  gpsTimeFrozen: boolean[];
+  /** One entry per `data` row: true when the speed was unknown and `speed` is an estimate. */
+  speedEstimated: boolean[];
 }
 
 const GENERIC_CORE_COLUMNS = new Set([
@@ -151,10 +188,17 @@ export function parseCsv(csvContent: string): ParseCsvResult {
   if (!headerLine) {
     return {
       profile: 'generic_iso',
+      columns: [],
+      delimiter: ',',
+      rejectedRows: { incompleteRow: 0, invalidValue: 0, spike: 0 },
+      imuRows: { missing: 0, dead: 0, frozen: 0 },
       metadata,
       scalingFactor: 1,
       extraChannels: [],
       data: [],
+      repairedTimestampCount: 0,
+      gpsTimeFrozen: [],
+      speedEstimated: [],
     };
   }
 
@@ -179,13 +223,17 @@ export function parseCsv(csvContent: string): ParseCsvResult {
   const numericExtraSet = new Set<string>();
 
   const rawRows: RawParsedRow[] = [];
+  const rejectedRows: RejectedRowCounts = { incompleteRow: 0, invalidValue: 0, spike: 0 };
   const absAccelZValues: number[] = [];
   const maxAbsXyValues: number[] = [];
   let sessionVehicleMeta: ParsedSessionVehicleMeta | undefined;
 
   for (const line of dataLines) {
     const cells = splitCsvLine(line, delimiter).map((c) => c.trim());
-    if (cells.length < headers.length) continue;
+    if (cells.length < headers.length) {
+      rejectedRows.incompleteRow++;
+      continue;
+    }
 
     const rawTimestamp = getCell(cells, colIndex, 'timestamp');
     const numericTs = Number(rawTimestamp);
@@ -194,7 +242,7 @@ export function parseCsv(csvContent: string): ParseCsvResult {
 
     const rawTsMs = isV22 ? getCell(cells, colIndex, 'timestamp_ms') : '';
     const timestampMs =
-      rawTsMs !== '' ? parseTimestampMs(rawTsMs) : parseTimestampMs(timestamp);
+      rawTsMs !== '' ? parseTimestampMs(rawTsMs, 'ms') : parseTimestampMs(timestamp);
 
     const rawLat = parseOptionalNumber(cells, colIndex, 'lat');
     const rawLon = parseOptionalNumber(cells, colIndex, 'lon');
@@ -206,34 +254,30 @@ export function parseCsv(csvContent: string): ParseCsvResult {
     const lon = isTunnel ? null : rawLon;
     const gpsValid = !isTunnel;
 
-    const speed = Number(
-      isV22 ? getCell(cells, colIndex, 'speed_kmh') : getCell(cells, colIndex, 'speed'),
-    );
-    const accelX = Number(
-      isV22 ? getCell(cells, colIndex, 'accel_x_raw_g') : getCell(cells, colIndex, 'accelX'),
-    );
-    const accelY = Number(
-      isV22 ? getCell(cells, colIndex, 'accel_y_raw_g') : getCell(cells, colIndex, 'accelY'),
-    );
-    const accelZ = Number(
-      isV22 ? getCell(cells, colIndex, 'accel_z_raw_g') : getCell(cells, colIndex, 'accelZ'),
-    );
-    const gyroZ = Number(
-      isV22 ? getCell(cells, colIndex, 'gyro_z_dps') : getCell(cells, colIndex, 'gyroZ'),
-    );
+    const reading = parseReading(cells, colIndex, isV22 ? 'speed_kmh' : 'speed');
+    // Without a fix the firmware sends 0.0. NaN marks the speed as unknown until it is estimated.
+    const speed = reading === 0 && !gpsValid ? Number.NaN : reading;
+    // A blank IMU cell is NaN (unknown, never zero); text that is not a number is null
+    const accelX = parseReading(cells, colIndex, isV22 ? 'accel_x_raw_g' : 'accelX');
+    const accelY = parseReading(cells, colIndex, isV22 ? 'accel_y_raw_g' : 'accelY');
+    const accelZ = parseReading(cells, colIndex, isV22 ? 'accel_z_raw_g' : 'accelZ');
+    const gyroZ = parseReading(cells, colIndex, isV22 ? 'gyro_z_dps' : 'gyroZ');
 
     if (
-      !Number.isFinite(speed) ||
-      !Number.isFinite(accelX) ||
-      !Number.isFinite(accelY) ||
-      !Number.isFinite(accelZ) ||
-      !Number.isFinite(gyroZ)
+      speed === null ||
+      accelX === null ||
+      accelY === null ||
+      accelZ === null ||
+      gyroZ === null
     ) {
+      rejectedRows.invalidValue++;
       continue;
     }
 
-    absAccelZValues.push(Math.abs(accelZ));
-    maxAbsXyValues.push(Math.max(Math.abs(accelX), Math.abs(accelY)));
+    if (Number.isFinite(accelZ)) absAccelZValues.push(Math.abs(accelZ));
+    if (Number.isFinite(accelX) && Number.isFinite(accelY)) {
+      maxAbsXyValues.push(Math.max(Math.abs(accelX), Math.abs(accelY)));
+    }
 
     const row: RawParsedRow = {
       timestamp,
@@ -314,8 +358,11 @@ export function parseCsv(csvContent: string): ParseCsvResult {
       Math.abs(accelX) > SPIKE_ACCEL_LIMIT_G ||
       Math.abs(accelY) > SPIKE_ACCEL_LIMIT_G ||
       Math.abs(accelZ) > SPIKE_ACCEL_LIMIT_G ||
+      Math.abs(row.accelLatCompG ?? 0) > SPIKE_ACCEL_LIMIT_G ||
+      Math.abs(row.accelLonCompG ?? 0) > SPIKE_ACCEL_LIMIT_G ||
       Math.abs(row.gyroZ) > SPIKE_GYRO_LIMIT_DPS
     ) {
+      rejectedRows.spike++;
       continue;
     }
 
@@ -327,11 +374,16 @@ export function parseCsv(csvContent: string): ParseCsvResult {
     });
   }
 
-  const timing = computeSampleTiming(filteredRows.map((r) => r.timestampMs));
+  const imuRows = checkImuReadings(filteredRows);
+
+  const timeline = repairTimeline(filteredRows.map((r) => r.timestampMs));
+  const timing = computeSampleTiming(timeline.timesMs);
+  const speedEstimated = estimateUnknownSpeeds(filteredRows, timing);
   const data: TelemetryPointRaw[] = filteredRows.map((row, idx) => {
     const sampleTiming = timing[idx];
     return {
       ...row,
+      timestampMs: timeline.timesMs[idx] ?? row.timestampMs,
       elapsedSec: sampleTiming?.elapsedSec ?? 0,
       dtSec: sampleTiming?.dtSec ?? 0.2,
       isGap: sampleTiming?.isGap ?? false,
@@ -342,12 +394,100 @@ export function parseCsv(csvContent: string): ParseCsvResult {
 
   return {
     profile,
+    columns: headers,
+    delimiter,
+    rejectedRows,
+    imuRows,
     metadata,
     ...(sessionVehicleMeta ? { sessionVehicleMeta } : {}),
     scalingFactor,
     extraChannels,
     data,
+    repairedTimestampCount: timeline.repairedCount,
+    gpsTimeFrozen: timeline.frozen,
+    speedEstimated,
   };
+}
+
+/**
+ * Counts rows with a missing, dead (0 g) or frozen IMU and, so that playback still works,
+ * replaces their unusable values with the last good ones or with a level, still car.
+ */
+function checkImuReadings(rows: RawParsedRow[]): ImuRowCounts {
+  const counts: ImuRowCounts = { missing: 0, dead: 0, frozen: 0 };
+  const hasCompensated = rows.some(
+    (r) => r.accelLatCompG !== undefined && r.accelLonCompG !== undefined,
+  );
+
+  const signatures = rows.map((r) =>
+    [r.accelX, r.accelY, r.accelZ, r.gyroX, r.gyroY, r.gyroZ].join(),
+  );
+  const frozen = new Array<boolean>(rows.length).fill(false);
+  for (let start = 0, i = 1; i <= rows.length; i++) {
+    if (i < rows.length && signatures[i] === signatures[start]) continue;
+    if (i - start >= IMU_FROZEN_MIN_ROWS) frozen.fill(true, start, i);
+    start = i;
+  }
+
+  const level = { accelX: 0, accelY: 0, accelZ: 1, gyroZ: 0 };
+  const channels = ['accelX', 'accelY', 'accelZ', 'gyroZ'] as const;
+  let lastGood = level;
+  let badRows = 0;
+
+  rows.forEach((row, i) => {
+    const blank = channels.some((c) => Number.isNaN(row[c]));
+    const incompletePair =
+      hasCompensated && (row.accelLatCompG === undefined || row.accelLonCompG === undefined);
+    const dead = !blank && Math.hypot(row.accelX, row.accelY, row.accelZ) < IMU_DEAD_ACCEL_G;
+
+    if (blank || incompletePair) counts.missing++;
+    else if (dead) counts.dead++;
+    else if (frozen[i]) counts.frozen++;
+
+    if (!blank && !dead) {
+      lastGood = { accelX: row.accelX, accelY: row.accelY, accelZ: row.accelZ, gyroZ: row.gyroZ };
+      badRows = 0;
+      return;
+    }
+    const fallback = ++badRows > IMU_HOLD_ROWS ? level : lastGood;
+    for (const c of channels) {
+      if (dead || Number.isNaN(row[c])) row[c] = fallback[c];
+    }
+  });
+
+  return counts;
+}
+
+/**
+ * Fills unknown speeds, interpolating over time between the last and the next known ones (so a
+ * parked car stays at 0). With one side only it holds that value. Recording gaps are not crossed.
+ */
+function estimateUnknownSpeeds(rows: RawParsedRow[], timing: SampleTiming[]): boolean[] {
+  const unknown = rows.map((r) => Number.isNaN(r.speed));
+  const elapsed = (i: number): number => timing[i]?.elapsedSec ?? 0;
+
+  for (let start = 0; start < rows.length; start++) {
+    if (!unknown[start]) continue;
+
+    let end = start + 1;
+    while (end < rows.length && unknown[end] && !timing[end]?.isGap) end++;
+
+    const before = start > 0 && !timing[start]?.isGap ? rows[start - 1] : undefined;
+    const after = end < rows.length && !timing[end]?.isGap ? rows[end] : undefined;
+    const from = before?.speed ?? after?.speed ?? 0;
+    const to = after?.speed ?? from;
+    const spanSec = before && after ? elapsed(end) - elapsed(start - 1) : 0;
+
+    for (let i = start; i < end; i++) {
+      const row = rows[i];
+      if (!row) continue;
+      const share = spanSec > 0 ? (elapsed(i) - elapsed(start - 1)) / spanSec : 0;
+      row.speed = from + (to - from) * share;
+    }
+    start = end - 1;
+  }
+
+  return unknown;
 }
 
 function extractV22SessionMeta(
@@ -409,6 +549,18 @@ function getCell(
 ): string {
   const idx = colIndex.get(name);
   return idx !== undefined ? (cells[idx] ?? '') : '';
+}
+
+/** NaN for a blank cell, null for a cell that is not a number. */
+function parseReading(
+  cells: string[],
+  colIndex: Map<string, number>,
+  name: string,
+): number | null {
+  const raw = getCell(cells, colIndex, name);
+  if (raw === '') return Number.NaN;
+  const num = Number(raw);
+  return Number.isFinite(num) ? num : null;
 }
 
 function parseOptionalString(

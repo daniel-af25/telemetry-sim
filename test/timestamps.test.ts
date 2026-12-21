@@ -12,7 +12,12 @@
  *       Gaps with rawDt > 1.0 s mark isGap = true and use defaultDtSec (0.20 s) in dtSec.
  */
 import { describe, expect, it } from 'vitest';
-import { computeSampleTiming, parseTimestampMs } from '../src/core/timestamps.ts';
+import {
+  computeSampleTiming,
+  MAX_REPEATED_TIME_ROWS,
+  parseTimestampMs,
+  repairTimeline,
+} from '../src/core/timestamps.ts';
 
 describe('timestamps — parseTimestampMs', () => {
   it('faz parse de epoch em milissegundos (número e string)', () => {
@@ -88,5 +93,36 @@ describe('timestamps — computeSampleTiming (dt & isGap)', () => {
     expect(timing[1]?.dtSec).toBeCloseTo(0.2, 6);
     expect(timing[2]?.elapsedSec).toBeCloseTo(0.4, 6);
     expect(timing[2]?.isGap).toBe(false);
+  });
+});
+
+describe('timestamps — repairTimeline', () => {
+  const steps = (timesMs: readonly number[]): number[] =>
+    timesMs.slice(1).map((t, i) => Math.round(t - timesMs[i]!));
+
+  it('restores even 200 ms steps for the patterns found in the recorded trips', () => {
+    for (const stamps of [
+      [0, 200, 600, 600, 800],
+      [0, 200, 400, 800, 800, 1000],
+      [0, 200, 400, 800, 600, 1000, 1200],
+    ]) {
+      const { timesMs } = repairTimeline(stamps);
+      expect(steps(timesMs)).toEqual(stamps.slice(1).map(() => 200));
+    }
+  });
+
+  it('does not let one wild time displace the rows around it', () => {
+    const { timesMs, repairedCount } = repairTimeline([0, 200, 9_000_000, 600, 800, 1000]);
+    expect(timesMs).toEqual([0, 200, 400, 600, 800, 1000]);
+    expect(repairedCount).toBe(1);
+  });
+
+  it('flags only a long run of one time as a GPS failure', () => {
+    const run = (rows: number): number[] => [0, ...new Array<number>(rows).fill(200), 60_000];
+    expect(repairTimeline(run(MAX_REPEATED_TIME_ROWS)).frozen).not.toContain(true);
+
+    const frozen = repairTimeline(run(MAX_REPEATED_TIME_ROWS + 1));
+    expect(frozen.frozen.filter(Boolean)).toHaveLength(MAX_REPEATED_TIME_ROWS + 1);
+    expect(steps(frozen.timesMs).every((step) => step > 0)).toBe(true);
   });
 });

@@ -4,6 +4,7 @@
  * All dynamic strings use `textContent` or `escapeHtml()` exclusively.
  */
 import type { SampleFrame } from '../core/interpolator.ts';
+import type { TelemetryDataQuality } from '../core/pipeline.ts';
 import type { TripMode } from '../core/types.ts';
 import type { AppState, CameraMode, RibbonMetric } from '../state/appStore.ts';
 import type { PlaybackRate } from '../state/playbackClock.ts';
@@ -75,6 +76,7 @@ export interface ControlsBarController {
   setSelectedVehicleLabel(label: string | null): void;
   setPayloadInputValue(payloadKg: number): void;
   setCatalogLoadedCount(count: number): void;
+  setLoadedFileName(fileName: string): void;
   setOfflineBadge(isOffline: boolean): void;
   dispose(): void;
 }
@@ -272,18 +274,18 @@ export function createControlsBar(
   fileInput.className = 'sr-only';
 
   const dropTitle = el('span', 'drop-zone__title', 'Arrastar CSV ou clicar para escolher');
-  const dropHint = el('span', 'drop-zone__hint', 'Suporta LABSIS v2.2 (33 col.) e ISO 8855');
+  const dropHint = el('span', 'drop-zone__hint', 'Apenas CSV LABSIS v2.2 a 5 Hz');
   const fileBadge = el('span', 'drop-zone__file is-hidden');
   dropZone.append(fileInput, dropTitle, dropHint, fileBadge);
-  uploadSection.append(dropZone);
+  // Right under the upload box: a rejected file must be visible without scrolling the panel
+  const errorBanner = el('div', 'alert-banner alert-banner--error is-hidden');
+  uploadSection.append(dropZone, errorBanner);
 
   const handleFile = (file: File | undefined) => {
     if (!file) return;
     const reader = new FileReader();
     reader.onload = () => {
       if (typeof reader.result === 'string') {
-        fileBadge.textContent = file.name;
-        fileBadge.classList.remove('is-hidden');
         callbacks.onCsvFileLoaded(reader.result, file.name);
       }
     };
@@ -554,10 +556,11 @@ export function createControlsBar(
   const statIncidents = createSummaryCard('INCIDENTES', '—');
   summaryGrid.append(statScore.root, statLimits.root, statDist.root, statIncidents.root);
 
+  const qualityBanner = el('div', 'alert-banner alert-banner--warn is-hidden');
+  qualityBanner.style.whiteSpace = 'pre-line';
   const warningBanner = el('div', 'alert-banner alert-banner--warn is-hidden');
-  const errorBanner = el('div', 'alert-banner alert-banner--error is-hidden');
 
-  summarySection.append(summaryGrid, warningBanner, errorBanner);
+  summarySection.append(summaryGrid, qualityBanner, warningBanner);
 
   sidePanel.append(uploadSection, vehicleSection, visual3DSection, physicsSection, summarySection);
   sideShell.append(sidePanel, collapseBtn);
@@ -775,9 +778,14 @@ export function createControlsBar(
 
     // Summary KPIs
     if (state.summary) {
-      statScore.val.textContent = state.summary.isSufficientData
-        ? `${state.summary.finalScore}/100 (${state.summary.grade})`
-        : 'N/A (<5m)';
+      if (state.summary.isSufficientData) {
+        statScore.val.textContent = `${state.summary.finalScore}/100 (${state.summary.grade})`;
+      } else {
+        statScore.val.textContent =
+          state.summary.dataQuality.gradeWithheldReasons.length > 0
+            ? 'N/A (sensores)'
+            : 'N/A (<5m)';
+      }
       statDist.val.textContent = `${state.summary.totalDistanceKm.toFixed(2)} km`;
       statIncidents.val.textContent = String(state.summary.incidentCount);
     } else {
@@ -794,6 +802,10 @@ export function createControlsBar(
     }
 
     // Alerts (sanitized via textContent / escapeHtml)
+    const qualityNotes = state.summary ? describeDataQuality(state.summary.dataQuality) : [];
+    qualityBanner.textContent = qualityNotes.join('\n');
+    qualityBanner.classList.toggle('is-hidden', qualityNotes.length === 0);
+
     if (state.calibrationWarning) {
       warningBanner.textContent = `Calibração: ${state.calibrationWarning}`;
       warningBanner.classList.remove('is-hidden');
@@ -803,8 +815,11 @@ export function createControlsBar(
     }
 
     if (state.errorMessage) {
-      errorBanner.textContent = `Erro: ${state.errorMessage}`;
+      const text = `Erro: ${state.errorMessage}`;
+      const isNew = errorBanner.textContent !== text;
+      errorBanner.textContent = text;
       errorBanner.classList.remove('is-hidden');
+      if (isNew) errorBanner.scrollIntoView({ block: 'nearest' });
     } else {
       errorBanner.textContent = '';
       errorBanner.classList.add('is-hidden');
@@ -938,6 +953,8 @@ export function createControlsBar(
     const kamm = frame.kammIndex;
 
     pillSpeed.val.textContent = speedKmh.toFixed(1);
+    const speedLabel = frame.isSpeedEstimated ? 'VEL (EST.)' : 'VEL';
+    if (pillSpeed.label.textContent !== speedLabel) pillSpeed.label.textContent = speedLabel;
     pillKamm.val.textContent = kamm.toFixed(2);
     pillLat.val.textContent = `${ayG >= 0 ? '+' : ''}${ayG.toFixed(2)}`;
     pillLon.val.textContent = `${axG >= 0 ? '+' : ''}${axG.toFixed(2)}`;
@@ -963,6 +980,12 @@ export function createControlsBar(
 
   function setCatalogLoadedCount(count: number): void {
     catalogBadge.textContent = `${count.toLocaleString('pt-PT')} veículos`;
+  }
+
+  // Called once the file was processed, so a rejected file never takes the current one's name
+  function setLoadedFileName(fileName: string): void {
+    fileBadge.textContent = fileName;
+    fileBadge.classList.remove('is-hidden');
   }
 
   function setOfflineBadge(isOffline: boolean): void {
@@ -993,16 +1016,44 @@ export function createControlsBar(
     setSelectedVehicleLabel,
     setPayloadInputValue,
     setCatalogLoadedCount,
+    setLoadedFileName,
     setOfflineBadge,
     dispose,
   };
+}
+
+/** One line per problem found in the CSV, for the diagnostics banner. */
+function describeDataQuality(quality: TelemetryDataQuality): string[] {
+  const { imuRows, rejectedRows, repairedTimestampCount } = quality;
+  const withheld = {
+    imu_missing: `sem leituras do IMU em ${imuRows.missing} linhas`,
+    imu_dead: `acelerómetro a 0 g em ${imuRows.dead} linhas`,
+    imu_frozen: `IMU bloqueado (valores iguais) em ${imuRows.frozen} linhas`,
+    gps_time_frozen: 'o GPS deixou de enviar dados (hora parada)',
+  };
+  const notes = quality.gradeWithheldReasons.map((reason) => `Nota retida: ${withheld[reason]}.`);
+
+  const rejected = rejectedRows.incompleteRow + rejectedRows.invalidValue + rejectedRows.spike;
+  if (rejected > 0) {
+    notes.push(
+      `Linhas rejeitadas: ${rejected} (${rejectedRows.incompleteRow} incompletas, ` +
+        `${rejectedRows.invalidValue} com valores inválidos, ${rejectedRows.spike} com picos).`,
+    );
+  }
+  if (quality.estimatedSpeedRows > 0) {
+    notes.push(`Velocidade estimada em ${quality.estimatedSpeedRows} linhas (sem leitura do GPS).`);
+  }
+  if (repairedTimestampCount > 0) {
+    notes.push(`Hora reparada em ${repairedTimestampCount} linhas.`);
+  }
+  return notes;
 }
 
 function createTelemetryPill(
   label: string,
   initialVal: string,
   unit: string,
-): { root: HTMLElement; val: HTMLElement } {
+): { root: HTMLElement; label: HTMLElement; val: HTMLElement } {
   const root = el('div', 'telemetry-pill');
   const lbl = el('span', 'telemetry-pill__label', label);
   const valRow = el('div', 'telemetry-pill__readout');
@@ -1010,7 +1061,7 @@ function createTelemetryPill(
   const unitEl = el('span', 'telemetry-pill__unit', unit);
   valRow.append(val, unitEl);
   root.append(lbl, valRow);
-  return { root, val };
+  return { root, label: lbl, val };
 }
 
 function createSummaryCard(

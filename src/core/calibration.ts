@@ -16,6 +16,8 @@ const ALPHA_GRADE = 0.025;
 const MAX_TARE_SAMPLES = 25;
 const MIN_TARE_SAMPLES = 10;
 const MAX_TARE_WINDOW_SEC = 30.0;
+/** An incomplete compensated pair repeats the last complete one for this long (1 s), then reads 0. */
+const MAX_HELD_COMPENSATED_ROWS = 5;
 
 export type CalibrationProfile = 'labsis_v22_export' | 'generic_iso';
 export type CalibrationMode = 'auto' | 'use_csv_compensated' | 'recalibrate_raw';
@@ -115,7 +117,8 @@ export function calibrateSamples(
     (p) => p.accelLatCompG !== undefined && p.accelLonCompG !== undefined,
   );
 
-  if (mode === 'use_csv_compensated' || (mode === 'auto' && hasCsvCompensated)) {
+  // Without a single compensated pair there is nothing to use: recalibrate from the raw axes
+  if (hasCsvCompensated && mode !== 'recalibrate_raw') {
     return calibrateFromCsvCompensated(rawPoints);
   }
 
@@ -308,6 +311,9 @@ function calibrateFromCsvCompensated(
   const samples: CalibratedSampleIso[] = [];
   const startupDiffs: number[] = [];
   let prevSpeedMs = (rawPoints[0]?.speed ?? 0) / 3.6;
+  let heldLonCompG = 0;
+  let heldLatCompG = 0;
+  let heldRows = 0;
 
   for (let i = 0; i < rawPoints.length; i++) {
     const p = rawPoints[i];
@@ -317,8 +323,17 @@ function calibrateFromCsvCompensated(
     const isGap = p.isGap ?? false;
     const elapsedSec = p.elapsedSec ?? i * 0.2;
     const speedMs = p.speed / 3.6;
-    const lonCompG = p.accelLonCompG ?? p.accelY;
-    const latCompG = p.accelLatCompG ?? p.accelX;
+    // The raw axes still carry the mounting tilt, so they never stand in for a missing value
+    if (p.accelLonCompG !== undefined && p.accelLatCompG !== undefined) {
+      heldLonCompG = p.accelLonCompG;
+      heldLatCompG = p.accelLatCompG;
+      heldRows = 0;
+    } else if (isGap || ++heldRows > MAX_HELD_COMPENSATED_ROWS) {
+      heldLonCompG = 0;
+      heldLatCompG = 0;
+    }
+    const lonCompG = heldLonCompG;
+    const latCompG = heldLatCompG;
     const roadGradePct = p.roadGradePct ?? 0;
 
     if (!isGap && i > 0 && dt > 0 && elapsedSec <= MAX_TARE_WINDOW_SEC && speedMs > 4.0) {

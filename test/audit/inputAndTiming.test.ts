@@ -10,7 +10,7 @@ import { createInterpolator, type SampleFrame } from '../../src/core/interpolato
 import { runTelemetryPipeline } from '../../src/core/pipeline.ts';
 import { packToSoA, type TelemetryTrackSoA } from '../../src/core/soa.ts';
 import { processCsvToTrack } from '../../src/workers/telemetry.worker.ts';
-import { BASE_MS, G, knownDefect, labsisCsv } from './helpers.ts';
+import { BASE_MS, G, labsisCsv } from './helpers.ts';
 
 const LONG_TRIP = 1550; // 310 s at 5 Hz: enough samples and moving time to be graded
 
@@ -40,13 +40,13 @@ describe('A-01 a grade requires real IMU data', () => {
     expect(runTelemetryPipeline(withoutImu).samplesIso).toHaveLength(LONG_TRIP);
   });
 
-  knownDefect('withholds the grade when every IMU cell is blank', () => {
+  it('withholds the grade when every IMU cell is blank', () => {
     expect(runTelemetryPipeline(withoutImu).summary.grade).toBe('N/A');
   });
 
   // When the MPU6050 does not answer at boot, the firmware sends zeros instead of blanks.
   // A working accelerometer always measures about 1 g, so 0 g on every axis means no sensor.
-  knownDefect('withholds the grade when the accelerometer reports 0 g on every axis', () => {
+  it('withholds the grade when the accelerometer reports 0 g on every axis', () => {
     const deadImu = labsisCsv(LONG_TRIP, () => ({ accel_z_raw_g: 0 }));
     expect(runTelemetryPipeline(deadImu).summary.grade).toBe('N/A');
   });
@@ -61,12 +61,12 @@ describe('A-02 one strictly increasing timeline', () => {
     speed_kmh: speeds[i] ?? 0,
   }));
 
-  knownDefect('moving time never exceeds the observed time span', () => {
+  it('moving time never exceeds the observed time span', () => {
     const { summary } = runTelemetryPipeline(labsisCsv(LONG_TRIP, () => ({ timestamp_ms: BASE_MS })));
     expect(summary.movingDurationSec).toBeLessThanOrEqual(summary.totalElapsedSec + 0.2);
   });
 
-  knownDefect('repairs duplicate and backward timestamps before playback', () => {
+  it('repairs duplicate and backward timestamps before playback', () => {
     const backward = [0, 200, 400, 300, 600];
     for (const stamps of [offsets, backward]) {
       const { t } = trackOf(labsisCsv(5, (i) => ({ timestamp_ms: BASE_MS + (stamps[i] ?? 0) })));
@@ -78,7 +78,7 @@ describe('A-02 one strictly increasing timeline', () => {
 
   // The firmware reports every 200 ms on its own clock but sends the time of the latest GPS fix.
   // A repeated time is therefore a new IMU sample and must be moved, not deleted.
-  knownDefect('keeps both IMU samples when the GPS time repeats', () => {
+  it('keeps both IMU samples when the GPS time repeats', () => {
     const stamps = [0, 200, 600, 600, 1000, 1200]; // step pattern found in both recorded trips
     const { t } = trackOf(labsisCsv(6, (i) => ({ timestamp_ms: BASE_MS + (stamps[i] ?? 0) })));
     expect(t).toHaveLength(6);
@@ -88,7 +88,7 @@ describe('A-02 one strictly increasing timeline', () => {
     }
   });
 
-  knownDefect('returns the same sample for a seek, whatever the previous position', () => {
+  it('returns the same sample for a seek, whatever the previous position', () => {
     const track = trackOf(duplicated);
     const speedAt400ms = (previousSec: number): number => {
       const interpolator = createInterpolator(track);
@@ -98,13 +98,13 @@ describe('A-02 one strictly increasing timeline', () => {
     expect(speedAt400ms(0.5)).toBeCloseTo(speedAt400ms(0.3), 3);
   });
 
-  knownDefect('reads a relative timestamp_ms column as milliseconds', () => {
+  it('reads a relative timestamp_ms column as milliseconds', () => {
     const { samplesIso } = runTelemetryPipeline(labsisCsv(3, (i) => ({ timestamp_ms: i * 200 })));
     expect(samplesIso[2]!.elapsedSec).toBeCloseTo(0.4, 6);
     expect(samplesIso.some((s) => s.isGap)).toBe(false);
   });
 
-  knownDefect('does not count time twice around a missing timestamp', () => {
+  it('does not count time twice around a missing timestamp', () => {
     const { samplesIso } = runTelemetryPipeline(
       labsisCsv(3, (i) => (i === 1 ? { timestamp: '', timestamp_ms: '' } : {})),
     );
@@ -114,7 +114,7 @@ describe('A-02 one strictly increasing timeline', () => {
 });
 
 describe('A-06 compensated channels are validated like raw ones', () => {
-  knownDefect('does not mix an uncalibrated raw axis into a compensated trip', () => {
+  it('does not mix an uncalibrated raw axis into a compensated trip', () => {
     // Constant 0.1 g mounting tilt on the raw axis, already removed in the compensated column
     const { samplesIso } = runTelemetryPipeline(
       labsisCsv(10, (i) => ({ accel_x_raw_g: 0.1, accel_lat_comp_g: i === 5 ? '' : 0 })),
@@ -124,7 +124,7 @@ describe('A-06 compensated channels are validated like raw ones', () => {
     }
   });
 
-  knownDefect('filters spikes in the compensated acceleration', () => {
+  it('filters spikes in the compensated acceleration', () => {
     const { summary } = runTelemetryPipeline(
       labsisCsv(10, (i) => (i === 5 ? { accel_lat_comp_g: 999 } : {})),
     );
@@ -134,18 +134,18 @@ describe('A-06 compensated channels are validated like raw ones', () => {
 
 describe('A-07 unreadable files are rejected instead of replacing the trip', () => {
   // The worker already turns a thrown error into an ERROR message, which keeps the current trip.
-  knownDefect('rejects a CSV that has a header and no rows', () => {
+  it('rejects a CSV that has a header and no rows', () => {
     expect(() => trackOf(labsisCsv(0))).toThrow();
   });
 
-  knownDefect('rejects a semicolon CSV with decimal commas (Portuguese Excel)', () => {
+  it('rejects a semicolon CSV with decimal commas (Portuguese Excel)', () => {
     const excelPt = labsisCsv(20, () => ({ speed_kmh: '50.5', accel_z_raw_g: '0.98' }))
       .replaceAll(',', ';')
       .replaceAll('.', ',');
     expect(() => trackOf(excelPt)).toThrow();
   });
 
-  knownDefect('an empty track never repeats the previous trip frame', () => {
+  it('an empty track never repeats the previous trip frame', () => {
     const stale: SampleFrame = { ...createInterpolator(trackOf(labsisCsv(5))).sampleAt(0.4) };
     expect(stale.speedMs).toBeGreaterThan(10);
     expect(createInterpolator(packToSoA([])).sampleAt(0, stale).speedMs).toBe(0);
@@ -153,7 +153,7 @@ describe('A-07 unreadable files are rejected instead of replacing the trip', () 
 });
 
 describe('A-20 unsupported sample rates are rejected', () => {
-  knownDefect('rejects a 50 Hz log instead of processing it with 5 Hz constants', () => {
+  it('rejects a 50 Hz log instead of processing it with 5 Hz constants', () => {
     expect(() => trackOf(labsisCsv(200, (i) => ({ timestamp_ms: BASE_MS + i * 20 })))).toThrow();
   });
 });
@@ -169,7 +169,7 @@ describe('A-34 speed is unknown, not zero, while the GPS has no fix', () => {
     };
   });
 
-  knownDefect('keeps the car moving through a tunnel', () => {
+  it('keeps the car moving through a tunnel', () => {
     const { speedMs } = trackOf(tunnel);
     for (let i = 40; i < 60; i++) {
       expect(speedMs[i]!).toBeGreaterThan(18);

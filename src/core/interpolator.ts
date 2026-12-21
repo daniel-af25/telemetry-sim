@@ -37,6 +37,7 @@ export interface SampleFrame {
   isGap: boolean;
   isTunnelDr: boolean;
   isSlip: boolean;
+  isSpeedEstimated?: boolean;
   segmentIndex?: number;
 }
 
@@ -150,6 +151,7 @@ function createEmptyFrame(): SampleFrame {
     isGap: false,
     isTunnelDr: false,
     isSlip: false,
+    isSpeedEstimated: false,
     segmentIndex: 0,
   };
 }
@@ -186,6 +188,7 @@ function writeExactSample(
   target.isGap = (flags & TRACK_FLAG.IS_GAP) !== 0;
   target.isTunnelDr = (flags & TRACK_FLAG.IS_TUNNEL_DR) !== 0;
   target.isSlip = (flags & TRACK_FLAG.IS_SLIP) !== 0;
+  target.isSpeedEstimated = (flags & TRACK_FLAG.SPEED_ESTIMATED) !== 0;
   target.segmentIndex = idx;
   return target;
 }
@@ -227,13 +230,14 @@ export function createInterpolator(track: TelemetryTrackSoA): TelemetryInterpola
 
   let cursor = 0;
 
+  // Segments are half-open [t_i, t_i+1), so a time maps to one segment from any cursor position
   function findSegment(tSec: number): number {
     // O(1) fast path: stay in current segment
     if (
       cursor >= 0 &&
       cursor < n - 1 &&
       (track.t[cursor] ?? 0) <= tSec &&
-      tSec <= (track.t[cursor + 1] ?? 0)
+      tSec < (track.t[cursor + 1] ?? 0)
     ) {
       return cursor;
     }
@@ -242,7 +246,7 @@ export function createInterpolator(track: TelemetryTrackSoA): TelemetryInterpola
     if (
       cursor + 2 < n &&
       (track.t[cursor + 1] ?? 0) <= tSec &&
-      tSec <= (track.t[cursor + 2] ?? 0)
+      tSec < (track.t[cursor + 2] ?? 0)
     ) {
       cursor += 1;
       return cursor;
@@ -257,7 +261,7 @@ export function createInterpolator(track: TelemetryTrackSoA): TelemetryInterpola
       const tNext = track.t[mid + 1] ?? 0;
       if (tSec < tMid) {
         hi = mid - 1;
-      } else if (tSec > tNext) {
+      } else if (tSec >= tNext) {
         lo = mid + 1;
       } else {
         cursor = mid;
@@ -272,8 +276,9 @@ export function createInterpolator(track: TelemetryTrackSoA): TelemetryInterpola
   function sampleAt(tSec: number, out?: SampleFrame): SampleFrame {
     const target = out ?? createEmptyFrame();
 
+    // An empty track must not leave the previous trip's values in a reused frame
     if (n === 0) {
-      return target;
+      return Object.assign(target, createEmptyFrame());
     }
     if (n === 1 || !Number.isFinite(tSec) || tSec <= startSec) {
       cursor = 0;
@@ -354,6 +359,7 @@ export function createInterpolator(track: TelemetryTrackSoA): TelemetryInterpola
     target.isGap = false;
     target.isTunnelDr = (activeFlags & TRACK_FLAG.IS_TUNNEL_DR) !== 0;
     target.isSlip = (activeFlags & TRACK_FLAG.IS_SLIP) !== 0;
+    target.isSpeedEstimated = (activeFlags & TRACK_FLAG.SPEED_ESTIMATED) !== 0;
     target.segmentIndex = i;
 
     return target;
