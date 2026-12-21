@@ -33,7 +33,7 @@ https://github.com/user-attachments/assets/06fbfd61-6547-4625-a162-fbc65d86253c
 | **Physics Core (ISO 8855 / SI)** | LABSIS v2.2 (`labsis_v22_export`, 33 columns, 5 Hz) CSV parser with timeline repair and sensor checks, anti-ramp MPU6050 calibration with road-grade estimation, dynamic Kamm v2.2 friction circle, 4-wheel load transfer (`Fz`, `Fx`, `Fy`, `yawMoment`) with strict mass conservation (`∑Fz = m·g`), Block C low-speed steering, 7-category incident clustering, and 5 Driving Skill Pillars (`A+`–`D`). |
 | **Off-Main-Thread Processing** | Dedicated Web Worker with lazy-loaded 25,374-vehicle catalog (`< 5 ms` token search), cooperative cancellation, zero-copy `TypedArray` SoA transfers (`TelemetryTrackSoA`), and 60+ FPS Fritsch-Carlson monotone Hermite + shortest-angle interpolation. |
 | **Interactive 2D/3D Map & 3D Car** | 3 free zero-key basemaps (**Dark 3D** CARTO Dark Matter, **Satellite 3D** Esri World Imagery, **Vector 3D** OpenFreeMap Liberty) + offline dark fallback, AWS Terrarium 3D DEM + hillshade, OpenFreeMap 3D extruded buildings, 24-bin `RdYlGn_r` Telemetry Ribbon, dashed tunnel dead-reckoning (`C0` loop-closed), and a Three.js articulated 3D vehicle aligned to the 4-wheel DEM terrain slope (steering, wheel spin `∫(u/R)dt`, `1×–6×` suspension roll/pitch, `Fz` arrows, grip discs, and dynamic acceleration vectors). |
-| **Live What-If Simulation** | Re-runs the full physics pipeline in real time when changing **surface grip (`μ`)** (Dry / Wet / Ice presets), **payload mass (kg)**, **Kamm envelope mode** (Road vs. Competition), or **vehicle specs** (25k catalog autocomplete). |
+| **Live What-If Simulation** | Re-runs the full physics pipeline in real time when changing **surface grip (`μ`)** (Dry / Wet / Ice presets), **payload mass (kg)**, **Kamm envelope mode** (Road vs. Competition), or the **car** (25k catalog autocomplete), which replaces the CSV car. |
 | **Black Box Incident Replay (`0.25×`)** | Collapsible incident list ordered by severity (`points DESC, excessRatio DESC`), unified Pillar/Category filter, numbered Canvas pins on the map, and 1-click **Black Box Jump** (`t - 3.0 s`, `0.25×` slow-motion, Chase camera, `[t - 3 s, t + 2 s]` timeline highlight). |
 | **60 FPS HiDPI Telemetry HUD** | Collapsible bottom deck featuring a **Dual Asymmetric G-G Diagram** (dashed safety envelope + physical `μ` circle + 2.0 s trail + edge clamp), **4-wheel `Fz` load bars** (`kN`, `%` grip, `LIFT!` alert), **5 Driving Skill Pillars** (with data sufficiency guard), live KPIs, and dynamic **extra-channel sparklines**. |
 | **Live Engineering Lab (`Lab 2D/3D`)** | Full-viewport 60 FPS engineering mode toggled from the top bar — switches live between a **2D Top-Down Lab** (Canvas HiDPI scaled car, tire force vectors, grip discs, yaw-moment arc, clickable time-series scrub, mini ENU map, G-G, `Fz` bars, input bars) and a **3D Isometric/Perspective Lab** (Three.js true orthographic isometric default, `coolwarm` suspension struts, spinning wheels, orbit/zoom, Chase lock, and HUD). |
@@ -52,6 +52,18 @@ A trip that is accepted always plays back. The app repairs and reports what it c
 - **Rejected rows:** incomplete lines, text in numeric cells and sensor spikes are counted by reason.
 
 There is **no overall grade** when the data cannot support one: more than 1% of the rows have a missing, dead (0 g), frozen or rejected IMU reading, or the GPS time stops advancing or is missing for more than 25 rows (5 s). Missing times before the first one are accepted while at least half of the file has them. The 120 s of movement a grade needs counts only rows with a measured speed.
+
+---
+
+## Vehicle Data
+
+Grades compare drivers and cars, so the values of two cars are never mixed.
+
+- **Order:** each value comes from the first of: a manual value, the car selected in the search, the CSV, the catalog entry of the CSV car, a default. The payload comes from the CSV unless you edit it.
+- **A selected car replaces the CSV car completely**, including its name. Values it lacks take a default, not the CSV value. Loading another CSV clears the selection once the new trip is accepted.
+- **The CSV car is looked up in the catalog**, by its `catalog_id` column if there is one, otherwise by the `vehicle` text, which in LABSIS exports equals `model // spec_summary`. The match only fills what the CSV lacks: drivetrain, tyres, body style, torque, 0–100 km/h time and geometry. A text shared by several cars is used only if their physics values are identical.
+- **Impossible values are ignored:** a curb mass under 300 kg or over 7,000 kg, and power over 2,500 hp. `npm run build:catalog` lists them, together with doubtful values that are still used (curb mass above 6,000 kg or above gross mass, power under 10 hp). Gross mass is never used as running mass.
+- The side panel shows where the mass, power, payload, tyres and geometry came from, and which of them are defaults.
 
 ---
 
@@ -140,7 +152,7 @@ data/
 └── vehicles.csv                 # Raw vehicle specifications catalog (~25k entries)
 
 public/data/
-└── vehicles.index.json          # Compact compiled index (~286 KB gzip) for Worker lazy-load
+└── vehicles.index.json          # Compact compiled index (~480 KB gzip) for Worker lazy-load
 
 scripts/
 ├── buildVehicleIndex.ts         # Compiles data/vehicles.csv -> public/data/vehicles.index.json
@@ -152,7 +164,8 @@ src/
 │   ├── csvUtils.ts              # RFC 4180 splitCsvLine & escapeCsvField
 │   ├── timestamps.ts            # Timestamp parser, timeline repair & gap detection (> 1.0 s)
 │   ├── vehicleCatalog.ts        # Catalog CSV parser indexed by numeric id
-│   ├── vehicleSpecs.ts          # Running mass (curb + payload) & parametric geometry estimator
+│   ├── vehicleIndex.ts          # Browser index format (versioned) & lookup of the CSV car
+│   ├── vehicleSpecs.ts          # Vehicle precedence, running mass (curb + payload) & geometry estimator
 │   ├── parser.ts                # LABSIS v2.2 CSV parser: rejected rows, IMU checks, speed estimate
 │   ├── calibration.ts           # Single LABSIS -> ISO 8855 / SI boundary (anti-ramp tare & grade)
 │   ├── kamm.ts                  # Kamm v2.2 friction circle & tire size parser
@@ -181,6 +194,7 @@ src/
 │   ├── view3dLab.ts             # Live 60 FPS 3D Isometric/Perspective Lab (Three.js)
 │   ├── labOverlay.ts            # Full-viewport Lab 2D/3D orchestrator synced with AppStore & Clock
 │   ├── videoRecorder.ts         # Native 30 FPS WebM video recorder with HUD watermark
+│   ├── vehicleSources.ts        # Where each vehicle value came from, for the side panel
 │   └── controlsBar.ts           # Top HUD bar, What-If panel, 25k autocomplete, timeline & 3D legend
 ├── main.ts                      # Application bootstrap wiring Worker, Store, Clock, Map, 3D, HUD & Lab
 └── style.css                    # Dark Motorsport Telemetry glassmorphic UI theme

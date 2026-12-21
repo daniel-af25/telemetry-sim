@@ -5,20 +5,21 @@
  * Run:
  *   npx vitest run test/audit/vehicleAndLimits.test.ts
  */
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { computeDynamicKammLimits, type KammVehicleInput } from '../../src/core/kamm.ts';
 import { runTelemetryPipeline } from '../../src/core/pipeline.ts';
 import type { TripMode } from '../../src/core/types.ts';
 import { parseVehiclesCsv, type VehicleCatalogEntry } from '../../src/core/vehicleCatalog.ts';
+import { createVehicleMatcher, decodeVehicleIndex } from '../../src/core/vehicleIndex.ts';
 import { resolveVehicleSpecs } from '../../src/core/vehicleSpecs.ts';
 import type {
   ProcessedTrackPayload,
   WorkerRequest,
   WorkerResponse,
 } from '../../src/workers/protocol.ts';
-import { knownDefect, labsisCsv } from './helpers.ts';
+import { labsisCsv } from './helpers.ts';
 
 function limitsFor(entry: Partial<VehicleCatalogEntry>, mode: TripMode, surfaceGrip = 0.95) {
   const input: KammVehicleInput = {
@@ -50,7 +51,7 @@ describe('A-04 vehicle precedence: manual, then selected car, then CSV, then def
     expect(vehicleSpecs).toMatchObject({ name: 'CSV CAR', grossMassKg: 1785, powerHp: 204 });
   });
 
-  knownDefect('uses the mass, power and name of the selected car, with the CSV payload', () => {
+  it('uses the mass, power and name of the selected car, with the CSV payload', () => {
     const { vehicleSpecs } = runTelemetryPipeline(csv, { catalogEntry: HATCHBACK });
     expect(vehicleSpecs.curbMassKg).toBe(1440);
     expect(vehicleSpecs.payloadKg).toBe(150);
@@ -67,19 +68,92 @@ describe('A-04 vehicle precedence: manual, then selected car, then CSV, then def
     expect(vehicleSpecs.grossMassKg).toBe(1580);
   });
 
-  it.todo('finds the CSV vehicle in the catalog by "model // spec_summary" (needs a new index field)');
+  /** The car of both recorded trips, written as LABSIS exports it. */
+  const AUDI = 'AUDI A3 Sportback 40 TFSI e (2020-Present) // 1.4L 40 TFSI e S tronic (204 HP)';
+  const findCatalogVehicle = createVehicleMatcher(
+    decodeVehicleIndex(
+      JSON.parse(readFileSync(resolve('public/data/vehicles.index.json'), 'utf-8')),
+    ),
+  );
+
+  it('finds the CSV vehicle in the catalog by "model // spec_summary"', () => {
+    const { vehicleSpecs, kammLimits } = runTelemetryPipeline(
+      labsisCsv(5, () => ({ vehicle: AUDI })),
+      { findCatalogVehicle },
+    );
+    expect(vehicleSpecs.matchedCatalogId).toBe(25374);
+    expect(vehicleSpecs).toMatchObject({
+      name: AUDI,
+      bodyStyle: 'Hatchback',
+      torqueNm: 350,
+      sources: { curbMass: 'csv', power: 'csv', geometry: 'catalog', tireSize: 'default' },
+    });
+    // The limits LABSIS computed for this car and load (the CSV columns of the recorded trips)
+    expect(kammLimits).toMatchObject({ accelLimit: 0.48, brakeLimit: 0.52, latLimit: 0.47 });
+  });
+
+  it('takes nothing from the CSV car but the payload once a car is selected', () => {
+    const { vehicleSpecs } = runTelemetryPipeline(labsisCsv(5, () => ({ vehicle: AUDI })), {
+      catalogEntry: { ...HATCHBACK, weight_kg: undefined, power_hp: undefined },
+      findCatalogVehicle,
+    });
+    expect(vehicleSpecs.matchedCatalogId).toBeUndefined();
+    expect(vehicleSpecs).toMatchObject({
+      name: 'TEST Hatch',
+      curbMassKg: 1400,
+      powerHp: 150,
+      payloadKg: 150,
+      sources: { curbMass: 'default', power: 'default', payload: 'csv' },
+    });
+  });
+
+  it('fills only what the CSV lacks from the matched entry', () => {
+    const { vehicleSpecs } = runTelemetryPipeline(
+      labsisCsv(5, () => ({ vehicle: AUDI, curb_weight_kg: '' })),
+      { findCatalogVehicle },
+    );
+    expect(vehicleSpecs).toMatchObject({
+      curbMassKg: 1635,
+      powerHp: 204,
+      sources: { curbMass: 'catalog', power: 'csv' },
+    });
+  });
+
+  // Recorded trips are not committed. Without them these tests are reported as skipped.
+  it.for([
+    ['172131', 0.48, 0.52, 0.47],
+    ['175207', 0.49, 0.53, 0.47],
+  ] as const)('gives recorded trip %s the limits that LABSIS calculated', ([id, accel, brake, lat], context) => {
+    const path = resolve(`tmp/csv/session_TRIP_20261117_${id}_telemetry.csv`);
+    context.skip(!existsSync(path), 'recorded trip not available');
+    const { vehicleSpecs, kammLimits, sessionVehicleMeta } = runTelemetryPipeline(
+      readFileSync(path, 'utf-8'),
+      { findCatalogVehicle },
+    );
+    expect(vehicleSpecs.matchedCatalogId).toBe(25374);
+    expect([kammLimits.accelLimit, kammLimits.brakeLimit, kammLimits.latLimit]).toEqual([
+      accel,
+      brake,
+      lat,
+    ]);
+    expect([accel, brake, lat]).toEqual([
+      sessionVehicleMeta?.limitAccelG,
+      sessionVehicleMeta?.limitBrakeG,
+      sessionVehicleMeta?.limitLatG,
+    ]);
+  });
 });
 
 describe('A-05 impossible catalog values never reach the physics', () => {
-  knownDefect('ignores a 1 kg curb mass', () => {
+  it('ignores a 1 kg curb mass', () => {
     expect(resolveVehicleSpecs({ ...HATCHBACK, weight_kg: 1 }).curbMassKg).toBeGreaterThan(300);
   });
 
-  knownDefect('ignores a 17,331,661 kg curb mass', () => {
+  it('ignores a 17,331,661 kg curb mass', () => {
     expect(resolveVehicleSpecs({ ...HATCHBACK, weight_kg: 17331661 }).curbMassKg).toBeLessThan(10000);
   });
 
-  knownDefect('ignores a 190,150 hp engine', () => {
+  it('ignores a 190,150 hp engine', () => {
     expect(resolveVehicleSpecs({ ...HATCHBACK, power_hp: 190150 }).powerHp).toBeLessThan(2500);
   });
 
@@ -171,7 +245,7 @@ describe('A-14 the browser index gives the same limits as the full catalog', () 
     expect(vehicleSpecs.curbMassKg).toBe(1440);
   });
 
-  knownDefect('catalog vehicle 1 has equal limits and geometry in both formats', async () => {
+  it('catalog vehicle 1 has equal limits and geometry in both formats', async () => {
     const full = parseVehiclesCsv(readFileSync(resolve('data/vehicles.csv'), 'utf-8')).get(1)!;
     const fromBrowser = await processInWorker(csv, 1);
     expect(pick(fromBrowser)).toEqual(pick(runTelemetryPipeline(csv, { catalogEntry: full })));
@@ -179,7 +253,7 @@ describe('A-14 the browser index gives the same limits as the full catalog', () 
 });
 
 describe('A-26 display names', () => {
-  knownDefect('does not repeat a brand that the model already contains', () => {
+  it('does not repeat a brand that the model already contains', () => {
     expect(resolveVehicleSpecs({ make: 'AC', model: 'AC Ace' }).name).toBe('AC Ace');
   });
 });

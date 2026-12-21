@@ -1,5 +1,6 @@
 /**
  * CLI to run the full telemetry pipeline (`runTelemetryPipeline`) on CSVs in `tmp/csv/`.
+ * The car of each CSV is identified as in the browser, from `public/data/vehicles.index.json`.
  *
  * Usage:
  *   node scripts/runPipeline.ts                                                  # runs all *.csv in tmp/csv/
@@ -15,8 +16,14 @@ import { basename, join, resolve } from 'node:path';
 import type { CalibrationMode } from '../src/core/calibration.ts';
 import { runTelemetryPipeline } from '../src/core/pipeline.ts';
 import type { TripMode } from '../src/core/types.ts';
+import {
+  createVehicleMatcher,
+  decodeVehicleIndex,
+  type VehicleMatcher,
+} from '../src/core/vehicleIndex.ts';
 
 const DEFAULT_CSV_DIR = resolve(process.cwd(), 'tmp/csv');
+const INDEX_URL = new URL('../public/data/vehicles.index.json', import.meta.url);
 
 const VALID_CALIBRATION_MODES = new Set<CalibrationMode>([
   'auto',
@@ -66,9 +73,25 @@ const tripMode: TripMode =
 
 const targets = resolveCsvTargets(fileArg);
 
+function loadVehicleMatcher(): VehicleMatcher | undefined {
+  try {
+    return createVehicleMatcher(decodeVehicleIndex(JSON.parse(readFileSync(INDEX_URL, 'utf-8'))));
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    console.error(`Catálogo indisponível, sem identificação do carro: ${message}`);
+    return undefined;
+  }
+}
+
+const findCatalogVehicle = loadVehicleMatcher();
+
 function report(csvPath: string): void {
   const csvText = readFileSync(csvPath, 'utf-8');
-  const r = runTelemetryPipeline(csvText, { tripMode, calibrationMode });
+  const r = runTelemetryPipeline(csvText, {
+    tripMode,
+    calibrationMode,
+    ...(findCatalogVehicle ? { findCatalogVehicle } : {}),
+  });
   const { summary, vehicleSpecs, kammLimits, calibrationStats } = r;
 
   console.log(`\n=== ${basename(csvPath)} ===`);
@@ -77,6 +100,10 @@ function report(csvPath: string): void {
   );
   console.log(
     `Vehicle     : ${vehicleSpecs.name} (${vehicleSpecs.curbMassKg}+${vehicleSpecs.payloadKg}=${vehicleSpecs.grossMassKg} kg, ${vehicleSpecs.powerHp} hp, geom=${vehicleSpecs.geometrySource})`,
+  );
+  const { sources, matchedCatalogId } = vehicleSpecs;
+  console.log(
+    `Sources     : mass=${sources?.curbMass} | power=${sources?.power} | tyres=${sources?.tireSize} | geometry=${sources?.geometry} | catalog=${matchedCatalogId !== undefined ? `#${matchedCatalogId}` : 'not identified'}`,
   );
   console.log(
     `Kamm Limits : accel=${kammLimits.accelLimit.toFixed(2)}G | brake=${kammLimits.brakeLimit.toFixed(2)}G | lat=${kammLimits.latLimit.toFixed(2)}G | grip=${kammLimits.gripLimitG.toFixed(2)}G`,

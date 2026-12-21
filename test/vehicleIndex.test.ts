@@ -1,0 +1,232 @@
+/**
+ * The shared browser index: equality with the full catalog, format version, car lookup, impossible
+ * values, display names, and the worker waiting for the catalog.
+ *
+ * Run:
+ *   npx vitest run test/vehicleIndex.test.ts
+ */
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { computeDynamicKammLimits } from '../src/core/kamm.ts';
+import { runTelemetryPipeline } from '../src/core/pipeline.ts';
+import type { TripMode } from '../src/core/types.ts';
+import { parseVehiclesCsv, type VehicleCatalogEntry } from '../src/core/vehicleCatalog.ts';
+import {
+  buildVehicleIndexFile,
+  createVehicleMatcher,
+  decodeVehicleIndex,
+  VEHICLE_INDEX_VERSION,
+  vehicleSummaryToEntry,
+  type VehicleIndexFile,
+} from '../src/core/vehicleIndex.ts';
+import { formatVehicleName, resolveVehicleSpecs } from '../src/core/vehicleSpecs.ts';
+import type { WorkerRequest, WorkerResponse } from '../src/workers/protocol.ts';
+import { labsisCsv } from './audit/helpers.ts';
+
+const readIndex = (): VehicleIndexFile =>
+  JSON.parse(readFileSync(resolve('public/data/vehicles.index.json'), 'utf-8')) as VehicleIndexFile;
+
+const car = (over: Partial<VehicleCatalogEntry> & { id: number }): VehicleCatalogEntry => ({
+  make: 'TEST',
+  model: 'TEST Model',
+  spec_summary: '1.0L (100 HP)',
+  weight_kg: 1200,
+  power_hp: 100,
+  ...over,
+});
+
+describe('index and full catalog', () => {
+  it('give the same limits and geometry for every car', () => {
+    const full = parseVehiclesCsv(readFileSync(resolve('data/vehicles.csv'), 'utf-8'));
+    const compact = decodeVehicleIndex(readIndex());
+    expect(compact).toHaveLength(full.size);
+
+    const physics = (entry: Partial<VehicleCatalogEntry>, mode: TripMode, surfaceGrip: number) => {
+      const specs = resolveVehicleSpecs(entry, null, { surfaceGrip });
+      const { accelLimit, brakeLimit, latLimit } = computeDynamicKammLimits(specs, mode);
+      return [
+        accelLimit,
+        brakeLimit,
+        latLimit,
+        specs.curbMassKg,
+        specs.powerHp,
+        specs.wheelbaseL,
+        specs.trackF,
+        specs.trackR,
+        specs.cgHeight,
+        specs.frontWeightRatio,
+        specs.frontRollShare,
+        specs.maxSteerRad,
+        specs.tireRadiusM,
+      ].join();
+    };
+
+    const different: number[] = [];
+    for (const summary of compact) {
+      const entry = full.get(summary.id)!;
+      const indexed = vehicleSummaryToEntry(summary);
+      const same =
+        physics(indexed, 'road', 0.95) === physics(entry, 'road', 0.95) &&
+        physics(indexed, 'competition', 0.95) === physics(entry, 'competition', 0.95) &&
+        physics(indexed, 'road', 0.55) === physics(entry, 'road', 0.55);
+      if (!same) different.push(summary.id);
+    }
+    expect(different).toEqual([]);
+  }, 30_000);
+
+  it('refuses a format it was not written for', () => {
+    const old = { ...readIndex(), version: VEHICLE_INDEX_VERSION - 1 };
+    expect(() => decodeVehicleIndex(old)).toThrow(/formato 1 .*formato 2/);
+  });
+});
+
+describe('looking up the car of a CSV', () => {
+  const matcherFor = (...cars: VehicleCatalogEntry[]) =>
+    createVehicleMatcher(decodeVehicleIndex(buildVehicleIndexFile(cars)));
+  const TEXT = 'TEST Model // 1.0L (100 HP)';
+
+  it('matches the exact "model // spec_summary" text only', () => {
+    const match = matcherFor(car({ id: 1 }));
+    expect(match({ vehicle: TEXT })?.id).toBe(1);
+    expect(match({ vehicle: `${TEXT} ` })).toBeUndefined();
+    expect(match({ vehicle: 'CSV CAR' })).toBeUndefined();
+    expect(match({})).toBeUndefined();
+  });
+
+  it('prefers catalog_id, and falls back to the text when the id is unknown', () => {
+    const match = matcherFor(car({ id: 1 }), car({ id: 2, model: 'TEST Other' }));
+    expect(match({ catalogId: 2, vehicle: TEXT })?.id).toBe(2);
+    expect(match({ catalogId: 99, vehicle: TEXT })?.id).toBe(1);
+  });
+
+  it('uses a text shared by several cars only when their physics values are identical', () => {
+    expect(matcherFor(car({ id: 1 }), car({ id: 2 }))({ vehicle: TEXT })?.id).toBe(1);
+    const differing = matcherFor(car({ id: 1 }), car({ id: 2, torque_nm: 200 }));
+    expect(differing({ vehicle: TEXT })).toBeUndefined();
+    expect(differing({ catalogId: 2, vehicle: TEXT })?.id).toBe(2);
+  });
+
+  it('fails the build when two different texts share a hash', () => {
+    // "costarring" and "liquid" are a known FNV-1a collision, and stay one with any common suffix
+    const cars = [car({ id: 1, model: 'costarring' }), car({ id: 2, model: 'liquid' })];
+    expect(() => buildVehicleIndexFile(cars)).toThrow(/hash collision/);
+  });
+
+  it('reads the catalog_id column of a CSV', () => {
+    const [header, ...rows] = labsisCsv(5).split('\n');
+    const csv = [`${header},catalog_id`, ...rows.map((r) => `${r},7`)].join('\n');
+    const result = runTelemetryPipeline(csv, {
+      findCatalogVehicle: matcherFor(car({ id: 7, drivetrain: 'RWD' })),
+    });
+    expect(result.vehicleSpecs.matchedCatalogId).toBe(7);
+    expect(result.vehicleSpecs.drivetrain).toBe('RWD');
+    expect(result.extraChannels).not.toContain('catalog_id');
+  });
+});
+
+describe('impossible values', () => {
+  it('reports them and says where the replacement came from', () => {
+    const specs = resolveVehicleSpecs(null, null, null, {
+      curbMassKg: 1,
+      powerHp: 190150,
+      match: car({ id: 1, weight_kg: 1300, power_hp: 9000 }),
+    });
+    expect(specs).toMatchObject({
+      curbMassKg: 1300,
+      powerHp: 150,
+      sources: { curbMass: 'catalog', power: 'default' },
+    });
+    expect(specs.rejectedValues).toEqual([
+      { field: 'curbMass', value: 1, from: 'csv' },
+      { field: 'power', value: 190150, from: 'csv' },
+      { field: 'power', value: 9000, from: 'catalog' },
+    ]);
+  });
+
+  it('keeps the limits themselves: 300 kg, 7000 kg and 2500 hp', () => {
+    expect(resolveVehicleSpecs({ weight_kg: 300, power_hp: 2500 })).toMatchObject({
+      curbMassKg: 300,
+      powerHp: 2500,
+    });
+    expect(resolveVehicleSpecs({ weight_kg: 7000 }).curbMassKg).toBe(7000);
+    expect(resolveVehicleSpecs({ weight_kg: 299 }).curbMassKg).toBe(1400);
+    expect(resolveVehicleSpecs({ weight_kg: 7001 }).curbMassKg).toBe(1400);
+  });
+});
+
+describe('display names', () => {
+  it.each([
+    ['AC', 'AC Ace', 'AC Ace'],
+    ['AC', 'Acura MDX', 'AC Acura MDX'],
+    ['ACURA', '2013 Acura MDX', '2013 Acura MDX'],
+    ['MERCEDES BENZ', '2019 Mercedes-Benz GLE', '2019 Mercedes-Benz GLE'],
+    ['Volkswagen', 'Golf', 'Volkswagen Golf'],
+    ['BMW', '', 'BMW'],
+  ])('%s + %s', (make, model, name) => {
+    expect(formatVehicleName(make, model)).toBe(name);
+  });
+});
+
+describe('the worker and the catalog that is still loading', () => {
+  const AUDI = 'AUDI A3 Sportback 40 TFSI e (2020-Present) // 1.4L 40 TFSI e S tronic (204 HP)';
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.resetModules();
+  });
+
+  /** Asks for the catalog, then sends a trip while the download is still pending. */
+  async function sendTripBeforeCatalog(download: (body: string) => Response) {
+    const replies: WorkerResponse[] = [];
+    let deliver!: (event: { data: WorkerRequest }) => void;
+    vi.stubGlobal('self', {
+      postMessage: (reply: WorkerResponse) => replies.push(reply),
+      addEventListener: (_type: string, listener: typeof deliver) => {
+        deliver = listener;
+      },
+    });
+    let finishDownload!: () => void;
+    const body = readFileSync(resolve('public/data/vehicles.index.json'), 'utf-8');
+    vi.stubGlobal(
+      'fetch',
+      () => new Promise<Response>((done) => (finishDownload = () => done(download(body)))),
+    );
+    vi.resetModules();
+    await import('../src/workers/telemetry.worker.ts');
+
+    deliver({ data: { type: 'LOAD_CATALOG', requestId: 'catalog' } });
+    const csvText = labsisCsv(5, () => ({ vehicle: AUDI }));
+    deliver({ data: { type: 'PROCESS_PRIMARY_CSV', requestId: 'trip', csvText } });
+    expect(replies).toEqual([]);
+    finishDownload();
+    await vi.waitFor(() =>
+      expect(replies.some((r) => r.type === 'PROCESSED_TRACK')).toBe(true),
+    );
+    const track = replies.find((r) => r.type === 'PROCESSED_TRACK')!;
+    const error = replies.find((r) => r.type === 'ERROR');
+    return { specs: track.payload.vehicleSpecs, error };
+  }
+
+  it('waits for it, so the trip still gets its car', async () => {
+    const { specs, error } = await sendTripBeforeCatalog((body) => new Response(body));
+    expect(specs.matchedCatalogId).toBe(25374);
+    expect(error).toBeUndefined();
+  });
+
+  it('goes on without a match when loading fails', async () => {
+    const { specs, error } = await sendTripBeforeCatalog(
+      () => new Response('', { status: 404 }),
+    );
+    expect(specs.matchedCatalogId).toBeUndefined();
+    expect(error).toMatchObject({ requestId: 'catalog' });
+  });
+
+  it('reports an index in another format and goes on without it', async () => {
+    const { specs, error } = await sendTripBeforeCatalog(
+      (body) => new Response(body.replace('"version":2', '"version":1')),
+    );
+    expect(specs.matchedCatalogId).toBeUndefined();
+    expect(error).toMatchObject({ message: expect.stringContaining('formato 1') });
+  });
+});

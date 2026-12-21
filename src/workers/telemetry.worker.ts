@@ -1,6 +1,7 @@
 /**
  * Telemetry processing Web Worker (`telemetry.worker.ts`).
- * - `LOAD_CATALOG`: lazy-loads `/data/vehicles.index.json` (~286 KB gzip) with search index.
+ * - `LOAD_CATALOG`: lazy-loads `/data/vehicles.index.json` (~480 KB gzip) with search index.
+ *   A CSV sent while it loads waits for it, so that its car can be identified.
  * - `SEARCH_VEHICLES`: instant token search (< 5 ms across 25k entries).
  * - `PROCESS_PRIMARY_CSV` / `PROCESS_GHOST_CSV`: runs `pipeline.ts` + `kinematics.ts` + `packToSoA()`
  *   and returns `TelemetryTrackSoA` via `postMessage(msg, getTransferables(track))` (zero-copy).
@@ -11,7 +12,7 @@
  */
 import { computeKammIndex } from '../core/kamm.ts';
 import { reconstructKinematics } from '../core/kinematics.ts';
-import { runTelemetryPipeline } from '../core/pipeline.ts';
+import { runTelemetryPipeline, type PipelineOptions } from '../core/pipeline.ts';
 import { evaluateIncidentSlip } from '../core/scoring.ts';
 import {
   getTransferables,
@@ -19,6 +20,12 @@ import {
   type ProcessedFrameInput,
 } from '../core/soa.ts';
 import type { VehicleCatalogEntry } from '../core/vehicleCatalog.ts';
+import {
+  createVehicleMatcher,
+  decodeVehicleIndex,
+  vehicleSummaryToEntry,
+  type VehicleMatcher,
+} from '../core/vehicleIndex.ts';
 import type {
   ProcessedTrackPayload,
   TrackRole,
@@ -39,6 +46,7 @@ export interface IndexedCatalog {
   items: VehicleSummary[];
   searchKeys: string[];
   makesCount: number;
+  match: VehicleMatcher;
 }
 
 /**
@@ -46,57 +54,22 @@ export interface IndexedCatalog {
  * and pre-lowercased search keys for < 5 ms token search across 25k+ vehicles.
  */
 export function buildCatalogIndex(file: VehicleIndexFile): IndexedCatalog {
+  const items = decodeVehicleIndex(file);
   const byId = new Map<number, VehicleSummary>();
-  const items: VehicleSummary[] = new Array(file.rows.length);
-  const searchKeys: string[] = new Array(file.rows.length);
+  const searchKeys: string[] = new Array(items.length);
 
-  for (let i = 0; i < file.rows.length; i++) {
-    const row = file.rows[i];
-    if (!row) continue;
-
-    const [
-      id,
-      makeIdx,
-      model,
-      years,
-      cylIdx,
-      powerHp,
-      curbMassKg,
-      drivetrainIdx,
-      tireSize,
-      dragCd,
-      segmentIdx,
-    ] = row;
-
-    const make = makeIdx >= 0 ? (file.makes[makeIdx] ?? '') : '';
-    const cylinders = cylIdx >= 0 ? file.cylinders[cylIdx] : undefined;
-    const drivetrain = drivetrainIdx >= 0 ? file.drivetrains[drivetrainIdx] : undefined;
-    const segment = segmentIdx >= 0 ? file.segments[segmentIdx] : undefined;
-
-    const summary: VehicleSummary = {
-      id,
-      make,
-      model,
-      years,
-      ...(cylinders !== undefined ? { cylinders } : {}),
-      ...(powerHp !== null ? { powerHp } : {}),
-      ...(curbMassKg !== null ? { curbMassKg } : {}),
-      ...(drivetrain !== undefined ? { drivetrain } : {}),
-      ...(tireSize !== '' ? { tireSize } : {}),
-      ...(dragCd !== null ? { dragCd } : {}),
-      ...(segment !== undefined ? { segment } : {}),
-    };
-
-    byId.set(id, summary);
-    items[i] = summary;
-    searchKeys[i] = `${make} ${model} ${years} ${cylinders ?? ''} ${powerHp ?? ''}`.toLowerCase();
-  }
+  items.forEach((car, i) => {
+    byId.set(car.id, car);
+    searchKeys[i] =
+      `${car.make} ${car.model} ${car.years} ${car.cylinders ?? ''} ${car.powerHp ?? ''}`.toLowerCase();
+  });
 
   return {
     byId,
     items,
     searchKeys,
     makesCount: file.makes.length,
+    match: createVehicleMatcher(items),
   };
 }
 
@@ -146,29 +119,13 @@ export function searchCatalogIndex(
   return results;
 }
 
-function summaryToCatalogEntry(summary?: VehicleSummary): Partial<VehicleCatalogEntry> | undefined {
-  if (!summary) return undefined;
-  return {
-    id: summary.id,
-    make: summary.make,
-    model: summary.model,
-    cylinders: summary.cylinders,
-    power_hp: summary.powerHp,
-    weight_kg: summary.curbMassKg,
-    drivetrain: summary.drivetrain,
-    tire_size: summary.tireSize,
-    drag_cd: summary.dragCd,
-    segment: summary.segment,
-  };
-}
-
 /**
  * Runs the full headless pipeline (`pipeline.ts` + `kinematics.ts` + `packToSoA`),
  * reporting progress stages and checking cancellation cooperatively.
  */
 export function processCsvToTrack(
   csvText: string,
-  options: WorkerPipelineOptions | undefined,
+  options: Omit<PipelineOptions, 'catalogEntry'> | undefined,
   catalogEntry: Partial<VehicleCatalogEntry> | undefined,
   onProgress?: (stage: WorkerProgressStage, progress: number, message?: string) => void,
   isCancelled?: () => boolean,
@@ -269,6 +226,8 @@ interface WorkerScopeLike {
 }
 
 let cachedCatalog: IndexedCatalog | null = null;
+/** Settles, successfully or not, when the catalog that is loading is done. */
+let catalogLoad: Promise<unknown> | null = null;
 const cancelledRequestIds = new Set<string>();
 
 function getWorkerScope(): WorkerScopeLike | null {
@@ -289,6 +248,19 @@ function send(msg: WorkerResponse, transfer?: Transferable[]): void {
   }
 }
 
+async function fetchCatalog(url: string): Promise<IndexedCatalog> {
+  let indexFile: VehicleIndexFile;
+  try {
+    const response = await fetch(url);
+    if (!response.ok) throw new Error(`${response.status} ${response.statusText}`);
+    indexFile = (await response.json()) as VehicleIndexFile;
+  } catch (err) {
+    const reason = err instanceof Error ? err.message : String(err);
+    throw new Error(`Não foi possível carregar o catálogo de veículos (${reason}).`);
+  }
+  return buildCatalogIndex(indexFile);
+}
+
 async function handleLoadCatalog(requestId: string, url: string): Promise<void> {
   if (cachedCatalog) {
     send({
@@ -300,18 +272,16 @@ async function handleLoadCatalog(requestId: string, url: string): Promise<void> 
     return;
   }
 
-  const response = await fetch(url);
-  if (!response.ok) {
-    throw new Error(`Failed to fetch vehicle catalog (${response.status} ${response.statusText})`);
-  }
-  const indexFile = (await response.json()) as VehicleIndexFile;
-  cachedCatalog = buildCatalogIndex(indexFile);
+  // The catalog is cached before anything waiting on `catalogLoad` resumes
+  const load = fetchCatalog(url).then((catalog) => (cachedCatalog = catalog));
+  catalogLoad = load.catch(() => undefined);
+  const catalog = await load;
 
   send({
     type: 'CATALOG_LOADED',
     requestId,
-    count: cachedCatalog.items.length,
-    makesCount: cachedCatalog.makesCount,
+    count: catalog.items.length,
+    makesCount: catalog.makesCount,
   });
 }
 
@@ -346,14 +316,12 @@ function handleProcessCsv(
   vehicleId?: number,
   options?: WorkerPipelineOptions,
 ): void {
-  const catalogSummary =
-    vehicleId !== undefined && cachedCatalog ? cachedCatalog.byId.get(vehicleId) : undefined;
-  const catalogEntry = summaryToCatalogEntry(catalogSummary);
+  const selected = vehicleId !== undefined ? cachedCatalog?.byId.get(vehicleId) : undefined;
 
   const payload = processCsvToTrack(
     csvText,
-    options,
-    catalogEntry,
+    { ...options, ...(cachedCatalog ? { findCatalogVehicle: cachedCatalog.match } : {}) },
+    selected ? vehicleSummaryToEntry(selected) : undefined,
     (stage, progress, message) => {
       send({ type: 'PROGRESS', requestId, stage, progress, ...(message ? { message } : {}) });
     },
@@ -398,11 +366,13 @@ if (workerScope) {
             handleSearchVehicles(req.requestId, req.query, req.limit);
             break;
           case 'PROCESS_PRIMARY_CSV':
-            handleProcessCsv(req.requestId, 'primary', req.csvText, req.vehicleId, req.options);
+          case 'PROCESS_GHOST_CSV': {
+            // A trip sent before the catalog arrives still gets its car; if loading fails it goes on
+            if (!cachedCatalog && catalogLoad) await catalogLoad;
+            const role = req.type === 'PROCESS_PRIMARY_CSV' ? 'primary' : 'ghost';
+            handleProcessCsv(req.requestId, role, req.csvText, req.vehicleId, req.options);
             break;
-          case 'PROCESS_GHOST_CSV':
-            handleProcessCsv(req.requestId, 'ghost', req.csvText, req.vehicleId, req.options);
-            break;
+          }
           case 'CANCEL':
             if (req.targetRequestId) {
               cancelledRequestIds.add(req.targetRequestId);

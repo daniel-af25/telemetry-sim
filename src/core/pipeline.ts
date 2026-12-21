@@ -41,6 +41,7 @@ import type {
   TripMode,
 } from './types.ts';
 import type { VehicleCatalogEntry } from './vehicleCatalog.ts';
+import type { VehicleMatcher } from './vehicleIndex.ts';
 import {
   resolveVehicleSpecs,
   type ResolvedVehicleSpecs,
@@ -71,7 +72,11 @@ const MIN_RATE_INTERVALS = 10;
 export interface PipelineOptions {
   tripMode?: TripMode;
   calibrationMode?: CalibrationMode;
+  /** The car the user picked. It replaces the CSV car completely. */
   catalogEntry?: Partial<VehicleCatalogEntry> | null;
+  /** Looks the CSV car up in the catalog. */
+  findCatalogVehicle?: VehicleMatcher;
+  /** Values the user typed. */
   vehicleOverrides?: VehicleSpecsOverrides | null;
 }
 
@@ -157,23 +162,15 @@ export function runTelemetryPipeline(
       : {}),
   };
 
-  const mergedOverrides: VehicleSpecsOverrides = {
-    ...(parsed.sessionVehicleMeta?.vehicle !== undefined
-      ? { name: parsed.sessionVehicleMeta.vehicle }
-      : {}),
-    ...(parsed.sessionVehicleMeta?.curbWeightKg !== undefined
-      ? { curbMassKg: parsed.sessionVehicleMeta.curbWeightKg }
-      : {}),
-    ...(parsed.sessionVehicleMeta?.powerHp !== undefined
-      ? { powerHp: parsed.sessionVehicleMeta.powerHp }
-      : {}),
-    ...(options.vehicleOverrides ?? {}),
-  };
-
+  const meta = parsed.sessionVehicleMeta;
+  const match = options.catalogEntry
+    ? undefined
+    : options.findCatalogVehicle?.({ catalogId: meta?.catalogId, vehicle: meta?.vehicle });
   const vehicleSpecs = resolveVehicleSpecs(
     options.catalogEntry,
     sessionMeta,
-    mergedOverrides,
+    options.vehicleOverrides,
+    { name: meta?.vehicle, curbMassKg: meta?.curbWeightKg, powerHp: meta?.powerHp, match },
   );
 
   // 3. Calibrate to ISO 8855 / SI
@@ -186,17 +183,7 @@ export function runTelemetryPipeline(
   );
 
   // 4. Compute dynamic Kamm v2.2 limits
-  const kammLimits = computeDynamicKammLimits(
-    {
-      ...vehicleSpecs,
-      drivetrain: vehicleSpecs.drivetrain ?? options.catalogEntry?.drivetrain,
-      torqueNm: options.catalogEntry?.torque_nm,
-      accel0100S: options.catalogEntry?.accel_0_100_s,
-      segment: options.catalogEntry?.segment,
-      bodyStyle: options.catalogEntry?.body_style,
-    },
-    tripMode,
-  );
+  const kammLimits = computeDynamicKammLimits(vehicleSpecs, tripMode);
 
   // 5. Per-sample 4-wheel load transfer, kinematics, and summary metrics
   const theoreticalWeightN = vehicleSpecs.grossMassKg * GRAVITY_MS2;

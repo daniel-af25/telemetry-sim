@@ -32,6 +32,8 @@ export interface ParsedSessionVehicleMeta {
   sessionId?: string;
   driver?: string;
   vehicle?: string;
+  /** Catalog id of the car, for exports that have a `catalog_id` column. */
+  catalogId?: number;
   powerHp?: number;
   curbWeightKg?: number;
   pilotWeightKg?: number;
@@ -130,6 +132,7 @@ const V22_KNOWN_COLUMNS = new Set([
   'limit_lat_g',
   'limit_accel_g',
   'limit_brake_g',
+  'catalog_id',
 ]);
 
 interface RawParsedRow {
@@ -517,6 +520,7 @@ function extractV22SessionMeta(
   const sessionId = parseOptionalString(cells, colIndex, 'session_id');
   const driver = parseOptionalString(cells, colIndex, 'driver');
   const vehicle = parseOptionalString(cells, colIndex, 'vehicle');
+  const catalogId = parseOptionalNumber(cells, colIndex, 'catalog_id');
   const powerHp = parseOptionalNumber(cells, colIndex, 'power_hp');
   const curbWeightKg = parseOptionalNumber(cells, colIndex, 'curb_weight_kg');
   const pilotWeightKg = parseOptionalNumber(cells, colIndex, 'pilot_weight_kg');
@@ -531,6 +535,7 @@ function extractV22SessionMeta(
     ...(sessionId !== undefined ? { sessionId } : {}),
     ...(driver !== undefined ? { driver } : {}),
     ...(vehicle !== undefined ? { vehicle } : {}),
+    ...(catalogId !== undefined ? { catalogId } : {}),
     ...(powerHp !== undefined ? { powerHp } : {}),
     ...(curbWeightKg !== undefined ? { curbWeightKg } : {}),
     ...(pilotWeightKg !== undefined ? { pilotWeightKg } : {}),
