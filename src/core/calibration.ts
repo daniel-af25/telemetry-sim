@@ -133,17 +133,22 @@ export function calibrateSamples(
   let prevGyroY: number | null = null;
   let prevGyroZ: number | null = null;
 
+  let firstMeasuredSec: number | undefined;
+
   for (let i = 0; i < rawPoints.length; i++) {
     const p = rawPoints[i];
-    if (!p) continue;
+    // An estimated speed says neither that the car stood still nor that it had started
+    if (!p || p.speedEstimated) continue;
 
+    // The window starts at the first measured speed, however late the first fix came
     const elapsed = p.elapsedSec ?? i * 0.2;
-    if (elapsed > MAX_TARE_WINDOW_SEC || tareRollX.length >= MAX_TARE_SAMPLES) {
+    firstMeasuredSec ??= elapsed;
+    if (
+      elapsed - firstMeasuredSec > MAX_TARE_WINDOW_SEC ||
+      tareRollX.length >= MAX_TARE_SAMPLES
+    ) {
       break;
     }
-
-    // An estimated speed says neither that the car stood still nor that it had started
-    if (p.speedEstimated) continue;
 
     // Anti-ramp: once the vehicle starts moving, stop collecting stationary tare samples
     if (p.speed >= 0.8) {

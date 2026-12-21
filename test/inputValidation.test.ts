@@ -248,3 +248,25 @@ describe('stationary tare with an estimated speed', () => {
     expect(stats.tareCount).toBe(20);
   });
 });
+
+describe('stationary tare after a late first fix', () => {
+  it('counts its 30 s from the first measured speed', () => {
+    // Parked 40 s, first fix at 35 s, 2 °/s gyro bias, then left turns at 0.42 g and 50 km/h
+    const yawDps = ((0.42 * G) / (50 / 3.6)) * (180 / Math.PI);
+    const csv = labsisCsv(1800, (i) => {
+      if (i < 175) return { ...NO_FIX, gyro_z_dps: 2 };
+      if (i < 200) return { speed_kmh: 0, gyro_z_dps: 2 };
+      return i % 100 >= 80
+        ? { accel_x_raw_g: -0.42, gyro_z_dps: 2 + yawDps }
+        : { gyro_z_dps: 2 };
+    });
+    const { calibrationStats, summary } = runTelemetryPipeline(csv, {
+      calibrationMode: 'recalibrate_raw',
+    });
+
+    expect(summary.incidentCount).toBe(0);
+    expect(summary.finalScore).toBe(100);
+    expect(calibrationStats.method).toBe('stationary_tare');
+    expect(calibrationStats.biasGyroZ).toBeCloseTo(2, 6);
+  });
+});
