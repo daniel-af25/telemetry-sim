@@ -2106,6 +2106,11 @@ body,
     --hud-right: 320px;
   }
 
+  /* Past the 3D vector legend, which sits in this corner while the Black Box is closed */
+  #app:has(.force-vectors-legend:not(.is-hidden)):has(.blackbox-shell.is-collapsed) {
+    --hud-right: 208px;
+  }
+
   .hud-shell {
     left: var(--hud-left);
     right: var(--hud-right);
@@ -2171,5 +2176,10 @@ body,
 
   .blackbox-panel {
     min-height: 0;
+  }
+
+  /* The incident list shrinks, not the button */
+  .blackbox-toggle {
+    flex-shrink: 0;
   }
 }
