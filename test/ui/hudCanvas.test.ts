@@ -2,16 +2,16 @@
  * Unit tests for pure helpers in `src/ui/hudCanvas.ts`:
  * - Visual edge clamping on the G-G Diagram (`clampPointToCircle`).
  * - Per-wheel friction utilization and wheel-lift detection (`Fz == 0`).
- * - Strict XSS sanitization of CSV metadata (`formatSanitizedSessionMetadata`).
+ * - Plain-text session summary for the HUD and its tooltip (`formatSessionMetadata`).
  */
 import { describe, expect, it } from 'vitest';
 import {
   clampPointToCircle,
   computeWheelFrictionUtilization,
-  formatSanitizedSessionMetadata,
+  formatSessionMetadata,
 } from '../../src/ui/hudCanvas.ts';
 
-describe('hudCanvas — G-G clamp, Fz wheel lift & sanitização XSS', () => {
+describe('hudCanvas — G-G clamp, Fz wheel lift & resumo da sessão', () => {
   it('mantém pontos dentro da escala e aplica clamp radial à borda para picos extremos', () => {
     const inside = clampPointToCircle(0.3, -0.4, 1.2);
     expect(inside.clamped).toBe(false);
@@ -34,20 +34,14 @@ describe('hudCanvas — G-G clamp, Fz wheel lift & sanitização XSS', () => {
     expect(loaded.ratio).toBeCloseTo(1.0, 4);
   });
 
-  it('sanitiza payloads XSS em driver, vehicle, sessionId e metadados # key=value', () => {
-    const sanitized = formatSanitizedSessionMetadata({
-      sessionId: 'TRIP_<script>alert(1)</script>',
-      driverName: `<img src=x onerror='xss'>`,
-      vehicleName: 'Audi & "RS3"',
-      metadata: {
-        track: '<b>Braga</b>',
-      },
+  it('mantém o texto original: "A & B" não aparece como "A &amp; B"', () => {
+    const summary = formatSessionMetadata({
+      sessionId: 'TRIP_1',
+      driverName: 'A & B',
+      vehicleName: 'Audi "RS3" <Sportback>',
+      metadata: { track: 'Braga', weather: 'dry', ignored: 'third' },
     });
 
-    expect(sanitized).not.toContain('<script>');
-    expect(sanitized).not.toContain('<img');
-    expect(sanitized).not.toContain('<b>');
-    expect(sanitized).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
-    expect(sanitized).toContain('Audi &amp; &quot;RS3&quot;');
+    expect(summary).toBe('TRIP_1 · A & B · Audi "RS3" <Sportback> · track=Braga · weather=dry');
   });
 });
