@@ -47,11 +47,11 @@ Only the **LABSIS v2.2 CSV export recorded at 5 Hz** is supported. Other formats
 
 A trip that is accepted always plays back. The app repairs and reports what it can:
 
-- **Time:** repeated, backward and missing timestamps are placed between their neighbours, so the timeline is strictly increasing and no row is dropped.
-- **Speed:** without a GPS fix the speed is unknown, not zero. It is estimated from the speeds before and after, and marked `VEL (EST.)`.
+- **Time:** repeated, backward and missing timestamps are placed between their neighbours, so the timeline is strictly increasing and no row is dropped. A recording gap stays where it is: each row is placed on the side of it that its own time indicates.
+- **Speed:** without a GPS fix the speed is unknown, not zero. It is estimated from the speeds before and after, and marked `VEL (EST.)`. An estimate with a measured speed on only one side adds no moving time and no distance. No estimate is used to work out road grade or calibration from the change in speed.
 - **Rejected rows:** incomplete lines, text in numeric cells and sensor spikes are counted by reason.
 
-There is **no overall grade** when the data cannot support one: more than 1% of the rows have a missing, dead (0 g) or frozen IMU reading, or the GPS time stops advancing for more than 25 rows (5 s).
+There is **no overall grade** when the data cannot support one: more than 1% of the rows have a missing, dead (0 g), frozen or rejected IMU reading, or the GPS time stops advancing or is missing for more than 25 rows (5 s). Missing times before the first one are accepted while at least half of the file has them. The 120 s of movement a grade needs counts only rows with a measured speed.
 
 ---
 
@@ -80,7 +80,7 @@ flowchart LR
 
 - **Strict TypeScript:** `strict: true`, `noUncheckedIndexedAccess: true`, `verbatimModuleSyntax: true`, `erasableSyntaxOnly: true`, `noUnusedLocals`, `noUnusedParameters`, and zero `as any`.
 - **Zero-Allocation 60 FPS Hot Path:** Pre-allocated Three.js matrices/geometries/trail buffers, cached HiDPI canvas sizing (`ResizeObserver`), contiguous `Float32Array`/`Float64Array` SoA layout, and `O(1)` sequential interpolation cursor.
-- **Physical Invariants Tested in CI:** Strict mass conservation (`|∑Fz - m·g| < 1e-3 N`), `brakeLimit >= accelLimit`, low-grip clamping (`limits <= gripLimitG`), gap-safe derivatives (`dt > 1.0 s`), running mass (`curbMassKg + payloadKg`, never GVWR), and scoring sufficiency (`>= 1500` samples and `>= 120 s` moving).
+- **Physical Invariants Tested in CI:** Strict mass conservation (`|∑Fz - m·g| < 1e-3 N`), `brakeLimit >= accelLimit`, low-grip clamping (`limits <= gripLimitG`), gap-safe derivatives (`dt > 1.0 s`), running mass (`curbMassKg + payloadKg`, never GVWR), and scoring sufficiency (`>= 1500` samples and `>= 120 s` moving at a measured speed).
 - **XSS Hardening:** All external CSV/catalog strings (`driver`, `vehicle`, `session_id`, `# key=value` metadata, extra column names) are rendered exclusively via `textContent` or `escapeHtml()`.
 
 ---

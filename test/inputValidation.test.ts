@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest';
 import { runTelemetryPipeline } from '../src/core/pipeline.ts';
 import { TRACK_FLAG } from '../src/core/soa.ts';
 import { processCsvToTrack } from '../src/workers/telemetry.worker.ts';
-import { BASE_MS, labsisCsv } from './audit/helpers.ts';
+import { BASE_MS, G, labsisCsv, type LabsisRow } from './audit/helpers.ts';
 
 const LONG_TRIP = 1550;
 
@@ -94,5 +94,120 @@ describe('only LABSIS v2.2 at 5 Hz is supported', () => {
   it('refuses the generic ISO 8855 CSV', () => {
     const csv = 'timestamp,lat,lon,speed,accelX,accelY,accelZ,gyroZ\n0.0,41.15,-8.61,40,0,0,1,0';
     expect(() => runTelemetryPipeline(csv)).toThrow(/LABSIS v2\.2/);
+  });
+});
+
+const NO_FIX = { lat: '', lon: '', speed_kmh: 0 };
+
+describe('grade eligibility needs measured speed', () => {
+  const driveThenLoseFix = (measuredRows: number) =>
+    runTelemetryPipeline(
+      labsisCsv(measuredRows + 1500, (i) => (i < measuredRows ? {} : NO_FIX)),
+    ).summary;
+
+  it('counts no moving time for a speed held after the last fix', () => {
+    for (const seconds of [90, 20]) {
+      const summary = driveThenLoseFix(seconds * 5);
+      expect(summary.movingDurationSec).toBeCloseTo(seconds, 0);
+      expect(summary.grade).toBe('N/A');
+    }
+  });
+
+  it('adds no distance for a speed known on one side only', () => {
+    const moving = (i: number) => ({ lat: 41.17 + i * 0.000025 });
+    const measured = runTelemetryPipeline(labsisCsv(100, moving)).summary;
+    const trailing = runTelemetryPipeline(
+      labsisCsv(300, (i) => (i < 100 ? moving(i) : { ...moving(i), speed_kmh: '' })),
+    ).summary;
+
+    expect(trailing.totalDistanceKm).toBeCloseTo(measured.totalDistanceKm, 9);
+  });
+
+  it('still grades a trip with many short tunnels', () => {
+    const { summary } = runTelemetryPipeline(
+      labsisCsv(LONG_TRIP, (i) => (i % 50 >= 30 ? NO_FIX : {})),
+    );
+    expect(summary.grade).not.toBe('N/A');
+    expect(summary.movingDurationSec).toBeGreaterThan(300);
+  });
+
+  it('needs 120 s of measured speed, whatever the estimates add', () => {
+    const { summary } = runTelemetryPipeline(
+      labsisCsv(LONG_TRIP, (i) => (i % 50 >= 15 ? NO_FIX : {})),
+    );
+    expect(summary.movingDurationSec).toBeGreaterThan(280);
+    expect(summary.grade).toBe('N/A');
+  });
+
+  it('marks a stretch with no known speed between two gaps as estimated', () => {
+    const csv = labsisCsv(30, (i) => {
+      const gapMs = i >= 20 ? 120_000 : i >= 10 ? 60_000 : 0;
+      const time = { timestamp_ms: BASE_MS + i * 200 + gapMs };
+      return i >= 10 && i < 20 ? { ...time, ...NO_FIX } : time;
+    });
+    const { samplesIso, summary } = runTelemetryPipeline(csv);
+
+    expect(samplesIso.map((s) => s.speedEstimated === true)).toEqual(
+      samplesIso.map((_, i) => i >= 10 && i < 20),
+    );
+    expect(summary.movingDurationSec).toBeCloseTo(3.8, 6); // the row after a gap adds no time
+  });
+});
+
+describe('estimated speed is not used for derivatives', () => {
+  const raw = { calibrationMode: 'recalibrate_raw' } as const;
+  const brakingWithoutFix = (from: number, to: number) =>
+    labsisCsv(600, (i) =>
+      i >= from && i < to ? { ...NO_FIX, accel_y_raw_g: -0.08 } : {},
+    );
+
+  it('does not turn braking in a tunnel into a slope', () => {
+    const { samplesIso } = runTelemetryPipeline(brakingWithoutFix(200, 300), raw);
+
+    expect(Math.min(...samplesIso.map((s) => s.roadGradePct))).toBeGreaterThan(-0.5);
+    expect(samplesIso[290]!.ax).toBeCloseTo(-0.08 * G, 2);
+  });
+
+  it('leaves estimated rows out of the moving tare', () => {
+    const { calibrationStats } = runTelemetryPipeline(brakingWithoutFix(20, 150), raw);
+
+    expect(calibrationStats.method).toBe('moving_median_tare');
+    expect(calibrationStats.initialPitchBiasY).toBeCloseTo(0, 6);
+  });
+
+  it('leaves estimated rows out of the compensated-column diagnostic', () => {
+    const csv = labsisCsv(150, (i) =>
+      i >= 20 && i < 130 ? { ...NO_FIX, accel_lon_comp_g: -0.2 } : {},
+    );
+    expect(runTelemetryPipeline(csv).calibrationStats.warning).toBeUndefined();
+  });
+});
+
+describe('rows rejected because of the IMU', () => {
+  const half = (cells: LabsisRow) =>
+    runTelemetryPipeline(labsisCsv(3200, (i) => (i >= 1600 ? cells : {}))).summary;
+
+  it('count towards the share that withholds the grade', () => {
+    for (const cells of [{ accel_x_raw_g: 'NaN' }, { accel_z_raw_g: 99 }, { gyro_z_dps: 'x' }]) {
+      const summary = half(cells);
+      expect(summary.sampleCount).toBe(1600);
+      expect(summary.grade).toBe('N/A');
+      expect(summary.dataQuality.gradeWithheldReasons).toEqual(['imu_invalid']);
+    }
+  });
+
+  it('do not include rows rejected for another cell', () => {
+    expect(half({ speed_kmh: 'x' }).grade).not.toBe('N/A');
+  });
+});
+
+describe('a file without a usable timeline', () => {
+  it('earns no grade when every timestamp is blank', () => {
+    const { summary, samplesIso } = runTelemetryPipeline(
+      labsisCsv(1600, () => ({ timestamp_ms: '' })),
+    );
+    expect(samplesIso).toHaveLength(1600);
+    expect(summary.grade).toBe('N/A');
+    expect(summary.dataQuality.gradeWithheldReasons).toEqual(['gps_time_frozen']);
   });
 });

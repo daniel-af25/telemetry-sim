@@ -75,7 +75,12 @@ export interface PipelineOptions {
   vehicleOverrides?: VehicleSpecsOverrides | null;
 }
 
-export type GradeWithheldReason = 'imu_missing' | 'imu_dead' | 'imu_frozen' | 'gps_time_frozen';
+export type GradeWithheldReason =
+  | 'imu_missing'
+  | 'imu_dead'
+  | 'imu_frozen'
+  | 'imu_invalid'
+  | 'gps_time_frozen';
 
 export interface TelemetryDataQuality {
   imuRows: ImuRowCounts;
@@ -198,6 +203,8 @@ export function runTelemetryPipeline(
   const loadTransfers: LoadTransferResult[] = [];
   let maxMassConservationErrorN = 0;
   let movingDurationSec = 0;
+  /** Part of the moving time with a speed reading; only this counts towards a grade. */
+  let measuredMovingSec = 0;
   let totalDistanceKm = 0;
   let peakSpeedKmh = 0;
   let peakLatG = 0;
@@ -223,9 +230,12 @@ export function runTelemetryPipeline(
 
     const speedKmh = s.speedMs * 3.6;
     if (speedKmh > peakSpeedKmh) peakSpeedKmh = speedKmh;
-    // While the GPS time is frozen the speed is stale, so it proves no movement
-    if (!s.isGap && !parsed.gpsTimeFrozen[i] && speedKmh > 2.0) {
-      movingDurationSec += s.dtSec > 0 ? s.dtSec : 0.2;
+    // A stale speed (frozen GPS time) or one held from a single side proves no movement
+    const provesMovement = !parsed.speedOneSided[i];
+    if (!s.isGap && !parsed.gpsTimeFrozen[i] && provesMovement && speedKmh > 2.0) {
+      const stepSec = s.dtSec > 0 ? s.dtSec : 0.2;
+      movingDurationSec += stepSec;
+      if (!s.speedEstimated) measuredMovingSec += stepSec;
     }
 
     if (speedKmh > 5.0) {
@@ -241,7 +251,7 @@ export function runTelemetryPipeline(
         const dKm = haversineKm(lastGpsLat, lastGpsLon, s.lat, s.lon);
         const dtGps = s.elapsedSec - lastGpsElapsedSec;
         const impliedKmh = dtGps > 0 ? dKm / (dtGps / 3600) : 0;
-        if (impliedKmh <= MAX_PLAUSIBLE_GPS_KMH) {
+        if (provesMovement && impliedKmh <= MAX_PLAUSIBLE_GPS_KMH) {
           totalDistanceKm += dKm;
         }
       }
@@ -257,16 +267,17 @@ export function runTelemetryPipeline(
   // 7. Compute 5 Driving Skill Pillars & global summary
   const effectiveDistanceKm = computeEffectiveDistanceKm(totalDistanceKm, movingDurationSec);
   const gradeWithheldReasons: GradeWithheldReason[] = [];
-  const { missing, dead, frozen } = parsed.imuRows;
-  if (missing + dead + frozen > samplesIso.length * MAX_IMU_FAULT_SHARE) {
+  const { missing, dead, frozen, invalid } = parsed.imuRows;
+  if (missing + dead + frozen + invalid > (samplesIso.length + invalid) * MAX_IMU_FAULT_SHARE) {
     if (missing > 0) gradeWithheldReasons.push('imu_missing');
     if (dead > 0) gradeWithheldReasons.push('imu_dead');
     if (frozen > 0) gradeWithheldReasons.push('imu_frozen');
+    if (invalid > 0) gradeWithheldReasons.push('imu_invalid');
   }
   if (parsed.gpsTimeFrozen.includes(true)) gradeWithheldReasons.push('gps_time_frozen');
   const isSufficientData =
     gradeWithheldReasons.length === 0 &&
-    hasSufficientTelemetry(samplesIso.length, movingDurationSec);
+    hasSufficientTelemetry(samplesIso.length, measuredMovingSec);
   const pillars = computeDrivingSkillPillars(samplesIso, incidents, effectiveDistanceKm);
   const overall = computeOverallScore(pillars);
 

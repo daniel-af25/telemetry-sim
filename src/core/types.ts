@@ -54,6 +54,8 @@ export interface TelemetryPointRaw {
   elapsedSec?: number;
   dtSec?: number;
   isGap?: boolean;
+  /** `speed` was filled in for a row without a reading. */
+  speedEstimated?: boolean;
   extras?: Record<string, number>;
 }
 

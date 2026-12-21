@@ -1029,7 +1029,8 @@ function describeDataQuality(quality: TelemetryDataQuality): string[] {
     imu_missing: `sem leituras do IMU em ${imuRows.missing} linhas`,
     imu_dead: `acelerómetro a 0 g em ${imuRows.dead} linhas`,
     imu_frozen: `IMU bloqueado (valores iguais) em ${imuRows.frozen} linhas`,
-    gps_time_frozen: 'o GPS deixou de enviar dados (hora parada)',
+    imu_invalid: `leituras inválidas do IMU em ${imuRows.invalid} linhas rejeitadas`,
+    gps_time_frozen: 'o GPS deixou de enviar dados (hora parada ou em falta)',
   };
   const notes = quality.gradeWithheldReasons.map((reason) => `Nota retida: ${withheld[reason]}.`);
 
