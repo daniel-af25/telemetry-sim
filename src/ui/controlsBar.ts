@@ -6,6 +6,11 @@
 import type { SampleFrame } from '../core/interpolator.ts';
 import type { TelemetryDataQuality } from '../core/pipeline.ts';
 import type { TripMode } from '../core/types.ts';
+import {
+  formatVehicleName,
+  isPlausibleCurbMassKg,
+  isPlausiblePowerHp,
+} from '../core/vehicleSpecs.ts';
 import type { AppState, CameraMode, RibbonMetric } from '../state/appStore.ts';
 import type { PlaybackRate } from '../state/playbackClock.ts';
 import type { VehicleSummary, WorkerProgressStage } from '../workers/protocol.ts';
@@ -16,6 +21,7 @@ import {
   type BasemapMode,
 } from './mapView.ts';
 import { escapeHtml } from './sanitize.ts';
+import { describeVehicleSources } from './vehicleSources.ts';
 
 const GRAVITY_MS2 = 9.80665;
 const PLAYBACK_RATES: readonly PlaybackRate[] = [0.25, 0.5, 1, 2, 4];
@@ -76,6 +82,7 @@ export interface ControlsBarController {
   setSelectedVehicleLabel(label: string | null): void;
   setPayloadInputValue(payloadKg: number): void;
   setCatalogLoadedCount(count: number): void;
+  setCatalogError(message: string): void;
   setLoadedFileName(fileName: string): void;
   setOfflineBadge(isOffline: boolean): void;
   dispose(): void;
@@ -123,6 +130,7 @@ export function createControlsBar(
   let gripDebounceTimer: ReturnType<typeof setTimeout> | null = null;
   let payloadDebounceTimer: ReturnType<typeof setTimeout> | null = null;
   let hasTrackLoaded = false;
+  let catalogFailed = false;
 
   // -------------------------------------------------------------------------
   // 1. TOP TELEMETRY BAR
@@ -326,10 +334,16 @@ export function createControlsBar(
   const dropdown = el('ul', 'autocomplete-list is-hidden');
   dropdown.setAttribute('role', 'listbox');
 
-  const searchMeta = el('div', 'field-hint', 'Opcional: sobrepõe o veículo do CSV');
+  const searchMeta = el('div', 'field-hint', 'Opcional: substitui o carro do CSV');
+
+  // Where each value of the car on screen came from, and which ones are defaults
+  const sourcesInfo = el('div', 'field-hint is-hidden');
+  sourcesInfo.style.whiteSpace = 'pre-line';
+  const sourcesWarning = el('div', 'alert-banner alert-banner--warn is-hidden');
+  sourcesWarning.style.whiteSpace = 'pre-line';
 
   searchWrap.append(searchInput, clearVehicleBtn, dropdown);
-  vehicleSection.append(vehicleHeader, searchWrap, searchMeta);
+  vehicleSection.append(vehicleHeader, searchWrap, searchMeta, sourcesInfo, sourcesWarning);
 
   searchInput.addEventListener('input', () => {
     if (searchDebounceTimer !== null) clearTimeout(searchDebounceTimer);
@@ -776,6 +790,14 @@ export function createControlsBar(
     gripValLabel.textContent = state.surfaceGrip.toFixed(2);
     updateGripPresetHighlight(state.surfaceGrip);
 
+    const described = state.vehicleSpecs
+      ? describeVehicleSources(state.vehicleSpecs, !catalogFailed)
+      : { info: [], warnings: [] };
+    sourcesInfo.textContent = described.info.join('\n');
+    sourcesInfo.classList.toggle('is-hidden', described.info.length === 0);
+    sourcesWarning.textContent = described.warnings.join('\n');
+    sourcesWarning.classList.toggle('is-hidden', described.warnings.length === 0);
+
     // Summary KPIs
     if (state.summary) {
       if (state.summary.isSufficientData) {
@@ -841,18 +863,25 @@ export function createControlsBar(
       item.setAttribute('role', 'option');
       const title = el('span', 'autocomplete-item__title');
       // Escape via textContent (never unescaped HTML)
-      title.textContent = `${v.make} ${v.model}`.trim();
+      const name = formatVehicleName(v.make, v.model);
+      title.textContent = name;
 
       const metaParts: string[] = [];
       if (v.years) metaParts.push(v.years);
-      if (v.powerHp !== undefined) metaParts.push(`${v.powerHp} HP`);
-      if (v.curbMassKg !== undefined) metaParts.push(`${v.curbMassKg} kg`);
+      if (v.powerHp !== undefined) {
+        metaParts.push(isPlausiblePowerHp(v.powerHp) ? `${v.powerHp} HP` : 'potência inválida');
+      }
+      if (v.curbMassKg !== undefined) {
+        metaParts.push(
+          isPlausibleCurbMassKg(v.curbMassKg) ? `${v.curbMassKg} kg` : 'massa inválida',
+        );
+      }
       if (v.drivetrain) metaParts.push(v.drivetrain);
       const sub = el('span', 'autocomplete-item__sub tabular-nums', metaParts.join(' • '));
 
       item.append(title, sub);
       item.addEventListener('click', () => {
-        searchInput.value = `${v.make} ${v.model}`.trim();
+        searchInput.value = name;
         clearVehicleBtn.classList.remove('is-hidden');
         dropdown.classList.add('is-hidden');
         searchMeta.textContent = `Selecionado: #${v.id} (${metaParts.join(' • ')})`;
@@ -971,6 +1000,7 @@ export function createControlsBar(
     } else {
       searchInput.value = '';
       clearVehicleBtn.classList.add('is-hidden');
+      searchMeta.textContent = 'Veículo automático a partir do CSV';
     }
   }
 
@@ -980,6 +1010,13 @@ export function createControlsBar(
 
   function setCatalogLoadedCount(count: number): void {
     catalogBadge.textContent = `${count.toLocaleString('pt-PT')} veículos`;
+  }
+
+  function setCatalogError(message: string): void {
+    catalogFailed = true;
+    catalogBadge.textContent = 'Indisponível';
+    searchInput.disabled = true;
+    searchMeta.textContent = message;
   }
 
   // Called once the file was processed, so a rejected file never takes the current one's name
@@ -1016,6 +1053,7 @@ export function createControlsBar(
     setSelectedVehicleLabel,
     setPayloadInputValue,
     setCatalogLoadedCount,
+    setCatalogError,
     setLoadedFileName,
     setOfflineBadge,
     dispose,

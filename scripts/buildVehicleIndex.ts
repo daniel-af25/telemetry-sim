@@ -1,7 +1,8 @@
 /**
  * Compiles the raw `data/vehicles.csv` catalog (~25k vehicles) into a compact JSON index
- * (`public/data/vehicles.index.json`, ~286 KB gzip) ready for lazy-loading in the Web Worker.
+ * (`public/data/vehicles.index.json`, ~480 KB gzip) ready for lazy-loading in the Web Worker.
  * Uses only running curb mass (`weight_kg`), never `gross_weight_kg` (GVWR).
+ * Lists the impossible values, which the app replaces, and the doubtful ones, which it uses.
  *
  * Usage:
  *   npm run build:catalog
@@ -11,119 +12,51 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { parseVehiclesCsv } from '../src/core/vehicleCatalog.ts';
-
-export type VehicleIndexRow = [
-  id: number,
-  makeIdx: number,
-  model: string,
-  years: string,
-  cylIdx: number,
-  powerHp: number | null,
-  curbMassKg: number | null,
-  drivetrainIdx: number,
-  tireSize: string,
-  dragCd: number | null,
-  segmentIdx: number,
-];
-
-export interface VehicleIndexFile {
-  version: number;
-  count: number;
-  makes: string[];
-  cylinders: string[];
-  drivetrains: string[];
-  segments: string[];
-  fields: readonly string[];
-  rows: VehicleIndexRow[];
-}
+import { buildVehicleIndexFile } from '../src/core/vehicleIndex.ts';
+import { isPlausibleCurbMassKg, isPlausiblePowerHp } from '../src/core/vehicleSpecs.ts';
 
 const INPUT_PATH = resolve(process.cwd(), 'data/vehicles.csv');
 const OUTPUT_PATH = resolve(process.cwd(), 'public/data/vehicles.index.json');
-
-const FIELDS = [
-  'id',
-  'makeIdx',
-  'model',
-  'years',
-  'cylIdx',
-  'powerHp',
-  'curbMassKg',
-  'drivetrainIdx',
-  'tireSize',
-  'dragCd',
-  'segmentIdx',
-] as const;
-
-function createStringTable(): { values: string[]; intern: (value?: string) => number } {
-  const map = new Map<string, number>();
-  const values: string[] = [];
-
-  return {
-    values,
-    intern(value?: string): number {
-      if (!value) return -1;
-      const existing = map.get(value);
-      if (existing !== undefined) return existing;
-      const idx = values.length;
-      values.push(value);
-      map.set(value, idx);
-      return idx;
-    },
-  };
-}
+/** Screens of the audit (`docs/AUDIT.md`, appendix) for values that may well be right. */
+const DOUBTFUL_CURB_MASS_KG = 6000;
+const DOUBTFUL_MIN_POWER_HP = 10;
 
 const csvContent = readFileSync(INPUT_PATH, 'utf-8');
 const catalog = parseVehiclesCsv(csvContent);
-
-const makes = createStringTable();
-const cylinders = createStringTable();
-const drivetrains = createStringTable();
-const segments = createStringTable();
-
-const rows: VehicleIndexRow[] = [];
-
-for (const entry of catalog.values()) {
-  const years =
-    entry.year_start !== undefined || entry.year_end !== undefined
-      ? `${entry.year_start ?? ''}-${entry.year_end ?? ''}`
-      : '';
-
-  rows.push([
-    entry.id,
-    makes.intern(entry.make),
-    entry.model,
-    years,
-    cylinders.intern(entry.cylinders),
-    entry.power_hp ?? null,
-    // Curb mass only (never gross_weight_kg / GVWR per AGENTS.md)
-    entry.weight_kg ?? null,
-    drivetrains.intern(entry.drivetrain),
-    entry.tire_size ?? '',
-    entry.drag_cd ?? null,
-    segments.intern(entry.segment),
-  ]);
-}
-
-const indexData: VehicleIndexFile = {
-  version: 1,
-  count: rows.length,
-  makes: makes.values,
-  cylinders: cylinders.values,
-  drivetrains: drivetrains.values,
-  segments: segments.values,
-  fields: FIELDS,
-  rows,
-};
+const indexData = buildVehicleIndexFile(catalog.values());
 
 const json = JSON.stringify(indexData);
 mkdirSync(dirname(OUTPUT_PATH), { recursive: true });
 writeFileSync(OUTPUT_PATH, json, 'utf-8');
 
+const rejected: string[] = [];
+const doubtful: string[] = [];
+for (const entry of catalog.values()) {
+  const { weight_kg: curb, gross_weight_kg: gross, power_hp: power } = entry;
+  const car = `id ${entry.id} ${entry.model}:`;
+  if (curb !== undefined) {
+    if (!isPlausibleCurbMassKg(curb)) rejected.push(`${car} curb mass ${curb} kg`);
+    else if (curb > DOUBTFUL_CURB_MASS_KG) doubtful.push(`${car} curb mass ${curb} kg`);
+    else if (gross !== undefined && curb > gross) {
+      doubtful.push(`${car} curb mass ${curb} kg above gross mass ${gross} kg`);
+    }
+  }
+  if (power !== undefined) {
+    if (!isPlausiblePowerHp(power)) rejected.push(`${car} power ${power} hp`);
+    else if (power < DOUBTFUL_MIN_POWER_HP) doubtful.push(`${car} power ${power} hp`);
+  }
+}
+
+console.log(`Rejected values, replaced by a default in the app: ${rejected.length}`);
+for (const line of rejected) console.log(`  ${line}`);
+console.log(`Doubtful values, still used: ${doubtful.length}`);
+for (const line of doubtful) console.log(`  ${line}`);
+
 const rawBytes = Buffer.byteLength(json, 'utf-8');
 const gzipBytes = gzipSync(json).byteLength;
 
 console.log(
-  `Built ${OUTPUT_PATH}: ${rows.length} vehicles (${makes.values.length} makes, ` +
-    `${cylinders.values.length} cylinder configs) | ` +
+  `Built ${OUTPUT_PATH}: ${indexData.count} vehicles (${indexData.makes.length} makes, ` +
+    `${indexData.cylinders.length} cylinder configs) | ` +
     `${(rawBytes / (1024 * 1024)).toFixed(2)} MB raw | ${(gzipBytes / 1024).toFixed(1)} KB gzip`,
 );

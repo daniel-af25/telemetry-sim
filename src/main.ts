@@ -105,11 +105,17 @@ function postWorker(req: WorkerRequest): void {
   worker.postMessage(req);
 }
 
+const catalogRequestId = nextRequestId('catalog');
+
 // Active session working state (kept in memory for live What-If reprocessing)
 let lastCsvText: string | null = null;
 /** A file still being processed. It replaces the current trip only if that succeeds. */
-let pendingFile: { csvText: string; fileName: string; previousPayloadKg: number | null } | null =
-  null;
+let pendingFile: {
+  csvText: string;
+  fileName: string;
+  previousPayloadKg: number | null;
+  previousVehicleId: number | undefined;
+} | null = null;
 let selectedVehicleId: number | undefined;
 let payloadOverrideKg: number | null = null;
 /** Settings of the latest request, and of the request that produced the trip on screen. */
@@ -140,6 +146,7 @@ function currentSettings(): string {
 function discardPendingFile(): void {
   if (!pendingFile) return;
   payloadOverrideKg = pendingFile.previousPayloadKg;
+  selectedVehicleId = pendingFile.previousVehicleId;
   pendingFile = null;
   pendingFitToTrack = false;
 }
@@ -251,9 +258,12 @@ const videoRecorder = createTripVideoRecorder({
 const controls = createControlsBar(appRoot, store.getState(), {
   onCsvFileLoaded(csvText, fileName) {
     const previousPayloadKg = pendingFile ? pendingFile.previousPayloadKg : payloadOverrideKg;
-    pendingFile = { csvText, fileName, previousPayloadKg };
+    const previousVehicleId = pendingFile ? pendingFile.previousVehicleId : selectedVehicleId;
+    pendingFile = { csvText, fileName, previousPayloadKg, previousVehicleId };
     // Reset explicit payload override so new CSV's own payload is picked up first
     payloadOverrideKg = null;
+    // A car selected for the trip on screen does not carry over to another one
+    if (lastCsvText !== null) selectedVehicleId = undefined;
     triggerCsvReprocess(true);
   },
 
@@ -268,6 +278,8 @@ const controls = createControlsBar(appRoot, store.getState(), {
 
   onSelectVehicle(vehicle: VehicleSummary | null) {
     selectedVehicleId = vehicle ? vehicle.id : undefined;
+    // As with the payload, a selection made while a file loads also stands if it is refused
+    if (pendingFile) pendingFile.previousVehicleId = selectedVehicleId;
     triggerCsvReprocess(false);
   },
 
@@ -486,6 +498,10 @@ function applyPrimaryTrack(payload: ProcessedTrackPayload): void {
     pausePlayback();
     lastCsvText = pendingFile.csvText;
     controls.setLoadedFileName(pendingFile.fileName);
+    // The new trip was accepted: now the search box can drop the car of the previous one
+    if (pendingFile.previousVehicleId !== undefined && selectedVehicleId === undefined) {
+      controls.setSelectedVehicleLabel(null);
+    }
     pendingFile = null;
   }
   currentTrack = payload.track;
@@ -591,6 +607,12 @@ worker.addEventListener('message', (event: MessageEvent<WorkerResponse>) => {
       break;
 
     case 'ERROR':
+      // The catalog loads on its own: a trip being processed carries on without it
+      if (msg.requestId === catalogRequestId) {
+        controls.setCatalogError(msg.message);
+        store.setState({ errorMessage: msg.message });
+        break;
+      }
       if (msg.requestId === activeProcessRequestId) {
         activeProcessRequestId = null;
         const refusedFile = pendingFile !== null;
@@ -625,5 +647,5 @@ worker.addEventListener('error', (err) => {
 // 7. Boot: lazy-load 25k vehicle index in the background Worker
 postWorker({
   type: 'LOAD_CATALOG',
-  requestId: nextRequestId('catalog'),
+  requestId: catalogRequestId,
 });

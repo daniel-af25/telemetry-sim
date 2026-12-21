@@ -14,6 +14,11 @@ import type { CsvProfile, ParsedSessionVehicleMeta } from '../core/parser.ts';
 import type { PipelineOptions, TelemetryPipelineSummary } from '../core/pipeline.ts';
 import type { DrivingSkillPillar, Incident } from '../core/scoring.ts';
 import type { TelemetryTrackSoA } from '../core/soa.ts';
+import type {
+  VehicleIndexFile,
+  VehicleIndexRow,
+  VehicleSummary,
+} from '../core/vehicleIndex.ts';
 import type { ResolvedVehicleSpecs } from '../core/vehicleSpecs.ts';
 
 export type WorkerProgressStage =
@@ -25,47 +30,9 @@ export type WorkerProgressStage =
 
 export type TrackRole = 'primary' | 'ghost';
 
-/** Compact index schema produced by `scripts/buildVehicleIndex.ts`. */
-export type VehicleIndexRow = [
-  id: number,
-  makeIdx: number,
-  model: string,
-  years: string,
-  cylIdx: number,
-  powerHp: number | null,
-  curbMassKg: number | null,
-  drivetrainIdx: number,
-  tireSize: string,
-  dragCd: number | null,
-  segmentIdx: number,
-];
+export type { VehicleIndexFile, VehicleIndexRow, VehicleSummary };
 
-export interface VehicleIndexFile {
-  version: number;
-  count: number;
-  makes: string[];
-  cylinders: string[];
-  drivetrains: string[];
-  segments: string[];
-  fields: readonly string[];
-  rows: VehicleIndexRow[];
-}
-
-export interface VehicleSummary {
-  id: number;
-  make: string;
-  model: string;
-  years: string;
-  cylinders?: string;
-  powerHp?: number;
-  curbMassKg?: number;
-  drivetrain?: string;
-  tireSize?: string;
-  dragCd?: number;
-  segment?: string;
-}
-
-export type WorkerPipelineOptions = Omit<PipelineOptions, 'catalogEntry'>;
+export type WorkerPipelineOptions = Omit<PipelineOptions, 'catalogEntry' | 'findCatalogVehicle'>;
 
 // ---------------------------------------------------------------------------
 // Requests (Main Thread -> Worker)

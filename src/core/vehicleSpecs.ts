@@ -1,5 +1,6 @@
 /**
- * Vehicle specifications adapter: merges catalog, session metadata, and overrides.
+ * Vehicle specifications adapter. Each value comes from one place, in this order: manual, selected
+ * car, CSV, catalog entry matched to the CSV car, defaults. A selected car replaces the CSV car.
  * Always computes real running mass (`curbMassKg + payloadKg`, default 75 kg; never GVWR)
  * and estimates parametric geometry (wheelbase, tracks, CG, weight/roll split) when omitted.
  *
@@ -27,11 +28,56 @@ export interface VehicleSpecsOverrides extends Partial<VehicleSpecs> {
   maxSteerRad?: number;
 }
 
+/** Where a value came from; `catalog` is the entry matched to the CSV car. */
+export type ValueSource = 'manual' | 'selected' | 'csv' | 'catalog' | 'default';
+
+/**
+ * What became of the car the CSV names: `replaced` by a selected one, `not_searched` because there
+ * was no catalog to look in, or `conflict` when its `catalog_id` and its name disagree.
+ */
+export type CsvCarStatus = 'replaced' | 'matched' | 'not_found' | 'not_searched' | 'conflict';
+
+export interface VehicleSources {
+  csvCar: CsvCarStatus;
+  curbMass: ValueSource;
+  power: ValueSource;
+  tireSize: ValueSource;
+  /** `manual` when measured, else the car whose body and drivetrain the estimate uses. */
+  geometry: ValueSource;
+  payload: ValueSource;
+}
+
+/** An impossible value that was ignored. */
+export interface RejectedValue {
+  field: 'curbMass' | 'power';
+  value: number;
+  from: ValueSource;
+}
+
+/** The car as the CSV describes it. */
+export interface CsvVehicle {
+  name?: string;
+  curbMassKg?: number;
+  powerHp?: number;
+  /** Catalog entry of the same car. It only fills what the CSV lacks. */
+  match?: Partial<VehicleCatalogEntry> | null;
+  /** Why there is no `match`. */
+  unmatched?: 'not_found' | 'not_searched' | 'conflict';
+}
+
 export interface ResolvedVehicleSpecs extends VehicleSpecs {
   maxSteerRad: number;
   geometrySource: GeometrySource;
   drivetrain?: string;
   dragCd?: number;
+  segment?: string;
+  bodyStyle?: string;
+  torqueNm?: number;
+  accel0100S?: number;
+  sources?: VehicleSources;
+  rejectedValues?: RejectedValue[];
+  /** Catalog id of the car identified from the CSV. */
+  matchedCatalogId?: number;
 }
 
 interface EstimatedGeometry {
@@ -49,6 +95,36 @@ const DEFAULT_PAYLOAD_KG = 75;
 const DEFAULT_POWER_HP = 150;
 const DEFAULT_TIRE_SIZE = '205/55 R16';
 const DEFAULT_SURFACE_GRIP = 0.95;
+/** Limits of what a road car can be. Anything beyond them is an error in the data. */
+const MIN_CURB_MASS_KG = 300;
+const MAX_CURB_MASS_KG = 7000;
+const MAX_POWER_HP = 2500;
+
+export function isPlausibleCurbMassKg(kg: number): boolean {
+  return kg >= MIN_CURB_MASS_KG && kg <= MAX_CURB_MASS_KG;
+}
+
+export function isPlausiblePowerHp(hp: number): boolean {
+  return hp <= MAX_POWER_HP;
+}
+
+/** The name shown for a catalog car. Many models already contain their brand. */
+export function formatVehicleName(make = '', model = ''): string {
+  const brand = make.trim();
+  const name = model.trim();
+  if (!brand || !name) return brand || name;
+  return ` ${toWords(name)} `.includes(` ${toWords(brand)} `) ? name : `${brand} ${name}`;
+}
+
+/** Lower-case words, so that "Mercedes-Benz" and "MERCEDES BENZ" compare equal. */
+function toWords(text: string): string {
+  return text
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
+}
 
 /**
  * Estimates vehicle geometry parameters from catalog `segment`, `body_style`,
@@ -165,19 +241,36 @@ export function estimateVehicleGeometry(
 }
 
 /**
- * Resolves unified `VehicleSpecs` from a catalog entry, session metadata, and
- * explicit overrides. Running mass is always `curbMassKg + payloadKg` (never
- * catalog `gross_weight_kg` / GVWR), defaulting `payloadKg` to 75 kg.
+ * Resolves unified `VehicleSpecs` from the selected car, the CSV car and explicit overrides.
+ * Running mass is always `curbMassKg + payloadKg` (never catalog `gross_weight_kg` / GVWR),
+ * defaulting `payloadKg` to 75 kg. With a selected `catalogEntry`, nothing of the CSV car is used:
+ * only the payload and the grip still come from the session.
  */
 export function resolveVehicleSpecs(
   catalogEntry?: Partial<VehicleCatalogEntry> | null,
   sessionMeta?: SessionVehicleMeta | null,
   overrides?: VehicleSpecsOverrides | null,
+  csvVehicle?: CsvVehicle | null,
 ): ResolvedVehicleSpecs {
-  const curbMassKg =
-    toPositiveNumber(overrides?.curbMassKg) ??
-    toPositiveNumber(catalogEntry?.weight_kg) ??
-    DEFAULT_CURB_MASS_KG;
+  const selected = catalogEntry ?? undefined;
+  const csv = selected ? undefined : (csvVehicle ?? undefined);
+  const match = csv?.match ?? undefined;
+  const car = selected ?? match;
+  const rejectedValues: RejectedValue[] = [];
+
+  const curbMass = pickPlausible(
+    'curbMass',
+    [
+      ['manual', overrides?.curbMassKg],
+      ['selected', selected?.weight_kg],
+      ['csv', csv?.curbMassKg],
+      ['catalog', match?.weight_kg],
+    ],
+    isPlausibleCurbMassKg,
+    DEFAULT_CURB_MASS_KG,
+    rejectedValues,
+  );
+  const curbMassKg = curbMass.value;
 
   const pilotWeightKg =
     toNonNegativeNumber(overrides?.pilotWeightKg) ??
@@ -194,6 +287,15 @@ export function resolveVehicleSpecs(
     toNonNegativeNumber(sessionMeta?.payloadKg) ??
     toNonNegativeNumber(sessionMeta?.['payload_kg']);
 
+  const payloadSource: ValueSource =
+    toNonNegativeNumber(overrides?.payloadKg) !== undefined ||
+    toNonNegativeNumber(overrides?.pilotWeightKg) !== undefined ||
+    toNonNegativeNumber(overrides?.passengerWeightKg) !== undefined
+      ? 'manual'
+      : explicitPayload !== undefined || pilotWeightKg !== undefined || passengerWeightKg !== undefined
+        ? 'csv'
+        : 'default';
+
   const payloadKg =
     explicitPayload !== undefined
       ? explicitPayload
@@ -204,11 +306,7 @@ export function resolveVehicleSpecs(
   // Running mass: strictly curbMassKg + payloadKg (never gross_weight_kg / GVWR)
   const grossMassKg = curbMassKg + payloadKg;
 
-  const estimated = estimateVehicleGeometry(
-    catalogEntry?.segment,
-    catalogEntry?.body_style,
-    catalogEntry?.drivetrain,
-  );
+  const estimated = estimateVehicleGeometry(car?.segment, car?.body_style, car?.drivetrain);
 
   const hasMeasuredGeometry =
     toPositiveNumber(overrides?.wheelbaseL) !== undefined ||
@@ -219,20 +317,35 @@ export function resolveVehicleSpecs(
     toPositiveNumber(overrides?.frontRollShare) !== undefined ||
     toPositiveNumber(overrides?.maxSteerRad) !== undefined;
 
-  const tireSize =
-    overrides?.tireSize ??
-    (typeof sessionMeta?.tireSize === 'string' ? sessionMeta.tireSize : undefined) ??
-    (typeof sessionMeta?.['tire_size'] === 'string' ? sessionMeta['tire_size'] : undefined) ??
-    catalogEntry?.tire_size ??
-    DEFAULT_TIRE_SIZE;
+  // Session tire metadata describes the CSV car, so a selected car never takes it
+  const sessionTireSize = selected
+    ? undefined
+    : (toText(sessionMeta?.tireSize) ?? toText(sessionMeta?.['tire_size']));
+  const tire = (
+    [
+      ['manual', overrides?.tireSize],
+      ['selected', selected?.tire_size],
+      ['csv', sessionTireSize],
+      ['catalog', match?.tire_size],
+    ] as const
+  ).find(([, size]) => toText(size) !== undefined);
+  const tireSize = toText(tire?.[1]) ?? DEFAULT_TIRE_SIZE;
 
   const tireRadiusM =
     toPositiveNumber(overrides?.tireRadiusM) ?? calculateTireRadius(tireSize);
 
-  const powerHp =
-    toPositiveNumber(overrides?.powerHp) ??
-    toPositiveNumber(catalogEntry?.power_hp) ??
-    DEFAULT_POWER_HP;
+  const power = pickPlausible(
+    'power',
+    [
+      ['manual', overrides?.powerHp],
+      ['selected', selected?.power_hp],
+      ['csv', csv?.powerHp],
+      ['catalog', match?.power_hp],
+    ],
+    isPlausiblePowerHp,
+    DEFAULT_POWER_HP,
+    rejectedValues,
+  );
 
   const surfaceGrip =
     toPositiveNumber(overrides?.surfaceGrip) ??
@@ -240,19 +353,26 @@ export function resolveVehicleSpecs(
     toPositiveNumber(sessionMeta?.['surface_grip']) ??
     DEFAULT_SURFACE_GRIP;
 
+  const carSource: ValueSource = selected ? 'selected' : 'catalog';
+  const geometrySourceCar: ValueSource = hasMeasuredGeometry
+    ? 'manual'
+    : car?.segment || car?.body_style || car?.drivetrain
+      ? carSource
+      : 'default';
+
   const name =
     overrides?.name ??
-    (catalogEntry?.make || catalogEntry?.model
-      ? `${catalogEntry.make ?? ''} ${catalogEntry.model ?? ''}`.trim()
-      : 'Unknown Vehicle');
+    toText(csv?.name) ??
+    toText(formatVehicleName(car?.make, car?.model)) ??
+    'Unknown Vehicle';
 
   return {
-    id: overrides?.id ?? catalogEntry?.id,
+    id: overrides?.id ?? car?.id,
     name,
     grossMassKg,
     curbMassKg,
     payloadKg,
-    powerHp,
+    powerHp: power.value,
     wheelbaseL: toPositiveNumber(overrides?.wheelbaseL) ?? estimated.wheelbaseL,
     trackF: toPositiveNumber(overrides?.trackF) ?? estimated.trackF,
     trackR: toPositiveNumber(overrides?.trackR) ?? estimated.trackR,
@@ -266,9 +386,47 @@ export function resolveVehicleSpecs(
     tireRadiusM,
     surfaceGrip,
     geometrySource: hasMeasuredGeometry ? 'measured' : 'estimated',
-    drivetrain: catalogEntry?.drivetrain,
-    dragCd: catalogEntry?.drag_cd,
+    drivetrain: car?.drivetrain,
+    dragCd: car?.drag_cd,
+    segment: car?.segment,
+    bodyStyle: car?.body_style,
+    torqueNm: car?.torque_nm,
+    accel0100S: car?.accel_0_100_s,
+    sources: {
+      csvCar: selected ? 'replaced' : match ? 'matched' : (csv?.unmatched ?? 'not_found'),
+      curbMass: curbMass.source,
+      power: power.source,
+      tireSize: tire?.[0] ?? 'default',
+      geometry: geometrySourceCar,
+      payload: payloadSource,
+    },
+    rejectedValues,
+    ...(match?.id !== undefined ? { matchedCatalogId: match.id } : {}),
   };
+}
+
+/** The first usable candidate. Impossible ones are reported, except a manual value, which stands. */
+function pickPlausible(
+  field: RejectedValue['field'],
+  candidates: ReadonlyArray<readonly [ValueSource, unknown]>,
+  isPlausible: (value: number) => boolean,
+  fallback: number,
+  rejected: RejectedValue[],
+): { value: number; source: ValueSource } {
+  for (const [source, raw] of candidates) {
+    const value = toPositiveNumber(raw);
+    if (value === undefined) continue;
+    if (source !== 'manual' && !isPlausible(value)) {
+      rejected.push({ field, value, from: source });
+      continue;
+    }
+    return { value, source };
+  }
+  return { value: fallback, source: 'default' };
+}
+
+function toText(value: unknown): string | undefined {
+  return typeof value === 'string' && value.trim() !== '' ? value : undefined;
 }
 
 function toPositiveNumber(value: unknown): number | undefined {
