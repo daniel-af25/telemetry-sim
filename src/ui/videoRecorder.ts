@@ -14,6 +14,8 @@ const PREFERRED_VIDEO_MIMES = [
 ] as const;
 
 const TARGET_FPS = 30;
+/** How long to wait for `onstop` after an encoder error before saving what was captured. */
+const ERROR_STOP_TIMEOUT_MS = 3000;
 const VIDEO_BITRATE_BPS = 6_000_000;
 const MAX_VIDEO_WIDTH = 1920;
 const MAX_VIDEO_HEIGHT = 1080;
@@ -263,6 +265,8 @@ interface RecordingSession {
   rafId: number | null;
   stopping: boolean;
   stopPromise: Promise<string | null> | null;
+  /** Resolves a pending save without downloading anything. */
+  abortSave: (() => void) | null;
 }
 
 /**
@@ -424,6 +428,7 @@ export function createTripVideoRecorder(
       rafId: null,
       stopping: false,
       stopPromise: null,
+      abortSave: null,
     };
 
     recorder.ondataavailable = (ev) => {
@@ -433,11 +438,14 @@ export function createTripVideoRecorder(
     };
 
     recorder.onerror = () => {
-      options.onError?.('Erro durante a codificação do vídeo WebM.');
+      options.onError?.(
+        'Erro durante a codificação do vídeo WebM. O vídeo guardado pode estar incompleto.',
+      );
       // While saving, `onstop` still finishes the session
       if (session !== current || current.stopping) return;
+      // The browser delivers the captured data and `onstop` after this event
       const elapsedSec = elapsedSecOf(current);
-      discard(current);
+      void save(current, undefined, ERROR_STOP_TIMEOUT_MS);
       options.onStateChange?.(false, elapsedSec);
     };
 
@@ -488,7 +496,18 @@ export function createTripVideoRecorder(
     const current = session;
     if (!current) return Promise.resolve(null);
     if (current.stopping) return current.stopPromise ?? Promise.resolve(null);
+    return save(current, filenameBase);
+  }
 
+  /**
+   * Stops the session and downloads its data once `onstop` arrives. With `timeoutMs`, the
+   * recorder has already failed: wait for `onstop`, but save without it after that long.
+   */
+  function save(
+    current: RecordingSession,
+    filenameBase?: string,
+    timeoutMs?: number,
+  ): Promise<string | null> {
     current.stopping = true;
     cancelRenderLoop(current);
 
@@ -501,7 +520,12 @@ export function createTripVideoRecorder(
     const elapsedSec = elapsedSecOf(current);
 
     current.stopPromise = new Promise<string | null>((resolve) => {
+      let done = false;
+      let timer: ReturnType<typeof setTimeout> | undefined;
       const finalize = () => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
         const blob = new Blob(current.chunks, { type: current.mimeType });
         release(current);
 
@@ -523,11 +547,19 @@ export function createTripVideoRecorder(
         }
       };
 
+      current.abortSave = () => {
+        done = true;
+        clearTimeout(timer);
+        options.onStateChange?.(false, elapsedSec);
+        resolve(null);
+      };
+
       recorder.onstop = finalize;
+      if (timeoutMs !== undefined) timer = setTimeout(finalize, timeoutMs);
       try {
         if (recorder.state !== 'inactive') {
           recorder.stop();
-        } else {
+        } else if (timeoutMs === undefined) {
           finalize();
         }
       } catch {
@@ -539,13 +571,10 @@ export function createTripVideoRecorder(
   }
 
   function dispose(): void {
-    if (!session) return;
-    if (session.stopping) {
-      // `onstop` still resolves the pending promise; there is nothing left to download
-      release(session);
-    } else {
-      discard(session);
-    }
+    const current = session;
+    if (!current) return;
+    discard(current);
+    current.abortSave?.();
   }
 
   return {
