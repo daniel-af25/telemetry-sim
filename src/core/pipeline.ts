@@ -330,6 +330,15 @@ export function runTelemetryPipeline(
 
 /** Rejects, with a message for the user, input that the physics core cannot process. */
 function assertSupportedInput(parsed: ParseCsvResult): void {
+  if (parsed.columns.length === 0) {
+    throw new Error('O ficheiro está vazio.');
+  }
+  if (parsed.delimiter === ';') {
+    throw new Error(
+      'O CSV está separado por ";", como o grava o Excel em português. Carrega o ficheiro ' +
+        'original exportado pelo LABSIS v2.2, sem o abrir nem gravar no Excel.',
+    );
+  }
   if (parsed.profile !== 'labsis_v22_export') {
     throw new Error(
       'Formato não suportado. Só é aceite o CSV exportado pelo LABSIS v2.2, com registo a 5 Hz.',
@@ -341,6 +350,16 @@ function assertSupportedInput(parsed: ParseCsvResult): void {
     throw new Error(
       `Faltam colunas obrigatórias do LABSIS v2.2: ${absent.join(', ')}. ` +
         'Exporta a sessão novamente no LABSIS v2.2.',
+    );
+  }
+
+  if (parsed.data.length === 0) {
+    const { incompleteRow, invalidValue, spike } = parsed.rejectedRows;
+    const rejected = incompleteRow + invalidValue + spike;
+    throw new Error(
+      'O CSV não tem nenhuma linha válida' +
+        (rejected > 0 ? ` (${rejected} linhas rejeitadas)` : '') +
+        '. Exporta a sessão novamente no LABSIS v2.2.',
     );
   }
 

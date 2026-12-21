@@ -107,6 +107,9 @@ function postWorker(req: WorkerRequest): void {
 
 // Active session working state (kept in memory for live What-If reprocessing)
 let lastCsvText: string | null = null;
+/** A file still being processed. It replaces the current trip only if that succeeds. */
+let pendingFile: { csvText: string; fileName: string; previousPayloadKg: number | null } | null =
+  null;
 let selectedVehicleId: number | undefined;
 let payloadOverrideKg: number | null = null;
 let activeProcessRequestId: string | null = null;
@@ -124,8 +127,16 @@ function cancelActiveProcessing(): void {
   activeProcessRequestId = null;
 }
 
+function discardPendingFile(): void {
+  if (!pendingFile) return;
+  payloadOverrideKg = pendingFile.previousPayloadKg;
+  pendingFile = null;
+  pendingFitToTrack = false;
+}
+
 function triggerCsvReprocess(fitToTrack: boolean): void {
-  if (!lastCsvText) return;
+  const csvText = pendingFile?.csvText ?? lastCsvText;
+  if (!csvText) return;
 
   if (videoRecorder.isRecording()) {
     void videoRecorder.stopAndDownload(store.getState().sessionId ?? undefined);
@@ -138,7 +149,8 @@ function triggerCsvReprocess(fitToTrack: boolean): void {
   const state = store.getState();
   const reqId = nextRequestId('primary');
   activeProcessRequestId = reqId;
-  pendingFitToTrack = fitToTrack;
+  // A What-If change while a new file is loading must still frame that file
+  pendingFitToTrack = fitToTrack || pendingFile !== null;
 
   store.setState({
     isLoading: true,
@@ -149,7 +161,7 @@ function triggerCsvReprocess(fitToTrack: boolean): void {
   postWorker({
     type: 'PROCESS_PRIMARY_CSV',
     requestId: reqId,
-    csvText: lastCsvText,
+    csvText,
     ...(selectedVehicleId !== undefined ? { vehicleId: selectedVehicleId } : {}),
     options: {
       tripMode: state.tripMode,
@@ -216,8 +228,9 @@ const videoRecorder = createTripVideoRecorder({
 
 // 5. UI Controls Bar & Event Wiring
 const controls = createControlsBar(appRoot, store.getState(), {
-  onCsvFileLoaded(csvText) {
-    lastCsvText = csvText;
+  onCsvFileLoaded(csvText, fileName) {
+    const previousPayloadKg = pendingFile ? pendingFile.previousPayloadKg : payloadOverrideKg;
+    pendingFile = { csvText, fileName, previousPayloadKg };
     // Reset explicit payload override so new CSV's own payload is picked up first
     payloadOverrideKg = null;
     triggerCsvReprocess(true);
@@ -234,32 +247,24 @@ const controls = createControlsBar(appRoot, store.getState(), {
 
   onSelectVehicle(vehicle: VehicleSummary | null) {
     selectedVehicleId = vehicle ? vehicle.id : undefined;
-    if (lastCsvText) {
-      triggerCsvReprocess(false);
-    }
+    triggerCsvReprocess(false);
   },
 
   onTripModeChange(mode) {
     if (store.getState().tripMode === mode) return;
     store.setState({ tripMode: mode });
-    if (lastCsvText) {
-      triggerCsvReprocess(false);
-    }
+    triggerCsvReprocess(false);
   },
 
   onSurfaceGripChange(grip) {
     if (Math.abs(store.getState().surfaceGrip - grip) < 1e-4) return;
     store.setState({ surfaceGrip: grip });
-    if (lastCsvText) {
-      triggerCsvReprocess(false);
-    }
+    triggerCsvReprocess(false);
   },
 
   onPayloadChange(payloadKg) {
     payloadOverrideKg = payloadKg;
-    if (lastCsvText) {
-      triggerCsvReprocess(false);
-    }
+    triggerCsvReprocess(false);
   },
 
   onExaggerateChange(exaggerate) {
@@ -452,6 +457,11 @@ function applyPrimaryTrack(payload: ProcessedTrackPayload): void {
   const shouldFit = pendingFitToTrack;
   pendingFitToTrack = false;
 
+  if (pendingFile) {
+    lastCsvText = pendingFile.csvText;
+    controls.setLoadedFileName(pendingFile.fileName);
+    pendingFile = null;
+  }
   currentTrack = payload.track;
 
   const interpolator = createInterpolator(payload.track);
@@ -548,6 +558,7 @@ worker.addEventListener('message', (event: MessageEvent<WorkerResponse>) => {
     case 'CANCELLED':
       if (msg.targetRequestId === activeProcessRequestId) {
         activeProcessRequestId = null;
+        discardPendingFile();
         controls.setProgress(null, 0);
         store.setState({ isLoading: false, loadingMessage: null });
       }
@@ -556,6 +567,7 @@ worker.addEventListener('message', (event: MessageEvent<WorkerResponse>) => {
     case 'ERROR':
       if (msg.requestId === activeProcessRequestId) {
         activeProcessRequestId = null;
+        discardPendingFile();
         controls.setProgress(null, 0);
       }
       store.setState({
@@ -569,6 +581,7 @@ worker.addEventListener('message', (event: MessageEvent<WorkerResponse>) => {
 
 worker.addEventListener('error', (err) => {
   activeProcessRequestId = null;
+  discardPendingFile();
   controls.setProgress(null, 0);
   store.setState({
     isLoading: false,

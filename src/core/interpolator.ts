@@ -276,8 +276,9 @@ export function createInterpolator(track: TelemetryTrackSoA): TelemetryInterpola
   function sampleAt(tSec: number, out?: SampleFrame): SampleFrame {
     const target = out ?? createEmptyFrame();
 
+    // An empty track must not leave the previous trip's values in a reused frame
     if (n === 0) {
-      return target;
+      return Object.assign(target, createEmptyFrame());
     }
     if (n === 1 || !Number.isFinite(tSec) || tSec <= startSec) {
       cursor = 0;

@@ -76,6 +76,7 @@ export interface ControlsBarController {
   setSelectedVehicleLabel(label: string | null): void;
   setPayloadInputValue(payloadKg: number): void;
   setCatalogLoadedCount(count: number): void;
+  setLoadedFileName(fileName: string): void;
   setOfflineBadge(isOffline: boolean): void;
   dispose(): void;
 }
@@ -283,8 +284,6 @@ export function createControlsBar(
     const reader = new FileReader();
     reader.onload = () => {
       if (typeof reader.result === 'string') {
-        fileBadge.textContent = file.name;
-        fileBadge.classList.remove('is-hidden');
         callbacks.onCsvFileLoaded(reader.result, file.name);
       }
     };
@@ -979,6 +978,12 @@ export function createControlsBar(
     catalogBadge.textContent = `${count.toLocaleString('pt-PT')} veículos`;
   }
 
+  // Called once the file was processed, so a rejected file never takes the current one's name
+  function setLoadedFileName(fileName: string): void {
+    fileBadge.textContent = fileName;
+    fileBadge.classList.remove('is-hidden');
+  }
+
   function setOfflineBadge(isOffline: boolean): void {
     offlineBadge.classList.toggle('is-hidden', !isOffline);
   }
@@ -1007,6 +1012,7 @@ export function createControlsBar(
     setSelectedVehicleLabel,
     setPayloadInputValue,
     setCatalogLoadedCount,
+    setLoadedFileName,
     setOfflineBadge,
     dispose,
   };

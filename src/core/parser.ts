@@ -61,6 +61,7 @@ export interface ImuRowCounts {
 
 export interface ParseCsvResult {
   columns: string[];
+  delimiter: ',' | ';';
   rejectedRows: RejectedRowCounts;
   imuRows: ImuRowCounts;
   profile: CsvProfile;
@@ -188,6 +189,7 @@ export function parseCsv(csvContent: string): ParseCsvResult {
     return {
       profile: 'generic_iso',
       columns: [],
+      delimiter: ',',
       rejectedRows: { incompleteRow: 0, invalidValue: 0, spike: 0 },
       imuRows: { missing: 0, dead: 0, frozen: 0 },
       metadata,
@@ -393,6 +395,7 @@ export function parseCsv(csvContent: string): ParseCsvResult {
   return {
     profile,
     columns: headers,
+    delimiter,
     rejectedRows,
     imuRows,
     metadata,

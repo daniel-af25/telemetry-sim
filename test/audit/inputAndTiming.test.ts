@@ -10,7 +10,7 @@ import { createInterpolator, type SampleFrame } from '../../src/core/interpolato
 import { runTelemetryPipeline } from '../../src/core/pipeline.ts';
 import { packToSoA, type TelemetryTrackSoA } from '../../src/core/soa.ts';
 import { processCsvToTrack } from '../../src/workers/telemetry.worker.ts';
-import { BASE_MS, G, knownDefect, labsisCsv } from './helpers.ts';
+import { BASE_MS, G, labsisCsv } from './helpers.ts';
 
 const LONG_TRIP = 1550; // 310 s at 5 Hz: enough samples and moving time to be graded
 
@@ -134,18 +134,18 @@ describe('A-06 compensated channels are validated like raw ones', () => {
 
 describe('A-07 unreadable files are rejected instead of replacing the trip', () => {
   // The worker already turns a thrown error into an ERROR message, which keeps the current trip.
-  knownDefect('rejects a CSV that has a header and no rows', () => {
+  it('rejects a CSV that has a header and no rows', () => {
     expect(() => trackOf(labsisCsv(0))).toThrow();
   });
 
-  knownDefect('rejects a semicolon CSV with decimal commas (Portuguese Excel)', () => {
+  it('rejects a semicolon CSV with decimal commas (Portuguese Excel)', () => {
     const excelPt = labsisCsv(20, () => ({ speed_kmh: '50.5', accel_z_raw_g: '0.98' }))
       .replaceAll(',', ';')
       .replaceAll('.', ',');
     expect(() => trackOf(excelPt)).toThrow();
   });
 
-  knownDefect('an empty track never repeats the previous trip frame', () => {
+  it('an empty track never repeats the previous trip frame', () => {
     const stale: SampleFrame = { ...createInterpolator(trackOf(labsisCsv(5))).sampleAt(0.4) };
     expect(stale.speedMs).toBeGreaterThan(10);
     expect(createInterpolator(packToSoA([])).sampleAt(0, stale).speedMs).toBe(0);
