@@ -51,6 +51,13 @@ describe('slope labels', () => {
     );
     expect(text).toContain('entre -9.6 e -17.8');
     expect(text).toContain('não as variações');
+    expect(text).toContain('Segue sobretudo o relevo do mapa');
+  });
+
+  it('says next to the value when it follows mainly the terrain', () => {
+    const moving = check({ comparison: { ...comparison, shiftKind: 'moving' } });
+    expect(slopeTitle(moving)).toBe('DECLIVE (RELEVO -14.2)');
+    expect(describeSlope(check({ comparison }))).not.toContain('Segue sobretudo');
   });
 
   it.each(['unreliable', 'checking'] as const)('never writes an impossible slope as a fact (%s)', (status) => {

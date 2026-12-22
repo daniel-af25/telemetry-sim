@@ -63,13 +63,19 @@ The recorded slope comes from the tilt of the board, so a tilted board or a tare
 
 | Shown | Meaning |
 | :--- | :--- |
-| `CORR. -17.0` | Corrected, with the median shift in percentage points. The side panel gives the range and the error before and after. |
+| `CORR. -2.5` | Corrected with one shift for the whole trip, with the shift in percentage points. The side panel gives the range and the error before and after. |
+| `RELEVO -17.0` | Corrected with a shift that changes along the trip. The value then follows mainly the map terrain, not the sensor: with hills that repeat every 2 km about half of the variation comes from the terrain, and from 3 km over 80%. |
 | `VERIFICADO` | Left as recorded: the difference to the terrain is under 1 point, or too small to tell from the scatter of the terrain. |
 | `NÃO VERIFICADO` | Plausible, but there was not enough terrain to compare with: offline, or under 800 m. |
 | `NÃO FIÁVEL` | Steeper than any road and not checked, or with a stretch of 400 m or the whole trip that the terrain does not explain even after the correction. The value carries a `?` and the map no colour. |
 | `SEM DADOS` | The trip has no slope. |
 
-The terrain has errors of its own. On trips of about 1 km or with long viaducts, a correction can be off by 1 to 3 points, and a board that moves in the last 300 m or so can go unnoticed.
+Known limits:
+
+- On trips of about 1 km, a correction can be off by 1 to 3 points.
+- A viaduct of about 2.5 km can give errors of up to 14 points, because the terrain below it is not the road.
+- Car-park ramps driven with a GPS fix make the slope unreliable, because the terrain does not show them.
+- A board that moves in the last 300 to 400 m can go unnoticed. In rare cases a longer move does too.
 
 Without a network, or with an offline map, no terrain is requested. Physics, incidents, grades and the recorded values never change.
 

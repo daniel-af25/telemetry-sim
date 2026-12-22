@@ -19,7 +19,11 @@ export function formatSlope(pct: number, check: Checked | null): string {
 export function slopeTag(check: Checked | null): string {
   switch (check?.status) {
     case 'corrected':
-      return `CORR. ${signed(-(check.comparison?.shiftPct ?? 0))}`;
+      // A shift that changes along the trip takes most of the long variations from the terrain
+      return (
+        `${check.comparison?.shiftKind === 'moving' ? 'RELEVO' : 'CORR.'} ` +
+        signed(-(check.comparison?.shiftPct ?? 0))
+      );
     case 'confirmed':
       return 'VERIFICADO';
     case 'checking':
@@ -62,6 +66,7 @@ export function describeSlope(check: SlopeCheck | null): string {
       return (
         `Declive corrigido pelo relevo do mapa: ${amount}. ` +
         `Erro médio (RMSE) de ${before.rmsePct.toFixed(1)} para ${after.rmsePct.toFixed(1)} pontos.` +
+        (shiftKind === 'moving' ? ' Segue sobretudo o relevo do mapa, não o sensor.' : '') +
         (comparison.shapeConfirmed
           ? ''
           : ' O relevo confirma o nível, mas não as variações ao longo do percurso.')
