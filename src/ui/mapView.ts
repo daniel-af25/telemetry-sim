@@ -2,7 +2,7 @@
  * MapLibre GL 2D/3D map component with 3 free basemaps (Dark 3D, Satellite 3D
  * Esri World Imagery, Vector OpenFreeMap Liberty), 3D DEM terrain (AWS Terrarium),
  * 3D extruded buildings (`fill-extrusion`), hillshade, directional light & sky atmosphere,
- * resilient offline fallback, quantized Telemetry Ribbon (`RdYlGn_r`), dashed tunnel layer
+ * offline map (chosen, or used when the online ones do not answer), quantized Telemetry Ribbon (`RdYlGn_r`), dashed tunnel layer
  * (`IS_TUNNEL_DR`), and animated 60 FPS vehicle marker.
  *
  * Tests:
@@ -22,8 +22,10 @@ const RAD_TO_DEG = 180 / Math.PI;
 const DEFAULT_CENTER: [number, number] = [-8.611, 41.1579]; // Porto, Portugal
 const DEFAULT_ZOOM = 12;
 const MIN_3D_ZOOM = 14.8;
+const MAX_3D_PITCH_DEG = 85;
 
-export type BasemapMode = 'dark' | 'satellite' | 'liberty';
+/** `offline` draws the trip on a plain background and asks no map provider for anything. */
+export type BasemapMode = 'dark' | 'satellite' | 'liberty' | 'offline';
 
 const CARTO_DARK_STYLE_URL =
   'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json';
@@ -57,7 +59,8 @@ const VEHICLE_DOT_LAYER_ID = 'telemetry-vehicle-dot';
 const VEHICLE_ARROW_LAYER_ID = 'telemetry-vehicle-arrow';
 const VEHICLE_ARROW_IMAGE_ID = 'telemetry-vehicle-chevron';
 
-const STYLE_LOAD_TIMEOUT_MS = 5000;
+/** An online map must send its style in this time, and then its first tile. */
+const MAP_ANSWER_TIMEOUT_MS = 5000;
 const RIBBON_BINS = 24;
 
 export interface RibbonMetricMeta {
@@ -410,6 +413,8 @@ function getStyleForBasemap(
       return createSatelliteStyle();
     case 'liberty':
       return OPENFREEMAP_LIBERTY_STYLE_URL;
+    case 'offline':
+      return OFFLINE_DARK_STYLE;
   }
 }
 
@@ -528,6 +533,10 @@ export interface MapViewOptions {
   initialBasemap?: BasemapMode;
   externalCameraControl?: boolean;
   onStyleLoad?: (map: maplibregl.Map) => void;
+  /**
+   * `true` when an online map does not answer and the offline one takes its place, `false` once the
+   * user chooses a map. Never called during creation: `getBasemap()` tells which map it starts with.
+   */
   onOfflineFallback?: (isOffline: boolean) => void;
 }
 
@@ -552,7 +561,7 @@ export interface MapViewController {
 /**
  * Instantiates and manages the MapLibre GL 2D/3D map, 3 free basemaps, AWS Terrarium
  * DEM terrain + hillshade, 3D extruded OpenFreeMap buildings, sky/light atmosphere,
- * resilient offline fallback, Telemetry Ribbon, tunnel layer, and 60 FPS vehicle pose.
+ * offline map, Telemetry Ribbon, tunnel layer, and 60 FPS vehicle pose.
  */
 export function createMapView(
   container: HTMLElement,
@@ -564,12 +573,14 @@ export function createMapView(
   }
 
   let is3D = options.initial3D ?? true;
-  let basemapMode: BasemapMode = options.initialBasemap ?? 'dark';
+  const startsOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
+  let basemapMode: BasemapMode = startsOffline ? 'offline' : (options.initialBasemap ?? 'dark');
   let cameraMode: CameraMode = 'chase';
-  let offlineFallbackActive =
-    typeof navigator !== 'undefined' && navigator.onLine === false;
   let styleLoaded = false;
-  let styleWatchdog: ReturnType<typeof setTimeout> | null = null;
+  /** Runs while an online map still has to answer. */
+  let watchdog: ReturnType<typeof setTimeout> | null = null;
+  /** Sources of the online map itself, without the terrain, buildings and trip drawn on it. */
+  let baseSourceIds: ReadonlySet<string> = new Set();
   let lastRibbonData: TelemetryRibbonGeoJson | null = null;
   let lastFitBounds: [[number, number], [number, number]] | null = null;
   let pendingFitOnStyleLoad = false;
@@ -592,18 +603,14 @@ export function createMapView(
     features: [],
   };
 
-  const initialStyle: string | maplibregl.StyleSpecification = offlineFallbackActive
-    ? OFFLINE_DARK_STYLE
-    : getStyleForBasemap(basemapMode);
-
   const map = new maplibregl.Map({
     container,
-    style: initialStyle,
+    style: getStyleForBasemap(basemapMode),
     center: DEFAULT_CENTER,
     zoom: DEFAULT_ZOOM,
     pitch: is3D ? 65 : 0,
     bearing: 0,
-    maxPitch: 85,
+    maxPitch: is3D ? MAX_3D_PITCH_DEG : 0,
     attributionControl: { compact: true },
     canvasContextAttributes: {
       antialias: true,
@@ -619,37 +626,38 @@ export function createMapView(
   map.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-right');
 
   function clearWatchdog(): void {
-    if (styleWatchdog !== null) {
-      clearTimeout(styleWatchdog);
-      styleWatchdog = null;
+    if (watchdog !== null) {
+      clearTimeout(watchdog);
+      watchdog = null;
     }
   }
 
   function triggerOfflineFallback(): void {
     clearWatchdog();
-    if (offlineFallbackActive) return;
+    if (basemapMode === 'offline') return;
 
     styleLoaded = false;
-    offlineFallbackActive = true;
+    basemapMode = 'offline';
     options.onOfflineFallback?.(true);
     map.setStyle(OFFLINE_DARK_STYLE);
   }
 
   function armWatchdog(): void {
     clearWatchdog();
-    if (offlineFallbackActive) return;
-    styleWatchdog = setTimeout(() => {
-      if (!styleLoaded) {
-        triggerOfflineFallback();
-      }
-    }, STYLE_LOAD_TIMEOUT_MS);
+    if (basemapMode === 'offline') return;
+    watchdog = setTimeout(() => {
+      // A tab in the background draws nothing, so it asks for no tiles either
+      if (document.hidden) armWatchdog();
+      else triggerOfflineFallback();
+    }, MAP_ANSWER_TIMEOUT_MS);
   }
+
+  const onVisibilityChange = () => {
+    if (watchdog !== null) armWatchdog();
+  };
+  document.addEventListener('visibilitychange', onVisibilityChange);
 
   armWatchdog();
-
-  if (offlineFallbackActive) {
-    options.onOfflineFallback?.(true);
-  }
 
   function setLayerVisibilitySafe(layerId: string, visible: boolean): void {
     try {
@@ -664,7 +672,7 @@ export function createMapView(
   function apply3DEnvironment(): void {
     if (!styleLoaded) return;
 
-    const enable3DEffects = is3D && !offlineFallbackActive;
+    const enable3DEffects = is3D && basemapMode !== 'offline';
 
     // 1. Toggle 3D buildings & hillshade layers (plus any native Liberty 3D building layer)
     setLayerVisibilitySafe(BUILDINGS_LAYER_ID, enable3DEffects);
@@ -716,7 +724,7 @@ export function createMapView(
   }
 
   function ensure3DEnhancementLayers(): void {
-    if (offlineFallbackActive) return;
+    if (basemapMode === 'offline') return;
 
     const visibility: 'visible' | 'none' = is3D ? 'visible' : 'none';
     const beforeId = map.getLayer(RIBBON_GLOW_LAYER_ID) ? RIBBON_GLOW_LAYER_ID : undefined;
@@ -908,7 +916,11 @@ export function createMapView(
 
   map.on('style.load', () => {
     styleLoaded = true;
-    clearWatchdog();
+    baseSourceIds = new Set(
+      Object.keys(map.getStyle().sources).filter((id) => id !== BUILDINGS_SOURCE_ID),
+    );
+    // The style alone proves nothing: the satellite one is part of the app
+    armWatchdog();
     ensureTelemetryLayers();
     apply3DEnvironment();
     setVehicleMarkerVisible(vehicleMarkerVisible);
@@ -919,9 +931,13 @@ export function createMapView(
     }
   });
 
+  map.on('sourcedata', (event) => {
+    if (styleLoaded && event.tile && baseSourceIds.has(event.sourceId)) clearWatchdog();
+  });
+
   map.on('error', (event) => {
     console.error('[MapView]', event.error);
-    if (!styleLoaded && !offlineFallbackActive) {
+    if (!styleLoaded) {
       const msg = event.error?.message ?? '';
       if (msg.includes('Failed to fetch') || msg.includes('NetworkError')) {
         triggerOfflineFallback();
@@ -1027,6 +1043,8 @@ export function createMapView(
 
   function set3DMode(enabled: boolean): void {
     is3D = enabled;
+    // Also keeps the mouse, the compass and the keyboard from tilting a 2D map
+    map.setMaxPitch(enabled ? MAX_3D_PITCH_DEG : 0);
     apply3DEnvironment();
 
     if (!enabled) {
@@ -1048,10 +1066,9 @@ export function createMapView(
   }
 
   function setBasemap(mode: BasemapMode): void {
-    if (mode === basemapMode && !offlineFallbackActive) return;
-    basemapMode = mode;
-    offlineFallbackActive = false;
     options.onOfflineFallback?.(false);
+    if (mode === basemapMode) return;
+    basemapMode = mode;
     styleLoaded = false;
     armWatchdog();
     map.setStyle(getStyleForBasemap(mode));
@@ -1074,6 +1091,7 @@ export function createMapView(
 
   function dispose(): void {
     clearWatchdog();
+    document.removeEventListener('visibilitychange', onVisibilityChange);
     map.remove();
   }
 
