@@ -49,6 +49,7 @@ A trip that is accepted always plays back. The app repairs and reports what it c
 
 - **Time:** repeated, backward and missing timestamps are placed between their neighbours, so the timeline is strictly increasing and no row is dropped. A recording gap stays where it is: each row is placed on the side of it that its own time indicates.
 - **Speed:** without a GPS fix the speed is unknown, not zero. It is estimated from the speeds before and after, and marked `VEL (EST.)`. An estimate with a measured speed on only one side adds no moving time and no distance. No estimate is used to work out road grade or calibration from the change in speed.
+- **Distance:** the summary and the track share one definition: the length of the drawn path, over rows at 2 km/h or more. Nothing is added across a recording gap, or for an estimate with a measured speed on only one side, which does not move the car either. A GPS fix that only a speed over 260 km/h could reach is ignored by the path, the heading and the incident pins. What was driven before the first fix ends at it, turned to the first GPS heading.
 - **Rejected rows:** incomplete lines, text in numeric cells and sensor spikes are counted by reason.
 
 There is **no overall grade** when the data cannot support one: more than 1% of the rows have a missing, dead (0 g), frozen or rejected IMU reading, or the GPS time stops advancing or is missing for more than 25 rows (5 s). Missing times before the first one are accepted while at least half of the file has them. The 120 s of movement a grade needs counts only rows with a measured speed.
@@ -182,7 +183,7 @@ src/
 │   ├── loadTransfer.ts          # 4-wheel Fz/Fx/Fy, yawMoment & Block C low-speed steering
 │   ├── scoring.ts               # 7-category incidents, ISO slip, 5 Driving Skill Pillars & grades
 │   ├── pipeline.ts              # End-to-end headless orchestrator (runTelemetryPipeline)
-│   ├── kinematics.ts            # WGS84 <-> ENU projection, complementary yaw & tunnel loop-closure
+│   ├── kinematics.ts            # WGS84 <-> ENU projection, complementary yaw, tunnel loop-closure & trip distance
 │   ├── soa.ts                   # Zero-copy TelemetryTrackSoA TypedArrays & getTransferables()
 │   └── interpolator.ts          # 60+ FPS Fritsch-Carlson Hermite & shortest-angle interpolator
 ├── workers/
