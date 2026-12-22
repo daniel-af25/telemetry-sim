@@ -9,6 +9,7 @@
 import type { CalibrationMethod, CalibrationMode } from '../core/calibration.ts';
 import type { DataQualityReport } from '../core/dataQuality.ts';
 import type { DynamicKammLimitsResult } from '../core/kamm.ts';
+import type { LimitLevel, LimitSpeedResult } from '../core/limitSpeed.ts';
 import type { TelemetryPipelineSummary } from '../core/pipeline.ts';
 import type { DrivingSkillPillar, Incident } from '../core/scoring.ts';
 import type { SlopeCheck } from '../core/slopeValidation.ts';
@@ -16,7 +17,7 @@ import type { TripMode } from '../core/types.ts';
 import type { ResolvedVehicleSpecs } from '../core/vehicleSpecs.ts';
 
 export type CameraMode = 'chase' | 'topdown' | 'free';
-export type RibbonMetric = 'kammIndex' | 'speed' | 'ay' | 'ax' | 'roadGradePct';
+export type RibbonMetric = 'kammIndex' | 'speed' | 'ay' | 'ax' | 'roadGradePct' | 'limitUse';
 
 /** The second trip, compared with the main one. */
 export interface GhostCarState {
@@ -31,6 +32,16 @@ export interface GhostCarState {
   visible: boolean;
   isLoading: boolean;
   /** Why a file was refused or the ghost removed. */
+  message: string | null;
+}
+
+/** The highest speed the car could hold. It never changes a grade. */
+export interface LimitSpeedState {
+  /** The limit that the map, the corners and the simulated car use. */
+  level: LimitLevel;
+  /** Of the trip on screen, also while a newer one is worked out. */
+  result: LimitSpeedResult | null;
+  isLoading: boolean;
   message: string | null;
 }
 
@@ -64,6 +75,9 @@ export interface AppState {
   /** The road slope to show, checked against the terrain. */
   slope: SlopeCheck | null;
   ghostCar: GhostCarState;
+  limitSpeed: LimitSpeedState;
+  /** The ghost car is the simulated one, and not a second trip. */
+  simulationPlaying: boolean;
   isLoading: boolean;
   loadingMessage: string | null;
   errorMessage: string | null;
@@ -106,6 +120,9 @@ function createDefaultState(): AppState {
     calibrationWarning: null,
     slope: null,
     ghostCar: { trip: null, visible: true, isLoading: false, message: null },
+    // The lower limits first: they are the safer ones to look at
+    limitSpeed: { level: 'mode', result: null, isLoading: false, message: null },
+    simulationPlaying: false,
     isLoading: false,
     loadingMessage: null,
     errorMessage: null,

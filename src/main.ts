@@ -34,7 +34,9 @@ import { createGhostRoute } from './ui/ghostRoute.ts';
 import { gradeOverlayLine } from './ui/gradeLabel.ts';
 import { createHudCanvas } from './ui/hudCanvas.ts';
 import { createLabOverlay } from './ui/labOverlay.ts';
-import { createMapView, type BasemapMode } from './ui/mapView.ts';
+import { createLimitSpeed } from './ui/limitSpeed.ts';
+import { createLimitSpeedPanel } from './ui/limitSpeedPanel.ts';
+import { createMapView, type BasemapMode, type RibbonTrack } from './ui/mapView.ts';
 import { buildHighlight, createQualityHighlight, stretchBounds } from './ui/qualityHighlight.ts';
 import { createReportView } from './ui/reportView.ts';
 import { createSavedTrips, findRecordedAtMs } from './ui/savedTrips.ts';
@@ -173,6 +175,7 @@ const slopeChecker = createSlopeChecker({
       dataQuality: dataQuality && { ...dataQuality, slope: check.status },
     });
     if (store.getState().ribbonMetric === 'roadGradePct') renderRibbon();
+    limitSpeed.slopeChanged();
     hudCanvas.setSlope(currentTrack, check);
     clock.seek(clock.getTimeSec());
   },
@@ -187,11 +190,14 @@ function withSlope(track: TelemetryTrackSoA, check: SlopeCheck): TelemetryTrackS
 function renderRibbon(fitToTrack = false): void {
   if (!currentTrack) return;
   const { ribbonMetric, slope } = store.getState();
+  let track: RibbonTrack = currentTrack;
   // A slope that is no fact gets no colour
-  const track =
-    ribbonMetric === 'roadGradePct' && slope && !slope.trusted
-      ? { ...currentTrack, roadGradePct: currentTrack.roadGradePct.map(() => Number.NaN) }
-      : currentTrack;
+  if (ribbonMetric === 'roadGradePct' && slope && !slope.trusted) {
+    track = { ...currentTrack, roadGradePct: currentTrack.roadGradePct.map(() => Number.NaN) };
+  } else if (ribbonMetric === 'limitUse') {
+    const limitUsePct = limitSpeed.usePct();
+    if (limitUsePct) track = { ...currentTrack, limitUsePct };
+  }
   mapView.renderTelemetryRibbon(track, ribbonMetric, fitToTrack);
 }
 
@@ -519,6 +525,32 @@ const ghostCar = createGhostCar({
   panel: ghostPanel,
 });
 
+// 5e2. The highest speed the car could hold along the trip on screen
+const limitSpeed = createLimitSpeed({
+  store,
+  post: postWorker,
+  nextRequestId: () => nextRequestId('limit'),
+  ghost: ghostCar,
+});
+const limitSpeedPanel = createLimitSpeedPanel(appRoot, {
+  onLevelChange: (level) => limitSpeed.setLevel(level),
+  onPlayingChange: (playing) => limitSpeed.setPlaying(playing),
+  onSeek: (sec) => clock.seek(sec),
+  onShowOnMap() {
+    controls.setRibbonMetric('limitUse');
+    store.setState({ ribbonMetric: 'limitUse' });
+    renderRibbon();
+  },
+});
+controls.addSection(limitSpeedPanel.section);
+store.subscribe((state, previous) => {
+  limitSpeedPanel.syncState(state, previous);
+  const { result, level } = state.limitSpeed;
+  const isNew = result !== previous.limitSpeed.result || level !== previous.limitSpeed.level;
+  if (isNew && state.ribbonMetric === 'limitUse') renderRibbon();
+});
+limitSpeedPanel.syncState(store.getState());
+
 // 5f. Several trips compared, in total and per part of the road
 const tripStorage = createBrowserTripStorage();
 const comparisonPanel = createComparisonPanel(appRoot, {
@@ -722,6 +754,8 @@ function applyPrimaryTrack(
   });
 
   ghostCar.mainTripShown(payload.track, { isNew: newTrip !== null, calibrationMode });
+  limitSpeedPanel.setTimes(payload.track.t);
+  limitSpeed.mainTripShown(payload, { isNew: newTrip !== null });
   savedTrips.mainTripShown(payload, accepted);
   reportView.mainTripShown(
     {
@@ -747,7 +781,13 @@ function applyPrimaryTrack(
 worker.addEventListener('message', (event: MessageEvent<WorkerResponse>) => {
   const msg = event.data;
   if (!msg || typeof msg !== 'object') return;
-  if (ghostCar.handleResponse(msg) || comparison.handleResponse(msg)) return;
+  if (
+    ghostCar.handleResponse(msg) ||
+    comparison.handleResponse(msg) ||
+    limitSpeed.handleResponse(msg)
+  ) {
+    return;
+  }
 
   switch (msg.type) {
     case 'CATALOG_LOADED':
@@ -804,6 +844,7 @@ worker.addEventListener('error', (err) => {
   trips.abort();
   ghostCar.workerFailed();
   comparison.workerFailed();
+  limitSpeed.workerFailed();
   controls.setProgress(null, 0);
   store.setState({
     isLoading: false,

@@ -6,6 +6,7 @@
  * - `PROCESS_PRIMARY_CSV` / `PROCESS_GHOST_CSV`: runs `pipeline.ts` + `kinematics.ts` + `packToSoA()`
  *   and returns `TelemetryTrackSoA` via `postMessage(msg, getTransferables(track))` (zero-copy).
  * - `PROCESS_COMPARISON_CSV`: the same for one trip of a comparison, on requests of its own.
+ * - `SIMULATE_LIMIT`: the highest speed the car could hold along the trip on screen.
  * - `COMPARE_TRIPS`: compares trips that were graded before.
  *   A ghost also needs the route of the main trip, and is refused when they share no road.
  *   A trip that was replaced while it waited for the catalog is skipped.
@@ -17,6 +18,7 @@ import { assessDataQuality } from '../core/dataQuality.ts';
 import { alignTrips, extractRoute, MIN_SHARED_M, type RouteTrack } from '../core/ghostSync.ts';
 import { computeKammIndex } from '../core/kamm.ts';
 import { reconstructKinematics, type KinematicPoint } from '../core/kinematics.ts';
+import { simulateLimitSpeed } from '../core/limitSpeed.ts';
 import { runTelemetryPipeline, type PipelineOptions } from '../core/pipeline.ts';
 import { evaluateIncidentSlip, type Incident } from '../core/scoring.ts';
 import { compareTrips } from '../core/sessionComparison.ts';
@@ -463,6 +465,13 @@ if (workerScope) {
               type: 'TRIPS_COMPARED',
               requestId: req.requestId,
               comparison: compareTrips(req.trips, req.settings),
+            });
+            break;
+          case 'SIMULATE_LIMIT':
+            send({
+              type: 'LIMIT_SIMULATED',
+              requestId: req.requestId,
+              result: simulateLimitSpeed(req.input),
             });
             break;
           case 'PROCESS_PRIMARY_CSV':

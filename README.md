@@ -39,6 +39,7 @@ https://github.com/user-attachments/assets/06fbfd61-6547-4625-a162-fbc65d86253c
 | **HiDPI Telemetry HUD** | Collapsible bottom deck featuring a **Dual Asymmetric G-G Diagram** (dashed safety envelope + physical `μ` circle + 2.0 s trail + edge clamp), **4-wheel `Fz` load bars** (`kN`, estimated `%` grip and `LIFT!` alert), **5 Driving Skill Pillars** (marked provisional, with the reason, when the trip has no grade), live KPIs, and dynamic **extra-channel sparklines**. |
 | **Live Engineering Lab (`Lab 2D/3D`)** | Full-viewport engineering mode toggled from the top bar — switches live between a **2D Top-Down Lab** (Canvas HiDPI scaled car, tire force vectors, grip discs, clickable time-series scrub, mini ENU map, G-G, `Fz` bars, input bars) and a **3D Isometric/Perspective Lab** (Three.js true orthographic isometric default, `coolwarm` suspension struts, spinning wheels, orbit/zoom, Chase lock, and HUD). |
 | **Ghost Car** | A second trip on the same road, as a translucent car with its own model, with the time and speed difference at each place, a clickable chart along the shared road and both grades (see [Ghost Car](#ghost-car)). |
+| **Margin to the Limit** | The highest speed the car could hold along the recorded route with the chosen grip, load, mode or car, as a map color, a chart, a table of corners and a simulated ghost car. A safety margin, never a recommended speed (see [Margin to the Limit](#margin-to-the-limit)). |
 | **Trip Comparison** | Two to six trips side by side: grade, pillars and incidents in total, and time, speed and grip on each corner and straight of the road they share (see [Trip Comparison](#trip-comparison)). |
 | **Saved Trips** | Trips are saved in the browser when you ask, and open again without the CSV, as the main trip or as the ghost (see [Saved Trips](#saved-trips)). |
 | **Trip Report** | A report of one or two A4 pages to print, save as PDF or share as one offline file, without the start and end of the route (see [Trip Report](#trip-report)). |
@@ -164,6 +165,40 @@ Grades compare drivers and cars, so the values of two cars are never mixed.
 - **Accuracy:** without GPS errors the time difference is exact to about 0.02 s. A GPS error of 4 m per axis in both trips typically adds 0.4 s at 50 km/h, and up to about 1.5 s for a moment. It cannot be removed, so a difference under about 1 s is marked as within the GPS error. This was measured with synthetic trips; there are no real trips on the same road yet.
 - **Warnings:** the section says for how long either trip had no measured speed, because a stop in that time counts as driving in the difference without stops, and when the two trips were calibrated with different methods.
 - **Loading** can be cancelled, also while the file is still being read.
+
+---
+
+## Margin to the Limit
+
+**MARGEM ATÉ AO LIMITE** in the side panel simulates the highest speed the car could hold at each point of the recorded route, and works it out again when the grip, payload, mode or car changes. It is a **safety margin, never a recommended speed**: it ignores traffic, legal limits, visibility and the width of the road. It never changes the grade, the pillars or the incidents.
+
+- **Two limits:** *limite do modo* uses the lower limits of the chosen mode, the ones the grade uses, and is selected first. *Limite físico* uses all the grip of the surface. The choice applies to the map, the corners and the simulated car; the chart shows both.
+- **Where to see it:** the color option **Uso do limite (%)** shows the recorded speed as a share of the limit (red: at the limit or above, gray: unknown). **Ver detalhes…** opens the speed chart, the time and lowest speed in every corner, and every assumption. **Ver como fantasma** plays the simulated car as the ghost. It starts beside the recorded car again after every stop or unknown stretch, and never replaces a second trip: remove that one first.
+
+**Method** (`src/core/limitSpeed.ts`), every 2.5 m at most:
+
+1. The curvature is the turn of the gyro over 20 m of driving, minus the gyro offset that the GPS heading shows over 200 m to each side. The GPS path alone is too noisy, and yaw rate over speed fails at low speed.
+2. The corner speed follows from the lateral grip, `v² · curvature = grip · g`.
+3. A backward pass limits the speed by braking and a forward pass by acceleration. Both share the grip with cornering through the friction ellipse. Drag and slope act on both; acceleration is also limited by the weight on the driven wheels, power, mass and rolling resistance. The [slope](#road-slope) is used unless it is marked as unreliable or still being checked. Without a network that includes an unverified one, and the details say so.
+
+**Unknown stretches** are recording gaps, tunnels, standstills, rows with estimated or faulty data, and places where gyro and GPS disagree by more than 25° over 100 m. They have no limit and are never taken as straight. The simulated car enters and leaves them at the recorded speed, or slower where the limit demands it, and passes them as recorded. So it also stops wherever the driver stopped, and near a stop the limit means "could still stop there".
+
+**Estimated values**, all marked as such in the details:
+
+| Value | Source |
+| :--- | :--- |
+| Drag coefficient | The catalog, else the catalog median of the body type (0.29 to 0.40) |
+| Frontal area | 85% of width × height of a common car of the body type (1.82 to 3.33 m²) |
+| Driveline efficiency | FWD 0.875, RWD 0.825, AWD 0.775: middle of the losses given by [Motor1](https://www.motor1.com/features/790569/what-is-drivetrain-loss/) |
+| Rolling resistance | 0.0125: middle of the range in Gillespie, *Fundamentals of Vehicle Dynamics* |
+| Center of gravity, wheelbase, weight per axle | Typical of the body type, as for the load transfer |
+
+**Known limits:**
+
+- **Corner speed error:** on synthetic roads with corners of 15 to 150 m, 4 to 6 m of drifting GPS error, and gyro noise of 0.9 °/s with an offset of 0.3 °/s, 95% of the corner speeds were within 7% of the truth when driven at 36 km/h, and within 12% at 14 km/h. It has not been checked against a measured road.
+- **The line is the recorded one**, not the best one. Corners cut or taken wide change the result.
+- **Ideal car:** every tyre reaches the grip, brakes are never the limit, and there are no gear changes, torque limits, turbo lag or reaction time. Bank, bumps and crests are ignored.
+- **The grip is the value you choose**, the same for the whole route.
 
 ---
 
@@ -392,6 +427,7 @@ src/
 │   ├── slopeValidation.ts       # Road slope against terrain heights: shift, errors & plausibility
 │   ├── reportData.ts            # What a trip report may contain, without the hidden ends
 │   ├── ghostSync.ts             # Shared road of two trips & time/speed difference on it
+│   ├── limitSpeed.ts            # Highest speed the car could hold along the route (physical & mode limits)
 │   ├── soa.ts                   # Zero-copy TelemetryTrackSoA TypedArrays & getTransferables()
 │   └── interpolator.ts          # 60+ FPS Fritsch-Carlson Hermite & shortest-angle interpolator
 ├── workers/
@@ -425,6 +461,8 @@ src/
 │   ├── ghostCar.ts              # Loads the ghost and moves its car, route and panel
 │   ├── ghostPanel.ts            # Ghost section, HUD row and clickable difference chart
 │   ├── ghostLabels.ts           # The comparison in words
+│   ├── limitSpeed.ts            # Asks for the limit again when something changes & plays it as the ghost
+│   ├── limitSpeedPanel.ts       # Margin section, and a dialog with the chart, corners & assumptions
 │   ├── ghostRoute.ts            # Route of the ghost on the map
 │   ├── savedTrips.ts            # Saves the trip on screen and opens saved ones
 │   ├── savedTripLabels.ts       # A saved trip in words
@@ -476,4 +514,5 @@ All modules downstream of `src/core/calibration.ts` operate strictly in SI (`m`,
 - [x] **Phase 6.3:** Ghost car: a second trip on the same road, with its time and speed difference.
 - [x] **Phase 8.3:** Trips saved in the browser.
 - [x] **Phase 8.4:** Trip report to print or share, with the start and end hidden.
+- [x] **Phase 8.7:** Simulated speed limit of the car along the recorded route.
 - [x] **Phase 4.5:** Real 3D car models (`.glb`) by car and body style, with the simple car as fallback.
