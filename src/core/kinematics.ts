@@ -20,7 +20,7 @@ const MIN_GPS_YAW_DISP_M = 0.2;
 const MAX_PLAUSIBLE_GPS_MS = 260 / 3.6;
 /** After this long without a fix, the next one starts a new stretch. */
 const MAX_FIX_PAUSE_SEC = 1.0;
-/** A contradicted stretch of up to this many fixes (30 s at 5 Hz) is dropped whole, not trimmed. */
+/** A contradicted stretch with up to this many fixes on the move (30 s at 5 Hz) is dropped whole. */
 const MAX_DISPLACED_FIXES = 150;
 /** Below this speed, position changes are GPS jitter and add no distance. */
 const MIN_DISTANCE_SPEED_KMH = 2.0;
@@ -138,7 +138,7 @@ function isReachable(from: GpsFix | undefined, to: GpsFix | undefined): boolean 
  * are trusted first, those with the most driving ahead, then the short ones, longest first. So
  * neither a wrong first fix nor a wrong position held while parked condemns the rest of the trip.
  * A fix is kept if it can be reached from the trusted fix before it and can reach the one after it.
- * A short or standing stretch with any fix that fails this is displaced, and is dropped whole.
+ * A stretch with little driving in it and any fix that fails this is displaced, and dropped whole.
  */
 export function dropImpossibleFixes<T extends CalibratedSampleIso>(samples: readonly T[]): T[] {
   const fixes: GpsFix[] = [];
@@ -188,7 +188,7 @@ export function dropImpossibleFixes<T extends CalibratedSampleIso>(samples: read
       }
     }
     const contradicted = reachable.length < size(stretch);
-    if (contradicted && (size(stretch) <= MAX_DISPLACED_FIXES || moving === 0)) continue;
+    if (contradicted && (size(stretch) <= MAX_DISPLACED_FIXES || moving <= MAX_DISPLACED_FIXES)) continue;
     for (const k of reachable) trusted[k] = true;
   }
 

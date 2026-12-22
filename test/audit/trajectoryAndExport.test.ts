@@ -169,11 +169,13 @@ describe('A-16 displaced fixes', () => {
     expect(keptFix(track, 200 + Math.floor(rows / 2))).toBe(false);
   });
 
-  it('drops wrong first fixes that last until 5 s after moving off', () => {
-    // 10 s parked, then driving; the first 15 s of fixes are 100 m off
-    const { summaryM } = distances(600, (i) => ({
-      ...drive(Math.max(0, i - 50), i < 75),
-      speed_kmh: i < 50 ? 0 : 36,
+  it.each([
+    ['10 s', 50],
+    ['60 s', 300],
+  ])('drops wrong first fixes after %s parked that last until 5 s after moving off', (_, parked) => {
+    const { summaryM } = distances(parked + 550, (i) => ({
+      ...drive(Math.max(0, i - parked), i < parked + 25),
+      speed_kmh: i < parked ? 0 : 36,
     }));
     expect(Math.abs(summaryM - 1098)).toBeLessThan(4);
   });
