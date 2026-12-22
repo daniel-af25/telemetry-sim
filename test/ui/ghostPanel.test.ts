@@ -1,0 +1,110 @@
+/**
+ * Issue #18: what the user reads about the ghost (`src/ui/ghostLabels.ts`) and where a click on the
+ * chart leads (`src/ui/ghostPanel.ts`).
+ *
+ * Run:
+ *   npx vitest run test/ui/ghostPanel.test.ts
+ */
+import { describe, expect, it } from 'vitest';
+import { alignTrips, createGhostComparison } from '../../src/core/ghostSync.ts';
+import type { TelemetryPipelineSummary } from '../../src/core/pipeline.ts';
+import {
+  describeGrade,
+  describeSharedRoad,
+  describeSpeedDifference,
+  describeTimeDifference,
+  describeTotal,
+  formatSeconds,
+} from '../../src/ui/ghostLabels.ts';
+import { profileIndexAt, profileRangeSec, profileShareAt } from '../../src/ui/ghostPanel.ts';
+import { driveTrip, makeRoad } from '../fixtures/ghostTrips.ts';
+
+describe('the comparison in words', () => {
+  it('says who is ahead: a positive difference means that the main car took longer', () => {
+    expect(describeTimeDifference(2.31)).toBe('Fantasma 2,3 s à frente');
+    expect(describeTimeDifference(-2.31)).toBe('Fantasma 2,3 s atrás');
+    expect(describeTimeDifference(-0.04)).toBe('Lado a lado');
+    expect(describeTotal(12)).toBe('fantasma 12,0 s mais rápido');
+    expect(describeTotal(-65.2)).toBe('fantasma 1 min 05 s mais lento');
+    expect(describeTotal(0)).toBe('o mesmo tempo');
+  });
+
+  it('agrees with a ghost that really is faster', () => {
+    const road = makeRoad([[0, 0], [2000, 0]]);
+    const main = driveTrip(road);
+    const ghost = driveTrip(road, { pace: 1.1 });
+    const comparison = createGhostComparison(
+      main.track,
+      ghost.track,
+      alignTrips(main.track, ghost.track),
+    );
+    const difference = comparison.at(100);
+    expect(describeTimeDifference(difference.timeSec)).toMatch(/^Fantasma 9,\d s à frente$/);
+    expect(describeSpeedDifference(difference.speedMs)).toMatch(/km\/h mais rápido/);
+    expect(describeTotal(comparison.totalTimeSec)).toMatch(/mais rápido$/);
+  });
+
+  it('compares the speeds', () => {
+    expect(describeSpeedDifference(-2)).toBe('Fantasma 7 km/h mais rápido neste ponto');
+    expect(describeSpeedDifference(2)).toBe('Fantasma 7 km/h mais lento neste ponto');
+    expect(describeSpeedDifference(0.1)).toBe('Mesma velocidade neste ponto');
+  });
+
+  it('writes times and distances', () => {
+    expect(formatSeconds(59.94)).toBe('59,9 s');
+    expect(formatSeconds(59.96)).toBe('1 min 00 s');
+    expect(formatSeconds(-125)).toBe('2 min 05 s');
+    expect(describeSharedRoad(4570, 1)).toBe('4,6 km em comum');
+    expect(describeSharedRoad(4570, 2)).toBe('4,6 km em comum, em 2 troços');
+  });
+
+  it('marks provisional and missing grades', () => {
+    const summary = (isSufficientData: boolean, gradeWithheldReasons: string[] = []) =>
+      ({
+        isSufficientData,
+        finalScore: 92,
+        grade: 'A',
+        scoringVersion: 'v2.3',
+        dataQuality: { gradeWithheldReasons },
+      }) as unknown as TelemetryPipelineSummary;
+    expect(describeGrade(summary(true))).toBe('92/100 (A) · v2.3 · provisória');
+    expect(describeGrade(summary(false))).toBe('Sem nota (dados insuficientes)');
+    expect(describeGrade(summary(false, ['imu_dead']))).toBe('Sem nota (sensores)');
+  });
+});
+
+describe('chart positions', () => {
+  const profile = {
+    distM: Float64Array.of(0, 10, 20, 20, 30, 40),
+    mainSec: Float64Array.of(5, 6, 7, 50, 51, 53),
+    timeSec: Float64Array.of(0, 1, 2, 0, -3, -4),
+    movingTimeSec: Float64Array.of(0, 1, 2, 0, -6, 0),
+    starts: [0, 3],
+  };
+
+  it('finds the closest point to a click', () => {
+    expect(profile.mainSec[profileIndexAt(profile, 0)]).toBe(5);
+    expect(profile.mainSec[profileIndexAt(profile, 0.26)]).toBe(6);
+    expect(profile.mainSec[profileIndexAt(profile, 0.74)]).toBe(51);
+    expect(profile.mainSec[profileIndexAt(profile, 1)]).toBe(53);
+    expect(profile.mainSec[profileIndexAt(profile, 7)]).toBe(53);
+  });
+
+  it('is empty without shared road', () => {
+    const none = new Float64Array(0);
+    const empty = { distM: none, mainSec: none, timeSec: none, movingTimeSec: none, starts: [] };
+    expect(profileIndexAt(empty, 0.5)).toBe(-1);
+    expect(profileShareAt(empty, 5)).toBe(0);
+  });
+
+  it('puts the current time where a click would lead to it', () => {
+    expect(profileShareAt(profile, 5)).toBe(0);
+    expect(profileShareAt(profile, 6.5)).toBeCloseTo(0.375);
+    expect(profileShareAt(profile, 50.5)).toBeCloseTo(0.625);
+    expect(profileShareAt(profile, 60)).toBe(1);
+  });
+
+  it('has the same scale up and down', () => {
+    expect(profileRangeSec(profile)).toBe(6);
+  });
+});

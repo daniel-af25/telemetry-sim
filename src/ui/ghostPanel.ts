@@ -1,0 +1,328 @@
+/**
+ * The interface of the ghost: a section of the side panel to load, hide and remove the second trip
+ * and see both grades, and a row of the HUD with the current difference and its chart along the
+ * shared road. CSV strings are only assigned as `textContent`.
+ *
+ * Tests:
+ *   npx vitest run test/ui/ghostPanel.test.ts
+ */
+import type { GhostComparison, GhostDifference, GhostProfile } from '../core/ghostSync.ts';
+import type { AppState } from '../state/appStore.ts';
+import {
+  describeGrade,
+  describeSharedRoad,
+  describeSpeedDifference,
+  describeTimeDifference,
+  describeTotal,
+  formatSeconds,
+  NO_SHARED_ROAD,
+} from './ghostLabels.ts';
+import { GHOST_COLOR } from './ghostRoute.ts';
+
+const MOVING_COLOR = '#d97706';
+const CHART_HEIGHT = 58;
+const CHART_PAD_Y = 6;
+
+function lastAtOrBelow(values: Float64Array, target: number): number {
+  let lo = 0;
+  let hi = values.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >>> 1;
+    if ((values[mid] ?? 0) <= target) lo = mid;
+    else hi = mid - 1;
+  }
+  return lo;
+}
+
+/** The point of the chart at a share (0 to 1) of its width, or -1 when it is empty. */
+export function profileIndexAt({ distM }: GhostProfile, share: number): number {
+  if (distM.length === 0) return -1;
+  const target = Math.max(0, Math.min(1, share)) * (distM[distM.length - 1] ?? 0);
+  const before = lastAtOrBelow(distM, target);
+  const after = Math.min(distM.length - 1, before + 1);
+  return target - (distM[before] ?? 0) <= (distM[after] ?? 0) - target ? before : after;
+}
+
+/** Where a time of the main trip is on the chart (0 to 1). Only valid on a shared stretch. */
+export function profileShareAt({ distM, mainSec }: GhostProfile, sec: number): number {
+  const total = distM[distM.length - 1] ?? 0;
+  if (total <= 0) return 0;
+  const i = lastAtOrBelow(mainSec, sec);
+  const d0 = distM[i] ?? 0;
+  const t0 = mainSec[i] ?? 0;
+  if (i + 1 >= distM.length || sec <= t0) return d0 / total;
+  return (
+    (d0 + (((distM[i + 1] ?? 0) - d0) * (sec - t0)) / ((mainSec[i + 1] ?? 0) - t0)) / total
+  );
+}
+
+/** The same scale up and down, so that the middle is always "side by side". */
+export function profileRangeSec({ timeSec, movingTimeSec }: GhostProfile): number {
+  let range = 1;
+  for (const values of [timeSec, movingTimeSec]) {
+    for (const value of values) range = Math.max(range, Math.abs(value));
+  }
+  return range;
+}
+
+function el<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  className?: string,
+  text?: string,
+): HTMLElementTagNameMap[K] {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+function setText(node: HTMLElement, text: string): void {
+  if (node.textContent !== text) node.textContent = text;
+}
+
+function drawChart(canvas: HTMLCanvasElement, width: number, profile: GhostProfile): void {
+  const ratio = Math.min(2.5, Math.max(1, window.devicePixelRatio || 1));
+  canvas.width = Math.round(width * ratio);
+  canvas.height = Math.round(CHART_HEIGHT * ratio);
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+
+  const { distM, timeSec, movingTimeSec, starts } = profile;
+  const total = distM[distM.length - 1] ?? 0;
+  if (total <= 0) return;
+  const middle = CHART_HEIGHT / 2;
+  const scaleY = (middle - CHART_PAD_Y) / profileRangeSec(profile);
+  const xOf = (i: number): number => ((distM[i] ?? 0) / total) * width;
+
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = 'rgba(148, 163, 184, 0.45)';
+  ctx.beginPath();
+  ctx.moveTo(0, middle);
+  ctx.lineTo(width, middle);
+  // The comparison starts again at zero here
+  for (const start of starts.slice(1)) {
+    ctx.moveTo(xOf(start), 0);
+    ctx.lineTo(xOf(start), CHART_HEIGHT);
+  }
+  ctx.stroke();
+
+  const drawLine = (values: Float64Array, color: string, dash: number[]): void => {
+    ctx.beginPath();
+    values.forEach((value, i) => {
+      // The ghost ahead is up
+      const y = middle - value * scaleY;
+      if (starts.includes(i)) ctx.moveTo(xOf(i), y);
+      else ctx.lineTo(xOf(i), y);
+    });
+    ctx.lineWidth = 2;
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = color;
+    ctx.setLineDash(dash);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  };
+  drawLine(movingTimeSec, MOVING_COLOR, [4, 3]);
+  drawLine(timeSec, GHOST_COLOR, []);
+}
+
+export interface GhostPanelCallbacks {
+  onFile(csvText: string, fileName: string): void;
+  onVisibleChange(visible: boolean): void;
+  onRemove(): void;
+  onSeek(mainSec: number): void;
+}
+
+export interface GhostPanel {
+  /** For the side panel. */
+  readonly section: HTMLElement;
+  /** For the HUD. */
+  readonly hudRow: HTMLElement;
+  syncState(state: Readonly<AppState>): void;
+  setComparison(comparison: GhostComparison | null): void;
+  /** Runs in every frame. */
+  update(mainSec: number, difference: GhostDifference): void;
+}
+
+export function createGhostPanel(callbacks: GhostPanelCallbacks): GhostPanel {
+  let comparison: GhostComparison | null = null;
+
+  // Section of the side panel
+  const section = el('section', 'panel-section ghost-section');
+  const fileInput = el('input', 'is-hidden');
+  fileInput.type = 'file';
+  fileInput.accept = '.csv,text/csv';
+  const hint = el('div', 'field-hint', 'Compara esta viagem com outra no mesmo percurso.');
+  const fileName = el('div', 'drop-zone__file ghost-section__file');
+  const gradeList = el('dl', 'ghost-grades');
+  const total = el('div', 'field-hint ghost-section__total');
+  const message = el('div', 'alert-banner alert-banner--error');
+  message.setAttribute('role', 'alert');
+  const button = (text: string, onClick: () => void): HTMLButtonElement => {
+    const node = el('button', 'preset-btn', text);
+    node.type = 'button';
+    node.addEventListener('click', onClick);
+    return node;
+  };
+  const loadBtn = button('Carregar segunda viagem', () => fileInput.click());
+  let visible = true;
+  const visibleBtn = button('Ocultar', () => callbacks.onVisibleChange(!visible));
+  const removeBtn = button('Remover', () => callbacks.onRemove());
+  const buttons = el('div', 'preset-row');
+  buttons.append(loadBtn, visibleBtn, removeBtn);
+  section.append(
+    el('h2', 'panel-heading', 'VIAGEM FANTASMA'),
+    hint,
+    fileName,
+    gradeList,
+    total,
+    buttons,
+    message,
+    fileInput,
+  );
+
+  fileInput.addEventListener('change', () => {
+    const file = fileInput.files?.[0];
+    // The same file can be chosen again
+    fileInput.value = '';
+    if (file) void file.text().then((text) => callbacks.onFile(text, file.name));
+  });
+
+  // Row of the HUD
+  const hudRow = el('section', 'ghost-row glass-panel is-hidden');
+  hudRow.setAttribute('aria-label', 'Comparação com a viagem fantasma');
+  const readout = el('div', 'ghost-row__readout');
+  const timeText = el('div', 'ghost-row__time tabular-nums');
+  const movingText = el('div', 'ghost-row__detail tabular-nums');
+  const speedText = el('div', 'ghost-row__detail tabular-nums');
+  readout.append(timeText, movingText, speedText);
+
+  const chart = el('div', 'ghost-chart');
+  chart.title = 'Diferença de tempo ao longo do troço comum. Clicar salta para esse ponto.';
+  const canvas = el('canvas', 'ghost-chart__canvas');
+  const playhead = el('div', 'ghost-chart__line ghost-chart__line--now');
+  const crosshair = el('div', 'ghost-chart__line is-hidden');
+  const upLabel = el('span', 'ghost-chart__label ghost-chart__label--up');
+  const downLabel = el('span', 'ghost-chart__label ghost-chart__label--down');
+  chart.append(canvas, playhead, crosshair, upLabel, downLabel);
+  const legend = el('div', 'ghost-chart__legend');
+  const legendItem = (color: string, text: string): HTMLElement => {
+    const item = el('span', 'ghost-chart__key', text);
+    item.style.setProperty('--key-color', color);
+    return item;
+  };
+  const pointed = el('span', 'ghost-chart__pointed tabular-nums');
+  legend.append(
+    legendItem(GHOST_COLOR, 'com paragens'),
+    legendItem(MOVING_COLOR, 'sem paragens'),
+    pointed,
+  );
+  const plot = el('div', 'ghost-row__plot');
+  plot.append(chart, legend);
+  hudRow.append(readout, plot);
+
+  const indexAt = (event: MouseEvent): number => {
+    const box = chart.getBoundingClientRect();
+    if (!comparison || box.width <= 0) return -1;
+    return profileIndexAt(comparison.profile, (event.clientX - box.left) / box.width);
+  };
+  chart.addEventListener('click', (event) => {
+    const sec = comparison?.profile.mainSec[indexAt(event)];
+    if (sec !== undefined) callbacks.onSeek(sec);
+  });
+  chart.addEventListener('pointermove', (event) => {
+    const profile = comparison?.profile;
+    const i = indexAt(event);
+    if (!profile || i < 0) return;
+    const distM = profile.distM[i] ?? 0;
+    crosshair.style.left = `${(distM / (profile.distM[profile.distM.length - 1] || 1)) * 100}%`;
+    crosshair.classList.remove('is-hidden');
+    pointed.textContent =
+      `${(distM / 1000).toFixed(1).replace('.', ',')} km: ` +
+      `${describeTimeDifference(profile.timeSec[i] ?? 0)} ` +
+      `(sem paragens: ${describeTimeDifference(profile.movingTimeSec[i] ?? 0)})`;
+  });
+  chart.addEventListener('pointerleave', () => {
+    crosshair.classList.add('is-hidden');
+    pointed.textContent = '';
+  });
+
+  let drawnWidth = 0;
+  function redraw(): void {
+    drawnWidth = Math.round(chart.clientWidth);
+    if (comparison && drawnWidth > 0) drawChart(canvas, drawnWidth, comparison.profile);
+  }
+  new ResizeObserver(() => {
+    if (Math.round(chart.clientWidth) !== drawnWidth) redraw();
+  }).observe(chart);
+
+  function syncState({ ghostCar, summary, vehicleSpecs }: Readonly<AppState>): void {
+    const { trip, isLoading } = ghostCar;
+    visible = ghostCar.visible;
+    hint.classList.toggle('is-hidden', trip !== null);
+    fileName.textContent = trip?.fileName ?? '';
+    fileName.classList.toggle('is-hidden', !trip);
+    loadBtn.disabled = summary === null;
+    loadBtn.title = summary === null ? 'Carregar primeiro a viagem principal' : '';
+    loadBtn.textContent = isLoading ? 'A comparar...' : trip ? 'Trocar' : 'Carregar segunda viagem';
+    visibleBtn.textContent = visible ? 'Ocultar' : 'Mostrar';
+    visibleBtn.classList.toggle('is-hidden', !trip);
+    removeBtn.classList.toggle('is-hidden', !trip && !isLoading);
+    removeBtn.textContent = trip ? 'Remover' : 'Cancelar';
+    message.textContent = ghostCar.message ?? '';
+    message.classList.toggle('is-hidden', ghostCar.message === null);
+    hudRow.classList.toggle('is-hidden', !trip || !visible || !comparison);
+
+    gradeList.replaceChildren();
+    gradeList.classList.toggle('is-hidden', !trip);
+    if (trip && summary && vehicleSpecs) {
+      for (const [name, trips, specs] of [
+        ['Principal', summary, vehicleSpecs],
+        ['Fantasma', trip.summary, trip.vehicleSpecs],
+      ] as const) {
+        const driver = name === 'Fantasma' ? trip.driverName : null;
+        const car = `${specs.name}, carga ${Math.round(specs.payloadKg)} kg`;
+        gradeList.append(
+          el('dt', undefined, name),
+          // Until the ghost is graded with the same limits, its grade cannot be compared
+          el('dd', undefined, isLoading ? 'A reavaliar...' : describeGrade(trips)),
+          el('dd', 'field-hint', driver ? `${driver} · ${car}` : car),
+        );
+      }
+    }
+  }
+
+  function setComparison(next: GhostComparison | null): void {
+    comparison = next;
+    pointed.textContent = '';
+    crosshair.classList.add('is-hidden');
+    total.classList.toggle('is-hidden', !next);
+    if (!next) return;
+    total.textContent =
+      `${describeSharedRoad(next.sharedDistM, next.profile.starts.length)}: ` +
+      `${describeTotal(next.totalTimeSec)}; sem paragens, ` +
+      `${describeTotal(next.totalMovingTimeSec)}. As notas são das viagens completas.`;
+    const range = formatSeconds(profileRangeSec(next.profile));
+    upLabel.textContent = `▲ fantasma à frente (${range})`;
+    downLabel.textContent = `▼ fantasma atrás (${range})`;
+    redraw();
+  }
+
+  function update(mainSec: number, difference: GhostDifference): void {
+    const shared = difference.stretch >= 0;
+    hudRow.classList.toggle('is-apart', !shared);
+    playhead.classList.toggle('is-hidden', !shared);
+    if (!shared || !comparison) {
+      setText(timeText, NO_SHARED_ROAD);
+      setText(movingText, '');
+      setText(speedText, '');
+      return;
+    }
+    setText(timeText, describeTimeDifference(difference.timeSec));
+    setText(movingText, `Sem paragens: ${describeTimeDifference(difference.movingTimeSec)}`);
+    setText(speedText, describeSpeedDifference(difference.speedMs));
+    playhead.style.left = `${profileShareAt(comparison.profile, mainSec) * 100}%`;
+  }
+
+  return { section, hudRow, syncState, setComparison, update };
+}
