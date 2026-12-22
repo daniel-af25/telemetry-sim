@@ -16,6 +16,20 @@ export interface GradingSettings {
   calibrationMode: CalibrationMode;
 }
 
+/** A car picked from the catalog. */
+export interface SelectedVehicle {
+  id: number;
+  name: string;
+}
+
+/** What the user set for one trip. A saved trip brings it along. */
+export interface TripChoices {
+  /** `null` takes the car of the CSV. */
+  vehicle: SelectedVehicle | null;
+  /** `null` takes the payload of the CSV. */
+  payloadKg: number | null;
+}
+
 export interface TripRequest extends GradingSettings {
   csvText: string;
   vehicleId: number | undefined;
@@ -26,6 +40,11 @@ export interface TripRequest extends GradingSettings {
 export interface AcceptedTrip {
   /** `null` when the trip on screen was graded again. */
   newTrip: { fileName: string; vehicleDropped: boolean } | null;
+  csvText: string;
+  /** The car the user selected, or `null` when it came from the CSV. */
+  vehicle: SelectedVehicle | null;
+  /** A saved trip brought another car than the one selected before. */
+  vehicleReplaced: boolean;
   /** The payload the user typed, or `null` when it came from the CSV. */
   payloadKg: number | null;
   /** The calibration that was asked for. The choice of the user may have changed since. */
@@ -33,10 +52,15 @@ export interface AcceptedTrip {
 }
 
 export interface TripRequests {
-  /** A file replaces the trip on screen only once the worker accepts it. */
-  openFile(csvText: string, fileName: string): void;
-  selectVehicle(vehicleId: number | undefined): void;
+  /**
+   * A file replaces the trip on screen only once the worker accepts it. `choices` are those of a
+   * saved trip, and replace any car or payload set before.
+   */
+  openFile(csvText: string, fileName: string, choices?: TripChoices): void;
+  selectVehicle(vehicleId: number | undefined, name?: string): void;
   setPayload(payloadKg: number): void;
+  /** The latest car and payload for the trip on screen, also while another one loads. */
+  shownChoices(): TripChoices;
   /** What to send to the worker, or `null` without a trip. It replaces the previous request. */
   start(requestId: string): TripRequest | null;
   isActive(requestId: string): boolean;
@@ -57,9 +81,9 @@ export function createTripRequests(getSettings: () => GradingSettings): TripRequ
     csvText: string;
     fileName: string;
     previousPayloadKg: number | null;
-    previousVehicleId: number | undefined;
+    previousVehicle: SelectedVehicle | null;
   } | null = null;
-  let vehicleId: number | undefined;
+  let vehicle: SelectedVehicle | null = null;
   let payloadKg: number | null = null;
   let activeRequestId: string | null = null;
   /** Settings of the latest request, and of the request that produced the trip on screen. */
@@ -69,41 +93,48 @@ export function createTripRequests(getSettings: () => GradingSettings): TripRequ
 
   function settingsKey(): string {
     const { tripMode, surfaceGrip, calibrationMode } = getSettings();
-    return JSON.stringify([tripMode, surfaceGrip, calibrationMode, vehicleId ?? null, payloadKg]);
+    return JSON.stringify([tripMode, surfaceGrip, calibrationMode, vehicle?.id ?? null, payloadKg]);
   }
 
   function abort(): void {
     activeRequestId = null;
     if (!pendingFile) return;
     payloadKg = pendingFile.previousPayloadKg;
-    vehicleId = pendingFile.previousVehicleId;
+    vehicle = pendingFile.previousVehicle;
     pendingFile = null;
   }
 
   return {
-    openFile(csvText, fileName) {
+    openFile(csvText, fileName, choices) {
       pendingFile = {
         csvText,
         fileName,
         previousPayloadKg: pendingFile ? pendingFile.previousPayloadKg : payloadKg,
-        previousVehicleId: pendingFile ? pendingFile.previousVehicleId : vehicleId,
+        previousVehicle: pendingFile ? pendingFile.previousVehicle : vehicle,
       };
       // The payload of the new CSV counts until the user edits it
-      payloadKg = null;
+      payloadKg = choices?.payloadKg ?? null;
       // A car selected for the trip on screen does not carry over to another one
-      if (shownCsvText !== null) vehicleId = undefined;
+      if (choices) vehicle = choices.vehicle;
+      // Before the first trip there is none, and the car of a saved trip that never showed is gone
+      else vehicle = shownCsvText === null ? pendingFile.previousVehicle : null;
     },
 
     // A choice made while a file loads also stands if that file is refused
-    selectVehicle(nextVehicleId) {
-      vehicleId = nextVehicleId;
-      if (pendingFile) pendingFile.previousVehicleId = nextVehicleId;
+    selectVehicle(vehicleId, name = '') {
+      vehicle = vehicleId === undefined ? null : { id: vehicleId, name };
+      if (pendingFile) pendingFile.previousVehicle = vehicle;
     },
 
     setPayload(nextPayloadKg) {
       payloadKg = nextPayloadKg;
       if (pendingFile) pendingFile.previousPayloadKg = nextPayloadKg;
     },
+
+    shownChoices: () =>
+      pendingFile
+        ? { vehicle: pendingFile.previousVehicle, payloadKg: pendingFile.previousPayloadKg }
+        : { vehicle, payloadKg },
 
     start(requestId) {
       const csvText = pendingFile?.csvText ?? shownCsvText;
@@ -113,7 +144,14 @@ export function createTripRequests(getSettings: () => GradingSettings): TripRequ
       requestedSettings = settingsKey();
       const { tripMode, surfaceGrip, calibrationMode } = getSettings();
       requestedCalibration = calibrationMode;
-      return { csvText, vehicleId, payloadKg, tripMode, surfaceGrip, calibrationMode };
+      return {
+        csvText,
+        vehicleId: vehicle?.id,
+        payloadKg,
+        tripMode,
+        surfaceGrip,
+        calibrationMode,
+      };
     },
 
     isActive: (requestId) => requestId === activeRequestId,
@@ -123,13 +161,24 @@ export function createTripRequests(getSettings: () => GradingSettings): TripRequ
       activeRequestId = null;
       shownSettings = requestedSettings;
       const calibrationMode = requestedCalibration;
-      if (!pendingFile) return { newTrip: null, payloadKg, calibrationMode };
+      if (!pendingFile) {
+        return {
+          newTrip: null,
+          csvText: shownCsvText ?? '',
+          vehicle,
+          vehicleReplaced: false,
+          payloadKg,
+          calibrationMode,
+        };
+      }
 
-      const { csvText, fileName, previousVehicleId } = pendingFile;
+      const { csvText, fileName, previousVehicle } = pendingFile;
       shownCsvText = csvText;
       pendingFile = null;
-      const vehicleDropped = previousVehicleId !== undefined && vehicleId === undefined;
-      return { newTrip: { fileName, vehicleDropped }, payloadKg, calibrationMode };
+      const vehicleDropped = previousVehicle !== null && vehicle === null;
+      const newTrip = { fileName, vehicleDropped };
+      const vehicleReplaced = vehicle !== null && vehicle.id !== previousVehicle?.id;
+      return { newTrip, csvText, vehicle, vehicleReplaced, payloadKg, calibrationMode };
     },
 
     refuse(requestId) {
@@ -147,11 +196,17 @@ export function createTripRequests(getSettings: () => GradingSettings): TripRequ
 
 export interface GhostRequest extends GradingSettings {
   csvText: string;
+  vehicleId: number | undefined;
+  /** `null` takes the payload of the CSV. */
+  payloadKg: number | null;
 }
 
 export interface GhostRequests {
-  /** A file replaces the ghost on screen only once the worker accepts it. */
-  openFile(csvText: string, fileName: string): void;
+  /**
+   * A file replaces the ghost on screen only once the worker accepts it. Without the `choices` of a
+   * saved trip it takes the car and payload of its CSV.
+   */
+  openFile(csvText: string, fileName: string, choices?: TripChoices): void;
   /** The main trip has other positions now, so the ghost must be compared with it again. */
   mainTripChanged(): void;
   /**
@@ -161,7 +216,9 @@ export interface GhostRequests {
   start(requestId: string): GhostRequest | null;
   isActive(requestId: string): boolean;
   /** `null` when the answer is not for the active request. */
-  accept(requestId: string): { fileName: string; isNew: boolean } | null;
+  accept(
+    requestId: string,
+  ): { fileName: string; vehicle: SelectedVehicle | null; isNew: boolean } | null;
   /**
    * `null` when the error is not from the active request. `removed`: it was about the ghost on
    * screen, which is gone. Otherwise a new file was refused, and the ghost on screen stays.
@@ -172,7 +229,7 @@ export interface GhostRequests {
   abort(): void;
 }
 
-interface GhostFile {
+interface GhostFile extends TripChoices {
   csvText: string;
   fileName: string;
 }
@@ -197,8 +254,8 @@ export function createGhostRequests(getSettings: () => GradingSettings): GhostRe
   }
 
   return {
-    openFile(csvText, fileName) {
-      pending = { csvText, fileName };
+    openFile(csvText, fileName, choices = { vehicle: null, payloadKg: null }) {
+      pending = { csvText, fileName, ...choices };
       active = null;
     },
 
@@ -213,7 +270,14 @@ export function createGhostRequests(getSettings: () => GradingSettings): GhostRe
       if (active ? active.key === key : !pending && shownKey === key) return null;
       active = { requestId, key };
       const { tripMode, surfaceGrip, calibrationMode } = getSettings();
-      return { csvText: file.csvText, tripMode, surfaceGrip, calibrationMode };
+      return {
+        csvText: file.csvText,
+        vehicleId: file.vehicle?.id,
+        payloadKg: file.payloadKg,
+        tripMode,
+        surfaceGrip,
+        calibrationMode,
+      };
     },
 
     isActive: (requestId) => requestId === active?.requestId,
@@ -224,7 +288,7 @@ export function createGhostRequests(getSettings: () => GradingSettings): GhostRe
       shown = pending ?? shown;
       shownKey = active.key;
       abort();
-      return shown && { fileName: shown.fileName, isNew };
+      return shown && { fileName: shown.fileName, vehicle: shown.vehicle, isNew };
     },
 
     refuse(requestId) {

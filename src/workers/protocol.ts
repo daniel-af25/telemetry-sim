@@ -63,6 +63,8 @@ export interface ProcessGhostCsvRequest {
   type: 'PROCESS_GHOST_CSV';
   requestId: string;
   csvText: string;
+  /** The car a saved trip was saved with. */
+  vehicleId?: number;
   mainRoute: RouteTrack;
   options?: WorkerPipelineOptions;
 }

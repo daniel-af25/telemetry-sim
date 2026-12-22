@@ -6,7 +6,24 @@
  */
 import { describe, expect, it } from 'vitest';
 import { resolveVehicleSpecs } from '../../src/core/vehicleSpecs.ts';
-import { describeVehicleSources } from '../../src/ui/vehicleSources.ts';
+import { describeMissingCar, describeVehicleSources } from '../../src/ui/vehicleSources.ts';
+
+describe('describeMissingCar', () => {
+  const chosen = { id: 7, name: 'Audi A3' };
+
+  it('says nothing when the chosen car was used, or none was chosen', () => {
+    const used = resolveVehicleSpecs({ id: 7, make: 'Audi', model: 'A3' });
+    expect(describeMissingCar(chosen, used)).toBeNull();
+    expect(describeMissingCar(null, used)).toBeNull();
+  });
+
+  it('names both cars when the catalog lacks it, or has another car under its number', () => {
+    const fromCsv = resolveVehicleSpecs(null, null, null, { name: 'CSV Car' });
+    expect(describeMissingCar(chosen, fromCsv)).toMatch(/Audi A3.*CSV Car/);
+    const other = resolveVehicleSpecs({ id: 7, make: 'Fiat', model: 'Panda' });
+    expect(describeMissingCar(chosen, other)).toMatch(/Audi A3.*Fiat Panda/);
+  });
+});
 
 describe('describeVehicleSources', () => {
   it('names the source of mass, power and geometry', () => {

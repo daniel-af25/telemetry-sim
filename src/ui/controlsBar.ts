@@ -109,6 +109,8 @@ export interface ControlsBarController {
   setCatalogError(message: string): void;
   setLoadedFileName(fileName: string): void;
   setMapStatus(status: MapStatus): void;
+  /** Applies a grip or payload that is still being typed. */
+  flushEdits(): void;
   dispose(): void;
 }
 
@@ -321,14 +323,18 @@ export function createControlsBar(
   const errorBanner = el('div', 'alert-banner alert-banner--error is-hidden');
   uploadSection.append(dropZone, errorBanner);
 
+  /** An edit still held back belongs to the trip on screen, not to one that is opened next. */
+  function flushEdits(): void {
+    gripEdit.flush();
+    payloadField.flush();
+  }
+
   const handleFile = (file: File | undefined) => {
     if (!file) return;
     const reader = new FileReader();
     reader.onload = () => {
       if (typeof reader.result === 'string') {
-        // An edit still held back belongs to the trip on screen, not to this file
-        gripEdit.flush();
-        payloadField.flush();
+        flushEdits();
         callbacks.onCsvFileLoaded(reader.result, file.name);
       }
     };
@@ -1143,6 +1149,7 @@ export function createControlsBar(
 
   function setSelectedVehicleLabel(label: string | null): void {
     if (label) {
+      searchMeta.textContent = 'Carro da viagem guardada';
       searchInput.value = label;
       clearVehicleBtn.classList.remove('is-hidden');
     } else {
@@ -1208,6 +1215,7 @@ export function createControlsBar(
     setCatalogError,
     setLoadedFileName,
     setMapStatus,
+    flushEdits,
     dispose,
   };
 }
