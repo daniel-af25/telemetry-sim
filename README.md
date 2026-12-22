@@ -41,6 +41,7 @@ https://github.com/user-attachments/assets/06fbfd61-6547-4625-a162-fbc65d86253c
 | **Ghost Car** | A second trip on the same road, as a translucent car with its own model, with the time and speed difference at each place, a clickable chart along the shared road and both grades (see [Ghost Car](#ghost-car)). |
 | **Trip Comparison** | Two to six trips side by side: grade, pillars and incidents in total, and time, speed and grip on each corner and straight of the road they share (see [Trip Comparison](#trip-comparison)). |
 | **Saved Trips** | Trips are saved in the browser when you ask, and open again without the CSV, as the main trip or as the ghost (see [Saved Trips](#saved-trips)). |
+| **Trip Report** | A report of one or two A4 pages to print, save as PDF or share as one offline file, without the start and end of the route (see [Trip Report](#trip-report)). |
 | **Video Export** | Native 30 FPS **WebM video recorder** with embedded telemetry HUD watermark. |
 
 ---
@@ -211,6 +212,21 @@ These numbers come from synthetic trips. They have not been checked with real tr
 
 ---
 
+## Trip Report
+
+**Criar relatório…** in the side panel opens a preview with the privacy options. **Imprimir** prints it, also to PDF, and **Guardar ficheiro** saves the same page as one `.html` file that needs no network and has no scripts. It has the grade with its version, the pillars, the limits, the main values, the incidents (at most 24, with the number of missing ones), drawings of the route, speed, grip use and G-G, the car with the source of its values, and the data-quality conclusion. It can be read in black and white.
+
+By default the report protects the places where the trip starts and ends:
+
+- **What is hidden:** the driver's name, the time of day, and every part of the route in a zone around both ends, also when the trip passes there on the way. The zone is a circle whose centre is moved away from the place at random, so its edge is 200 to 500 m from the place, and it is then rounded outwards to a grid of about 100 m. One trip always gets the same zones, whatever its calibration, and a wider zone is moved away from the narrower one, so several reports of one trip say no more than the narrowest. Only where GPS was missing at an end can the calibration move the extra zone around the estimated place.
+- **What the values refer to:** distance, durations, peaks, incidents, times and charts are those of the shown part, with time counted from where it begins. Distance is rounded to 0.1 km and durations to a minute. Grade, pillars and data quality are those of the whole trip, so the pillars are rounded to 5 and the quality reasons have no numbers.
+- **The drawing** is turned, and has no coordinates, map, scale or north arrow.
+- **Options:** hide more (up to 2 km), show everything, or show the driver's name. The preview then warns, and a report of the whole route says so at the top. Protection is on again each time the preview opens.
+
+**Limits:** the 200 m are the distance to the drawn route, not how closely someone can guess the place. One report of a round trip shows the hidden zone from two sides, which puts the place within about 150 m of the middle of the zone. For round trips choose 500 m to 1 km (within about 250 m) or 1 to 2 km (about 500 m). Someone who knows the area can still recognize the shape of a route. Stops on the way are not hidden. Reports of several trips that start or end at the same place can together locate it within a few tens of meters, even with a wider zone, so share only one of them. A trip that is too short to protect gets a report without the route, charts and incidents.
+
+---
+
 ## 3D Car Models
 
 The car on the map is a `.glb` model, chosen in this order:
@@ -353,6 +369,7 @@ src/
 │   ├── dataQuality.ts           # Report and conclusion on how far a trip can be trusted
 │   ├── kinematics.ts            # WGS84 <-> ENU projection, complementary yaw, tunnel loop-closure & trip distance
 │   ├── slopeValidation.ts       # Road slope against terrain heights: shift, errors & plausibility
+│   ├── reportData.ts            # What a trip report may contain, without the hidden ends
 │   ├── ghostSync.ts             # Shared road of two trips & time/speed difference on it
 │   ├── soa.ts                   # Zero-copy TelemetryTrackSoA TypedArrays & getTransferables()
 │   └── interpolator.ts          # 60+ FPS Fritsch-Carlson Hermite & shortest-angle interpolator
@@ -390,6 +407,8 @@ src/
 │   ├── sessionsPanel.ts         # Saved trips section of the side panel
 │   ├── dataQualityPanel.ts      # Data-quality section: conclusion, reasons & details
 │   ├── qualityHighlight.ts      # Stretches with estimated or missing data on the map
+│   ├── reportView.ts            # Report preview with privacy options, print & file
+│   ├── reportHtml.ts            # The report as one HTML file with SVG drawings
 │   ├── vehicleSources.ts        # Where each vehicle value came from, for the side panel
 │   ├── gradeLabel.ts            # Scoring version next to a grade, or the reason why there is none
 │   ├── calibrationLabel.ts      # Calibration method behind the values on screen
@@ -432,4 +451,5 @@ All modules downstream of `src/core/calibration.ts` operate strictly in SI (`m`,
 - [x] **Phase 6 (Core):** Live 60 FPS **Engineering Lab (`Lab 2D/3D`)**.
 - [x] **Phase 6.3:** Ghost car: a second trip on the same road, with its time and speed difference.
 - [x] **Phase 8.3:** Trips saved in the browser.
+- [x] **Phase 8.4:** Trip report to print or share, with the start and end hidden.
 - [x] **Phase 4.5:** Real 3D car models (`.glb`) by car and body style, with the simple car as fallback.
