@@ -8,6 +8,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { TRACK_FLAG } from '../../src/core/soa.ts';
 import { processCsvToTrack } from '../../src/workers/telemetry.worker.ts';
 import { BASE_MS, labsisCsv, type LabsisRow } from './helpers.ts';
 
@@ -141,6 +142,73 @@ describe('A-16 jumps, gaps and unobserved distance', () => {
       timestamp_ms: BASE_MS + i * 200 + (i >= 30 ? 60_000 : 0),
     }));
     expect(r.distanceM).toBeCloseTo(116, 0); // 59 steps, one of them across the gap
+  });
+});
+
+describe('A-16 displaced fixes', () => {
+  const north = (i: number) => 41.17 + (i * 2) / METERS_PER_DEG_LAT;
+  const EAST = -8.55 + 100 / 83_850; // 100 m east of the road
+  const noFix: LabsisRow = { lat: '', lon: '', speed_kmh: 36 };
+  /** A drive due north at 36 km/h, with the rows of `off` displaced 100 m to the east. */
+  const drive = (i: number, off = false): LabsisRow => ({
+    lat: north(i),
+    speed_kmh: 36,
+    ...(off ? { lon: EAST } : {}),
+  });
+
+  /** Rows that kept their GPS position. */
+  const keptFix = (track: { flags: ArrayLike<number> }, i: number) => (track.flags[i]! & TRACK_FLAG.GPS_VALID) !== 0;
+
+  it.each([
+    ['5 s', 25],
+    ['20 s', 100],
+  ])('drops an offset of %s as a whole, not only at its ends', (_, rows) => {
+    const { trackM, summaryM, track } = distances(600, (i) => drive(i, i >= 200 && i < 200 + rows));
+    expect(summaryM).toBeCloseTo(1198, 0);
+    expect(trackM).toBeCloseTo(1198, 0);
+    expect(keptFix(track, 200 + Math.floor(rows / 2))).toBe(false);
+  });
+
+  it('drops wrong first fixes that last until 5 s after moving off', () => {
+    // 10 s parked, then driving; the first 15 s of fixes are 100 m off
+    const { summaryM } = distances(600, (i) => ({
+      ...drive(Math.max(0, i - 50), i < 75),
+      speed_kmh: i < 50 ? 0 : 36,
+    }));
+    expect(Math.abs(summaryM - 1098)).toBeLessThan(4);
+  });
+
+  it('drops an offset that starts where an outage ends', () => {
+    const { summaryM } = distances(600, (i) =>
+      i >= 200 && i < 350 ? noFix : drive(i, i >= 350 && i < 375),
+    );
+    expect(summaryM).toBeCloseTo(1198, 0);
+  });
+
+  it('control: keeps a short correct stretch between two outages', () => {
+    // 2 s of sky between two tunnels
+    const { summaryM, track } = distances(600, (i) =>
+      i >= 200 && i < 400 && !(i >= 300 && i < 310) ? noFix : drive(i),
+    );
+    for (let i = 300; i < 310; i++) expect(keptFix(track, i)).toBe(true);
+    expect(summaryM).toBeCloseTo(1198, 0);
+  });
+
+  it('keeps the fixes around a repeated one at 144 km/h', () => {
+    const fast = (i: number) => 41.17 + (i * 8) / METERS_PER_DEG_LAT;
+    const { track } = distances(100, (i) => ({ speed_kmh: 144, lat: fast(i % 10 === 5 ? i - 1 : i) }));
+    for (let i = 0; i < 100; i++) expect(keptFix(track, i)).toBe(true);
+  });
+
+  it('does not let a wrong position held while parked outrank the driving after it', () => {
+    // 60 s parked 4 km from the road, then 40 s of driving before the trip ends
+    const { summaryM, track } = distances(500, (i) =>
+      i < 300
+        ? { lat: north(0) + 0.036, speed_kmh: 0 }
+        : drive(i - 300),
+    );
+    for (let i = 300; i < 500; i++) expect(keptFix(track, i)).toBe(true);
+    expect(summaryM).toBeCloseTo(400, 0); // 200 rows of 2 m
   });
 });
 

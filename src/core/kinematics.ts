@@ -18,6 +18,10 @@ const MIN_GPS_YAW_SPEED_MS = 2.0;
 const MIN_GPS_YAW_DISP_M = 0.2;
 /** A fix that could only be reached faster than this is an impossible jump. */
 const MAX_PLAUSIBLE_GPS_MS = 260 / 3.6;
+/** After this long without a fix, the next one starts a new stretch. */
+const MAX_FIX_PAUSE_SEC = 1.0;
+/** A contradicted stretch of up to this many fixes (30 s at 5 Hz) is dropped whole, not trimmed. */
+const MAX_DISPLACED_FIXES = 150;
 /** Below this speed, position changes are GPS jitter and add no distance. */
 const MIN_DISTANCE_SPEED_KMH = 2.0;
 
@@ -108,11 +112,20 @@ interface GpsFix {
   lat: number;
   lon: number;
   elapsedSec: number;
+  /** When this position was first reported: earlier than `elapsedSec` for a stale repeat on the move. */
+  sinceSec: number;
+}
+
+interface FixStretch {
+  start: number;
+  end: number;
+  /** Fixes reported while driving. */
+  moving: number;
 }
 
 function isReachable(from: GpsFix | undefined, to: GpsFix | undefined): boolean {
   if (!from || !to) return true;
-  const dt = to.elapsedSec - from.elapsedSec;
+  const dt = to.elapsedSec - from.sinceSec;
   if (dt <= 0) return true;
   const step = wgs84ToEnu(to.lat, to.lon, from);
   return Math.hypot(step.x, step.y) <= MAX_PLAUSIBLE_GPS_MS * dt;
@@ -121,41 +134,62 @@ function isReachable(from: GpsFix | undefined, to: GpsFix | undefined): boolean 
 /**
  * Takes the position away from fixes that are impossible jumps (over 260 km/h).
  *
- * The fixes are split into stretches at recording gaps and impossible steps, and the longest
- * stretches are trusted first, so a wrong first fix does not condemn the rest of the trip. A fix is
- * kept if it can be reached from the trusted fix before it and can reach the one after it.
+ * The fixes are split into stretches at impossible steps and at pauses without a fix. Long stretches
+ * are trusted first, those with the most driving ahead, then the short ones, longest first. So
+ * neither a wrong first fix nor a wrong position held while parked condemns the rest of the trip.
+ * A fix is kept if it can be reached from the trusted fix before it and can reach the one after it.
+ * A short or standing stretch with any fix that fails this is displaced, and is dropped whole.
  */
 export function dropImpossibleFixes<T extends CalibratedSampleIso>(samples: readonly T[]): T[] {
   const fixes: GpsFix[] = [];
-  const stretches: Array<{ start: number; end: number }> = [];
-  let gapSinceFix = false;
+  const stretches: FixStretch[] = [];
 
   samples.forEach((s, index) => {
-    if (s.isGap) gapSinceFix = true;
     if (!s.gpsValid || s.lat === null || s.lon === null) return;
 
-    const fix = { index, lat: s.lat, lon: s.lon, elapsedSec: s.elapsedSec };
-    const stretch = stretches[stretches.length - 1];
-    if (stretch && !gapSinceFix && isReachable(fixes[fixes.length - 1], fix)) stretch.end++;
-    else stretches.push({ start: fixes.length, end: fixes.length + 1 });
+    const last = fixes[fixes.length - 1];
+    const moving = s.speedMs * 3.6 >= MIN_DISTANCE_SPEED_KMH;
+    const stale =
+      moving &&
+      last?.lat === s.lat &&
+      last.lon === s.lon &&
+      s.elapsedSec - last.sinceSec <= MAX_FIX_PAUSE_SEC;
+    const sinceSec = stale ? last.sinceSec : s.elapsedSec;
+    const fix = { index, lat: s.lat, lon: s.lon, elapsedSec: s.elapsedSec, sinceSec };
+
+    let stretch = stretches[stretches.length - 1];
+    const resumed = !last || fix.elapsedSec - last.elapsedSec > MAX_FIX_PAUSE_SEC;
+    if (!stretch || resumed || !isReachable(last, fix)) {
+      stretch = { start: fixes.length, end: fixes.length, moving: 0 };
+      stretches.push(stretch);
+    }
+    stretch.end++;
+    if (moving) stretch.moving++;
     fixes.push(fix);
-    gapSinceFix = false;
   });
 
+  const size = (s: FixStretch): number => s.end - s.start;
+  const priority = (s: FixStretch): number => (size(s) > MAX_DISPLACED_FIXES ? s.moving + 1 : 0);
+  stretches.sort((a, b) => priority(b) - priority(a) || size(b) - size(a));
+
   const trusted = new Array<boolean>(fixes.length).fill(false);
-  stretches.sort((a, b) => b.end - b.start - (a.end - a.start));
-  for (const { start, end } of stretches) {
+  for (const stretch of stretches) {
+    const { start, end, moving } = stretch;
     let before = start - 1;
     while (before >= 0 && !trusted[before]) before--;
     let after = end;
     while (after < fixes.length && !trusted[after]) after++;
 
+    const reachable: number[] = [];
     for (let k = start; k < end; k++) {
       if (isReachable(fixes[before], fixes[k]) && isReachable(fixes[k], fixes[after])) {
-        trusted[k] = true;
+        reachable.push(k);
         before = k;
       }
     }
+    const contradicted = reachable.length < size(stretch);
+    if (contradicted && (size(stretch) <= MAX_DISPLACED_FIXES || moving === 0)) continue;
+    for (const k of reachable) trusted[k] = true;
   }
 
   const cleaned = [...samples];
