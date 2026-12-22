@@ -201,11 +201,13 @@ The [comparison](#trip-comparison) of trips does not calculate intervals. It say
 
 **Method** (`src/core/limitSpeed.ts`), every 2.5 m at most:
 
-1. The curvature is the turn of the gyro over 20 m of driving, minus the gyro offset that the GPS heading shows over 200 m to each side. The GPS path alone is too noisy, and yaw rate over speed fails at low speed.
+1. The curvature is the turn of the gyro over 20 m of driving (10 m in tight turns, 60 m in gentle bends, fading into each other), minus the gyro offset that the GPS heading shows over 200 m to each side. The GPS path alone is too noisy, and yaw rate over speed fails at low speed.
 2. The corner speed follows from the lateral grip, `v² · curvature = grip · g`.
-3. A backward pass limits the speed by braking and a forward pass by acceleration. Both share the grip with cornering through the friction ellipse. Drag and slope act on both; acceleration is also limited by the weight on the driven wheels, power, mass and rolling resistance. The [slope](#road-slope) is used unless it is marked as unreliable or still being checked. Without a network that includes an unverified one, and the details say so.
+3. A backward pass limits the speed by braking and a forward pass by acceleration. Both share the grip with cornering through the friction ellipse. In a corner on a slope, part of the grip is kept to hold the car against the slope. Drag and slope act on both, so a steeper climb can raise the speed before a corner or a stop, because it helps the brakes; acceleration is also limited by the weight on the driven wheels, power, mass and rolling resistance. The [slope](#road-slope) is used unless it is marked as unreliable or still being checked. Without a network that includes an unverified one, and the details say so.
 
-**Unknown stretches** are recording gaps, tunnels, standstills, rows with estimated or faulty data, and places where gyro and GPS disagree by more than 25° over 100 m. They have no limit and are never taken as straight. The simulated car enters and leaves them at the recorded speed, or slower where the limit demands it, and passes them as recorded. So it also stops wherever the driver stopped, and near a stop the limit means "could still stop there".
+**Unknown stretches** are recording gaps, tunnels, standstills, rows with estimated or faulty data, and places where gyro and GPS disagree by more than 25° over 100 m. They have no limit and are never taken as straight. The simulated car enters and leaves them at the recorded speed, or slower where the limit demands it, and passes them as recorded. So it also stops wherever the driver stopped, and near a stop the limit means "could still stop there". A corner whose speed is set by such a place, and not by the corner itself, has an asterisk in the table.
+
+Where a slope asks for more than the limits allow at any speed, such as an icy climb, there is no total time and the panel says for how many metres. For the limit of the mode this only means that its limits would be passed, not that the car could not do it.
 
 **Estimated values**, all marked as such in the details:
 
@@ -219,7 +221,21 @@ The [comparison](#trip-comparison) of trips does not calculate intervals. It say
 
 **Known limits:**
 
-- **Corner speed error:** on synthetic roads with corners of 15 to 150 m, 4 to 6 m of drifting GPS error, and gyro noise of 0.9 °/s with an offset of 0.3 °/s, 95% of the corner speeds were within 7% of the truth when driven at 36 km/h, and within 12% at 14 km/h. It has not been checked against a measured road.
+- **Corner speed error:** measured on synthetic quarter turns with 5 m of drifting GPS error, and gyro noise of 0.9 °/s with an offset of 0.3 °/s. The table gives the range of 12 runs each at up to 36 km/h and at 14 km/h. Tight turns come out **too fast**, gentle bends too slow. It has not been checked against a measured road.
+
+  | Radius | Error of the corner speed |
+  | ---: | :--- |
+  | 6 m | +15 to +16% |
+  | 7 m | +11 to +13% |
+  | 8 m | +6 to +10% |
+  | 10 m | +3 to +6% |
+  | 12 to 30 m | -2 to +3% |
+  | 60 m | -7 to +2% |
+  | 100 to 150 m | -13 to 0% |
+  | 250 m | -20 to -7% |
+  | 400 m | -27 to -9% |
+  | 800 m | -48 to -16% |
+
 - **The line is the recorded one**, not the best one. Corners cut or taken wide change the result.
 - **Ideal car:** every tyre reaches the grip, brakes are never the limit, and there are no gear changes, torque limits, turbo lag or reaction time. Bank, bumps and crests are ignored.
 - **The grip is the value you choose**, the same for the whole route.

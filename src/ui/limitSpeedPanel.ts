@@ -28,6 +28,11 @@ export const SAFETY_NOTE =
   'É uma margem de segurança, nunca uma velocidade recomendada. Não considera trânsito, limites ' +
   'legais, visibilidade nem largura da estrada.';
 
+/** The asterisk of a corner in the table. */
+export const CORNER_NOTE =
+  '* Não é a curva que decide esta velocidade, mas uma paragem ou um troço desconhecido, na curva ou ' +
+  'perto dela: a simulação passa aí à velocidade gravada, no máximo. Os tempos são sem paragens.';
+
 const LEVELS: ReadonlyArray<{ value: LimitLevel; label: string; title: string }> = [
   { value: 'mode', label: 'Limite do modo', title: 'Os limites mais baixos do modo escolhido, os mesmos da nota.' },
   { value: 'physical', label: 'Limite físico', title: 'Toda a aderência do piso: acima disto o carro não segue a estrada.' },
@@ -64,7 +69,9 @@ export function describeLimit(result: LimitSpeedResult, level: LimitLevel): stri
   );
   if (impassableM > 0) {
     parts.push(
-      `Em ${Math.ceil(impassableM)} m o carro não conseguiria subir ou travar, por isso não há tempo total.`,
+      level === 'physical'
+        ? `Em ${Math.ceil(impassableM)} m o carro não conseguiria subir ou travar, por isso não há tempo total.`
+        : `Em ${Math.ceil(impassableM)} m a inclinação pede mais do que os limites do modo permitem, por isso não há tempo total.`,
     );
   } else {
     parts.push(
@@ -76,10 +83,10 @@ export function describeLimit(result: LimitSpeedResult, level: LimitLevel): stri
 
 /** The cells of a corner in the table. */
 export function describeCorner(corner: LimitCorner, level: LimitLevel): string[] {
-  const { kind, number, recorded, simulated, isPartial } = corner;
+  const { kind, number, recorded, simulated, isPartial, isHeldBack } = corner;
   const pass = simulated[level];
   return [
-    `${number} ${kind === 'left' ? '↰ esquerda' : '↱ direita'}${isPartial ? ' *' : ''}`,
+    `${number} ${kind === 'left' ? '↰ esquerda' : '↱ direita'}${isPartial || isHeldBack[level] ? ' *' : ''}`,
     `${kmh(recorded.lowestMs)} km/h`,
     `${kmh(pass.lowestMs)} km/h`,
     formatSeconds(recorded.sec),
@@ -286,7 +293,7 @@ export function createLimitSpeedPanel(
   const cornerNote = el(
     'p',
     'field-hint',
-    '* Paraste nesta curva ou parte dela é desconhecida: a simulação também para, e o tempo é sem paragens.',
+    CORNER_NOTE,
   );
   const assumptions = el('ul', 'quality-reasons');
   const body = el('div', 'limit-dialog__body');
@@ -391,7 +398,10 @@ export function createLimitSpeedPanel(
       row.append(cell);
       tbody.append(row);
     }
-    cornerNote.classList.toggle('is-hidden', !corners.some(({ isPartial }) => isPartial));
+    cornerNote.classList.toggle(
+      'is-hidden',
+      !corners.some(({ isPartial, isHeldBack }) => isPartial || isHeldBack[level]),
+    );
     assumptions.replaceChildren(
       ...[
         SAFETY_NOTE,

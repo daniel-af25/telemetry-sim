@@ -404,6 +404,9 @@ export function createGhostPanel(callbacks: GhostPanelCallbacks): GhostPanel {
       ? 'margem de segurança, não uma velocidade recomendada'
       : 'erro do GPS: cerca de 1 s';
 
+    // The comparison may have arrived while the row was hidden, and nothing resized it since
+    if (drawnWidth === 0) redraw();
+
     quality.textContent = trip ? `Fantasma. ${describeQuality(trip.dataQuality)}` : '';
     quality.classList.toggle('is-hidden', !trip);
     const texts = trip
