@@ -11,6 +11,7 @@
  * Typecheck & build:
  *   npm run typecheck && npm run build
  */
+import { assessDataQuality } from '../core/dataQuality.ts';
 import { alignTrips, extractRoute, MIN_SHARED_M, type RouteTrack } from '../core/ghostSync.ts';
 import { computeKammIndex } from '../core/kamm.ts';
 import { reconstructKinematics, type KinematicPoint } from '../core/kinematics.ts';
@@ -229,6 +230,7 @@ export function processCsvToTrack(
     incidents: placeIncidents(pipeline.incidents, kinematics.points),
     pillars: pipeline.pillars,
     summary: pipeline.summary,
+    dataQuality: assessDataQuality(pipeline, track),
   };
 }
 
@@ -239,7 +241,7 @@ export function processGhostCsv(
   mainRoute: RouteTrack,
   catalogEntry?: Partial<VehicleCatalogEntry>,
 ): ProcessedGhostPayload {
-  const { track, sessionVehicleMeta, vehicleSpecs, summary } = processCsvToTrack(
+  const { track, sessionVehicleMeta, vehicleSpecs, summary, dataQuality } = processCsvToTrack(
     csvText,
     options,
     catalogEntry,
@@ -256,6 +258,7 @@ export function processGhostCsv(
     ...(sessionVehicleMeta ? { sessionVehicleMeta } : {}),
     vehicleSpecs,
     summary,
+    dataQuality,
     alignment,
   };
 }

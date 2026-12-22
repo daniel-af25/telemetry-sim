@@ -76,6 +76,8 @@ export interface ParseCsvResult {
   data: TelemetryPointRaw[];
   /** Rows whose time was missing, repeated or out of order, and was repaired. */
   repairedTimestampCount: number;
+  /** One entry per `data` row: true without a trustworthy IMU reading. */
+  imuFault: boolean[];
   /** One entry per `data` row: true while the GPS time was frozen. */
   gpsTimeFrozen: boolean[];
   /** One entry per `data` row: true when the speed was unknown and `speed` is an estimate. */
@@ -204,6 +206,7 @@ export function parseCsv(csvContent: string): ParseCsvResult {
       extraChannels: [],
       data: [],
       repairedTimestampCount: 0,
+      imuFault: [],
       gpsTimeFrozen: [],
       speedEstimated: [],
       speedOneSided: [],
@@ -386,7 +389,8 @@ export function parseCsv(csvContent: string): ParseCsvResult {
     });
   }
 
-  const imuRows = { ...checkImuReadings(filteredRows), invalid: rejectedImuRows };
+  const { counts, fault: imuFault } = checkImuReadings(filteredRows);
+  const imuRows = { ...counts, invalid: rejectedImuRows };
 
   const timeline = repairTimeline(filteredRows.map((r) => r.timestampMs));
   const timing = computeSampleTiming(timeline.timesMs);
@@ -420,6 +424,7 @@ export function parseCsv(csvContent: string): ParseCsvResult {
     extraChannels,
     data,
     repairedTimestampCount: timeline.repairedCount,
+    imuFault,
     gpsTimeFrozen: timeline.frozen,
     speedEstimated,
     speedOneSided,
@@ -427,11 +432,15 @@ export function parseCsv(csvContent: string): ParseCsvResult {
 }
 
 /**
- * Counts rows with a missing, dead (0 g) or frozen IMU and, so that playback still works,
+ * Finds rows with a missing, dead (0 g) or frozen IMU and, so that playback still works,
  * replaces their unusable values with the last good ones or with a level, still car.
  */
-function checkImuReadings(rows: RawParsedRow[]): Omit<ImuRowCounts, 'invalid'> {
+function checkImuReadings(rows: RawParsedRow[]): {
+  counts: Omit<ImuRowCounts, 'invalid'>;
+  fault: boolean[];
+} {
   const counts = { missing: 0, dead: 0, frozen: 0 };
+  const fault = new Array<boolean>(rows.length).fill(false);
   const hasCompensated = rows.some(
     (r) => r.accelLatCompG !== undefined && r.accelLonCompG !== undefined,
   );
@@ -460,6 +469,7 @@ function checkImuReadings(rows: RawParsedRow[]): Omit<ImuRowCounts, 'invalid'> {
     if (blank || incompletePair) counts.missing++;
     else if (dead) counts.dead++;
     else if (frozen[i]) counts.frozen++;
+    fault[i] = blank || incompletePair || dead || frozen[i] === true;
 
     if (!blank && !dead) {
       lastGood = { accelX: row.accelX, accelY: row.accelY, accelZ: row.accelZ, gyroZ: row.gyroZ };
@@ -472,11 +482,11 @@ function checkImuReadings(rows: RawParsedRow[]): Omit<ImuRowCounts, 'invalid'> {
     }
   });
 
-  return counts;
+  return { counts, fault };
 }
 
 /** The firmware pauses for about 1.1 s when it restarts the GPS during an outage. */
-const MAX_REPORT_PAUSE_SEC = 2.0;
+export const MAX_REPORT_PAUSE_SEC = 2.0;
 
 /**
  * Fills unknown speeds, interpolating over time between the last and the next known ones (so a

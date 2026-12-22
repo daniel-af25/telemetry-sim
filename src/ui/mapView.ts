@@ -558,6 +558,7 @@ export interface MapViewController {
   getBasemap(): BasemapMode;
   setCameraMode(mode: CameraMode): void;
   fitToCurrentTrack(): void;
+  fitBounds(bounds: [[number, number], [number, number]]): void;
   dispose(): void;
 }
 
@@ -985,10 +986,12 @@ export function createMapView(
   });
 
   function fitToCurrentTrack(): void {
-    if (!lastFitBounds) return;
+    if (lastFitBounds) fitBounds(lastFitBounds);
+  }
+
+  function fitBounds([sw, ne]: [[number, number], [number, number]]): void {
     // Switch to free camera so the next 60 FPS tick doesn't immediately override fitBounds
     cameraMode = 'free';
-    const [sw, ne] = lastFitBounds;
     map.fitBounds(new maplibregl.LngLatBounds(sw, ne), {
       padding: { top: 88, bottom: 112, left: 356, right: 64 },
       pitch: is3D ? 65 : 0,
@@ -1145,6 +1148,7 @@ export function createMapView(
     getBasemap: () => basemapMode,
     setCameraMode,
     fitToCurrentTrack,
+    fitBounds,
     dispose,
   };
 }

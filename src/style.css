@@ -2448,3 +2448,87 @@ button:focus-visible,
     gap: 4px;
   }
 }
+
+/* -------------------------------------------------------------------------
+   Data quality: section of the side panel
+   ------------------------------------------------------------------------- */
+.quality-section .section-row {
+  flex-wrap: wrap;
+}
+
+.quality-badge {
+  padding: 2px 7px;
+  border: 1px solid currentcolor;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 700;
+}
+
+.quality-badge--good {
+  color: var(--accent-emerald);
+}
+
+.quality-badge--reservations {
+  color: #fde68a;
+}
+
+.quality-badge--insufficient {
+  color: #fecdd3;
+}
+
+.quality-reasons {
+  margin: 0;
+  padding-left: 16px;
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--text-secondary);
+}
+
+.quality-section .preset-row {
+  display: flex;
+}
+
+.quality-section .preset-btn {
+  flex: 1 1 auto;
+}
+
+.quality-section .preset-btn.is-active {
+  border-color: var(--highlight-color);
+  color: var(--highlight-color);
+}
+
+.quality-section .preset-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.quality-details summary {
+  width: fit-content;
+  font-size: 11px;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.quality-details summary:focus-visible {
+  outline: 2px solid var(--accent-cyan);
+  outline-offset: 2px;
+}
+
+.quality-facts {
+  margin: 6px 0 0;
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+  gap: 3px 8px;
+  font-size: 10.5px;
+}
+
+.quality-facts dt {
+  color: var(--text-muted);
+}
+
+.quality-facts dd {
+  grid-column: 2;
+  margin: 0;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}

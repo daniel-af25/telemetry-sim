@@ -5,6 +5,7 @@
  * native video recorder (`videoRecorder.ts`), and controls bar (`controlsBar.ts`).
  */
 import './style.css';
+import { longestStretch } from './core/dataQuality.ts';
 import { createInterpolator, type SampleFrame } from './core/interpolator.ts';
 import type { SlopeCheck } from './core/slopeValidation.ts';
 import type { TelemetryTrackSoA } from './core/soa.ts';
@@ -23,6 +24,7 @@ import {
   type BlackboxPanelController,
 } from './ui/blackboxPanel.ts';
 import { createControlsBar } from './ui/controlsBar.ts';
+import { createDataQualityPanel } from './ui/dataQualityPanel.ts';
 import { createGhostCar } from './ui/ghostCar.ts';
 import { createGhostPanel } from './ui/ghostPanel.ts';
 import { createGhostRoute } from './ui/ghostRoute.ts';
@@ -30,6 +32,7 @@ import { gradeOverlayLine } from './ui/gradeLabel.ts';
 import { createHudCanvas } from './ui/hudCanvas.ts';
 import { createLabOverlay } from './ui/labOverlay.ts';
 import { createMapView, type BasemapMode } from './ui/mapView.ts';
+import { buildHighlight, createQualityHighlight, stretchBounds } from './ui/qualityHighlight.ts';
 import { createSavedTrips } from './ui/savedTrips.ts';
 import { createSessionsPanel } from './ui/sessionsPanel.ts';
 import { createTerrainHeights, mayRequestTerrain } from './ui/terrainHeights.ts';
@@ -109,6 +112,7 @@ const mapView = createMapView(mapContainer, {
     // After the main car, which must be visible through the ghost
     placeCarOnTop(map, ghostLayer.layer);
     ghostRoute.syncMapLayers();
+    qualityHighlight.syncMapLayers();
     blackboxPanel?.syncMapLayers(map);
   },
   onStatusChange: (status) => {
@@ -117,6 +121,7 @@ const mapView = createMapView(mapContainer, {
   },
 });
 const ghostRoute = createGhostRoute(mapView.getMap());
+const qualityHighlight = createQualityHighlight(mapView.getMap());
 mapView.setVehicleMarkerVisible(false);
 mapView.setCameraMode(store.getState().cameraMode);
 
@@ -155,7 +160,11 @@ const slopeChecker = createSlopeChecker({
     if (!currentTrack) return;
     currentTrack = withSlope(currentTrack, check);
     clock.setInterpolator(createInterpolator(currentTrack));
-    store.setState({ slope: check });
+    const { dataQuality } = store.getState();
+    store.setState({
+      slope: check,
+      dataQuality: dataQuality && { ...dataQuality, slope: check.status },
+    });
     if (store.getState().ribbonMetric === 'roadGradePct') renderRibbon();
     hudCanvas.setSlope(currentTrack, check);
     clock.seek(clock.getTimeSec());
@@ -401,6 +410,21 @@ store.subscribe((state) => {
   mapContainer.inert = state.labViewOpen;
 });
 controls.syncState(store.getState());
+
+// A trip that is graded again keeps its marks
+store.subscribe(({ dataQuality, showDoubtful }, previous) => {
+  if (
+    dataQuality?.stretches === previous.dataQuality?.stretches &&
+    showDoubtful === previous.showDoubtful
+  ) {
+    return;
+  }
+  qualityHighlight.show(
+    showDoubtful && currentTrack && dataQuality
+      ? buildHighlight(currentTrack, dataQuality.stretches)
+      : [],
+  );
+});
 controls.setBasemap(mapView.getBasemap());
 controls.setMapStatus(mapView.getBasemap() === 'offline' ? 'offline' : 'ok');
 
@@ -500,6 +524,23 @@ const savedTrips = createSavedTrips({
   openGhost: (csvText, fileName, choices) => ghostCar.openFile(csvText, fileName, choices),
 });
 
+// 5g. How far the trip on screen can be trusted
+const dataQualityPanel = createDataQualityPanel({
+  onHighlightChange: (showDoubtful) => store.setState({ showDoubtful }),
+  onJumpToLongest() {
+    const { dataQuality } = store.getState();
+    const longest = longestStretch(dataQuality?.stretches ?? []);
+    if (!currentTrack || !dataQuality || !longest) return;
+    clock.seek(longest.startSec);
+    if (dataQuality.gps.firstFixSec === null) return; // Nothing on the map to show
+    store.setState({ showDoubtful: true, cameraMode: 'free' });
+    threeLayer.setCameraMode('free');
+    mapView.fitBounds(stretchBounds(currentTrack, longest));
+  },
+});
+controls.addSection(dataQualityPanel.section);
+store.subscribe((state) => dataQualityPanel.syncState(state));
+
 // Single 60 FPS hot path driven by master PlaybackClock
 clock.onTick((tSec, frame) => {
   const rawDt = tSec - lastTickSec;
@@ -566,6 +607,8 @@ function applyPrimaryTrack(
     incidents: payload.incidents,
     pillars: payload.pillars,
     summary: payload.summary,
+    dataQuality: { ...payload.dataQuality, slope: slope.status },
+    ...(newTrip ? { showDoubtful: false } : {}),
     shownCalibrationMode: calibrationMode,
     calibrationMethod: payload.calibrationStats.method,
     calibrationWarning: payload.calibrationStats.warning ?? null,

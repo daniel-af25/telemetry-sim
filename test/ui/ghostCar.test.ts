@@ -6,6 +6,7 @@
  *   npx vitest run test/ui/ghostCar.test.ts
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { DataQualityReport } from '../../src/core/dataQuality.ts';
 import { alignTrips, extractRoute } from '../../src/core/ghostSync.ts';
 import type { SampleFrame } from '../../src/core/interpolator.ts';
 import type { TelemetryPipelineSummary } from '../../src/core/pipeline.ts';
@@ -22,6 +23,7 @@ const ROAD = makeRoad([[0, 0], [2000, 0]]);
 const MAIN = driveTrip(ROAD, { toM: 1500 });
 const FASTER = driveTrip(ROAD, { pace: 1.1, fromM: 300 });
 const mainSummary = { finalScore: 88 } as TelemetryPipelineSummary;
+const ghostQuality = { level: 'good' } as DataQualityReport;
 const ghostSummary = { finalScore: 70 } as TelemetryPipelineSummary;
 
 let store: AppStore;
@@ -44,6 +46,7 @@ function answer(trip: Trip = FASTER, requestId = sent.at(-1)!.requestId): boolea
       track: trip.track,
       vehicleSpecs: { ...SPECS, name: 'Ghost Car' },
       summary: ghostSummary,
+      dataQuality: ghostQuality,
       alignment: alignTrips(MAIN.track, trip.track),
     },
   });

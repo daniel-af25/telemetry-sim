@@ -96,6 +96,8 @@ export interface TelemetryDataQuality {
   estimatedSpeedRows: number;
   rejectedRows: RejectedRowCounts;
   repairedTimestampCount: number;
+  /** Rows with a position in the CSV, counted before impossible jumps lose theirs. */
+  csvFixRows: number;
   /** Empty when the data supports a grade. */
   gradeWithheldReasons: GradeWithheldReason[];
 }
@@ -138,6 +140,8 @@ export interface TelemetryPipelineResult {
   incidents: Incident[];
   pillars: DrivingSkillPillar[];
   summary: TelemetryPipelineSummary;
+  /** One entry per sample: no trustworthy IMU reading, or a GPS time that had stopped. */
+  rowFaults: { imu: boolean[]; gpsTimeFrozen: boolean[] };
 }
 
 /**
@@ -321,9 +325,11 @@ export function runTelemetryPipeline(
         estimatedSpeedRows: parsed.speedEstimated.filter(Boolean).length,
         rejectedRows: parsed.rejectedRows,
         repairedTimestampCount: parsed.repairedTimestampCount,
+        csvFixRows: parsed.data.filter((p) => p.gpsValid).length,
         gradeWithheldReasons,
       },
     },
+    rowFaults: { imu: parsed.imuFault, gpsTimeFrozen: parsed.gpsTimeFrozen },
   };
 }
 

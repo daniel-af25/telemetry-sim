@@ -5,7 +5,6 @@
  */
 import type { CalibrationMode } from '../core/calibration.ts';
 import type { SampleFrame } from '../core/interpolator.ts';
-import type { TelemetryDataQuality } from '../core/pipeline.ts';
 import type { SlopeCheck } from '../core/slopeValidation.ts';
 import type { TripMode } from '../core/types.ts';
 import {
@@ -17,7 +16,6 @@ import type { AppState, CameraMode, RibbonMetric } from '../state/appStore.ts';
 import type { PlaybackRate } from '../state/playbackClock.ts';
 import type { VehicleSummary, WorkerProgressStage } from '../workers/protocol.ts';
 import type { BlackBoxWindow } from './blackboxPanel.ts';
-import { describeCalibration } from './calibrationLabel.ts';
 import { createDebouncedEdit } from './debouncedEdit.ts';
 import { gradeVersionTag, missingGradeReason } from './gradeLabel.ts';
 import { isControl, nextOptionIndex, timelineKeyTarget } from './keyboard.ts';
@@ -388,14 +386,12 @@ export function createControlsBar(
   const searchMeta = el('div', 'field-hint', 'Opcional: substitui o carro do CSV');
   searchMeta.setAttribute('role', 'status');
 
-  // Where each value of the car on screen came from, and which ones are defaults
-  const sourcesInfo = el('div', 'field-hint is-hidden');
-  sourcesInfo.style.whiteSpace = 'pre-line';
+  // Defaults and ignored values of the car on screen. The data-quality section lists every source
   const sourcesWarning = el('div', 'alert-banner alert-banner--warn is-hidden');
   sourcesWarning.style.whiteSpace = 'pre-line';
 
   searchWrap.append(searchInput, clearVehicleBtn, dropdown);
-  vehicleSection.append(vehicleHeader, searchWrap, searchMeta, sourcesInfo, sourcesWarning);
+  vehicleSection.append(vehicleHeader, searchWrap, searchMeta, sourcesWarning);
 
   /** The options on screen, and what choosing each one does. */
   let vehicleOptions: Array<{ item: HTMLLIElement; choose: () => void }> = [];
@@ -669,10 +665,8 @@ export function createControlsBar(
   const statIncidents = createSummaryCard('INCIDENTES', '—');
   summaryGrid.append(statScore.root, statLimits.root, statDist.root, statIncidents.root);
 
-  const qualityBanner = el('div', 'alert-banner alert-banner--warn is-hidden');
-  qualityBanner.style.whiteSpace = 'pre-line';
   const warningBanner = el('div', 'alert-banner alert-banner--warn is-hidden');
-  const slopeNote = el('div', 'field-hint is-hidden');
+  const slopeWarning = el('div', 'alert-banner alert-banner--warn is-hidden');
 
   // Calibration method, right under the calibration warning
   const calibrationBlock = el('div', 'control-block');
@@ -687,11 +681,9 @@ export function createControlsBar(
     calibrationButtons.set(option.value, btn);
     calibrationGroup.append(btn);
   }
-  const calibrationMethodEl = el('div', 'field-hint is-hidden');
   calibrationBlock.append(
     el('span', 'control-label', 'Método de calibração'),
     calibrationGroup,
-    calibrationMethodEl,
     el(
       'div',
       'field-hint',
@@ -700,7 +692,7 @@ export function createControlsBar(
     ),
   );
 
-  summarySection.append(summaryGrid, qualityBanner, warningBanner, slopeNote, calibrationBlock);
+  summarySection.append(summaryGrid, warningBanner, slopeWarning, calibrationBlock);
 
   sidePanel.append(uploadSection, vehicleSection, visual3DSection, physicsSection, summarySection);
   sideShell.append(sidePanel, collapseBtn);
@@ -884,10 +876,8 @@ export function createControlsBar(
     pillGrade.root.title = description;
     pillGrade.root.classList.toggle('is-warn', untrusted);
     legendWrap.title = ribbonMetric === 'roadGradePct' ? description : '';
-    slopeNote.textContent = description;
-    slopeNote.classList.toggle('is-hidden', description === '');
-    slopeNote.classList.toggle('alert-banner', untrusted);
-    slopeNote.classList.toggle('alert-banner--warn', untrusted);
+    slopeWarning.textContent = untrusted ? description : '';
+    slopeWarning.classList.toggle('is-hidden', !untrusted);
   }
 
   function syncState(state: Readonly<AppState>): void {
@@ -937,13 +927,11 @@ export function createControlsBar(
       updateGripPresetHighlight(state.surfaceGrip);
     }
 
-    const described = state.vehicleSpecs
-      ? describeVehicleSources(state.vehicleSpecs, !catalogFailed)
-      : { info: [], warnings: [] };
-    sourcesInfo.textContent = described.info.join('\n');
-    sourcesInfo.classList.toggle('is-hidden', described.info.length === 0);
-    sourcesWarning.textContent = described.warnings.join('\n');
-    sourcesWarning.classList.toggle('is-hidden', described.warnings.length === 0);
+    const carWarnings = state.vehicleSpecs
+      ? describeVehicleSources(state.vehicleSpecs, !catalogFailed).warnings
+      : [];
+    sourcesWarning.textContent = carWarnings.join('\n');
+    sourcesWarning.classList.toggle('is-hidden', carWarnings.length === 0);
 
     // Summary KPIs
     if (state.summary) {
@@ -973,10 +961,6 @@ export function createControlsBar(
     }
 
     // Alerts (sanitized via textContent / escapeHtml)
-    const qualityNotes = state.summary ? describeDataQuality(state.summary.dataQuality) : [];
-    qualityBanner.textContent = qualityNotes.join('\n');
-    qualityBanner.classList.toggle('is-hidden', qualityNotes.length === 0);
-
     if (state.calibrationWarning) {
       warningBanner.textContent = `Calibração: ${state.calibrationWarning}`;
       warningBanner.classList.remove('is-hidden');
@@ -989,11 +973,6 @@ export function createControlsBar(
       btn.classList.toggle('is-active', mode === state.calibrationMode);
       btn.setAttribute('aria-pressed', String(mode === state.calibrationMode));
     }
-    calibrationMethodEl.textContent = describeCalibration(
-      state.shownCalibrationMode,
-      state.calibrationMethod,
-    );
-    calibrationMethodEl.classList.toggle('is-hidden', calibrationMethodEl.textContent === '');
 
     if (state.errorMessage) {
       const text = `Erro: ${state.errorMessage}`;
@@ -1237,34 +1216,6 @@ export function createControlsBar(
     flushEdits,
     dispose,
   };
-}
-
-/** One line per problem found in the CSV, for the diagnostics banner. */
-function describeDataQuality(quality: TelemetryDataQuality): string[] {
-  const { imuRows, rejectedRows, repairedTimestampCount } = quality;
-  const withheld = {
-    imu_missing: `sem leituras do IMU em ${imuRows.missing} linhas`,
-    imu_dead: `acelerómetro a 0 g em ${imuRows.dead} linhas`,
-    imu_frozen: `IMU bloqueado (valores iguais) em ${imuRows.frozen} linhas`,
-    imu_invalid: `leituras inválidas do IMU em ${imuRows.invalid} linhas rejeitadas`,
-    gps_time_frozen: 'o GPS deixou de enviar dados (hora parada ou em falta)',
-  };
-  const notes = quality.gradeWithheldReasons.map((reason) => `Nota retida: ${withheld[reason]}.`);
-
-  const rejected = rejectedRows.incompleteRow + rejectedRows.invalidValue + rejectedRows.spike;
-  if (rejected > 0) {
-    notes.push(
-      `Linhas rejeitadas: ${rejected} (${rejectedRows.incompleteRow} incompletas, ` +
-        `${rejectedRows.invalidValue} com valores inválidos, ${rejectedRows.spike} com picos).`,
-    );
-  }
-  if (quality.estimatedSpeedRows > 0) {
-    notes.push(`Velocidade estimada em ${quality.estimatedSpeedRows} linhas (sem leitura do GPS).`);
-  }
-  if (repairedTimestampCount > 0) {
-    notes.push(`Hora reparada em ${repairedTimestampCount} linhas.`);
-  }
-  return notes;
 }
 
 function createTelemetryPill(

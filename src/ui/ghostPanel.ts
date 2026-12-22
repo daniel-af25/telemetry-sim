@@ -8,6 +8,7 @@
  */
 import type { GhostComparison, GhostDifference, GhostProfile } from '../core/ghostSync.ts';
 import type { AppState } from '../state/appStore.ts';
+import { describeQuality } from './dataQualityPanel.ts';
 import {
   describeGrade,
   describeSharedRoad,
@@ -164,6 +165,7 @@ export function createGhostPanel(callbacks: GhostPanelCallbacks): GhostPanel {
   const hint = el('div', 'field-hint', 'Compara esta viagem com outra no mesmo percurso.');
   const fileName = el('div', 'drop-zone__file ghost-section__file');
   const gradeList = el('dl', 'ghost-grades');
+  const quality = el('div', 'field-hint');
   const total = el('div', 'field-hint ghost-section__total');
   const message = el('div', 'alert-banner alert-banner--error');
   message.setAttribute('role', 'alert');
@@ -187,6 +189,7 @@ export function createGhostPanel(callbacks: GhostPanelCallbacks): GhostPanel {
     hint,
     fileName,
     gradeList,
+    quality,
     total,
     buttons,
     message,
@@ -285,6 +288,8 @@ export function createGhostPanel(callbacks: GhostPanelCallbacks): GhostPanel {
     message.classList.toggle('is-hidden', ghostCar.message === null);
     hudRow.classList.toggle('is-hidden', !trip || !visible || !comparison);
 
+    quality.textContent = trip ? `Fantasma. ${describeQuality(trip.dataQuality)}` : '';
+    quality.classList.toggle('is-hidden', !trip);
     gradeList.replaceChildren();
     gradeList.classList.toggle('is-hidden', !trip);
     if (trip && summary && vehicleSpecs) {
