@@ -15,6 +15,7 @@ import type { Feature, FeatureCollection, LineString, Point } from 'geojson';
 import type { SampleFrame } from '../core/interpolator.ts';
 import { TRACK_FLAG, type TelemetryTrackSoA } from '../core/soa.ts';
 import type { CameraMode, RibbonMetric } from '../state/appStore.ts';
+import type { Edges } from './mapArea.ts';
 import { TERRARIUM_TILES } from './terrainHeights.ts';
 
 const GRAVITY_MS2 = 9.80665;
@@ -56,6 +57,8 @@ const VEHICLE_HALO_LAYER_ID = 'telemetry-vehicle-halo';
 const VEHICLE_DOT_LAYER_ID = 'telemetry-vehicle-dot';
 const VEHICLE_ARROW_LAYER_ID = 'telemetry-vehicle-arrow';
 const VEHICLE_ARROW_IMAGE_ID = 'telemetry-vehicle-chevron';
+
+const FIT_MARGIN_PX = 24;
 
 const STYLE_LOAD_TIMEOUT_MS = 5000;
 /** When tiles of the online map are expected and none arrives for this long, the user is told. */
@@ -545,6 +548,8 @@ export interface MapViewOptions {
   initialBasemap?: BasemapMode;
   externalCameraControl?: boolean;
   onStyleLoad?: (map: maplibregl.Map) => void;
+  /** The edges of the map that panels cover. A fitted route stays between them. */
+  getPadding?: () => Edges;
   /** Never called during creation: `getBasemap()` tells which map it starts with. */
   onStatusChange?: (status: MapStatus) => void;
 }
@@ -998,8 +1003,15 @@ export function createMapView(
   function fitBounds([sw, ne]: [[number, number], [number, number]]): void {
     // Switch to free camera so the next 60 FPS tick doesn't immediately override fitBounds
     cameraMode = 'free';
+    const covered = options.getPadding?.() ?? { top: 0, bottom: 0, left: 0, right: 0 };
     map.fitBounds(new maplibregl.LngLatBounds(sw, ne), {
-      padding: { top: 88, bottom: 112, left: 356, right: 64 },
+      padding: {
+        top: covered.top + FIT_MARGIN_PX,
+        bottom: covered.bottom + FIT_MARGIN_PX,
+        left: covered.left + FIT_MARGIN_PX,
+        right: covered.right + FIT_MARGIN_PX,
+      },
+      absolutePadding: true, // And not on top of what a camera that follows the car has set
       pitch: is3D ? 65 : 0,
       duration: 750,
       maxZoom: 16.5,

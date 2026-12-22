@@ -14,6 +14,7 @@ import * as THREE from 'three';
 import type { SampleFrame } from '../core/interpolator.ts';
 import type { ResolvedVehicleSpecs } from '../core/vehicleSpecs.ts';
 import type { CameraMode } from '../state/appStore.ts';
+import type { Edges } from './mapArea.ts';
 import { createSkyTexture, DEFAULT_CAR_LOOK, type CarLook } from './carLook.ts';
 import {
   createProceduralVehicleRig,
@@ -25,6 +26,8 @@ const RAD_TO_DEG = 180 / Math.PI;
 const DEG_TO_RAD = Math.PI / 180;
 const WGS84_A = 6378137.0;
 const CHASE_PITCH_DEG = 62;
+/** Close enough to tell the car and its wheels apart. */
+const CAR_ZOOM = 20.5;
 const CHASE_BEARING_ALPHA = 0.18;
 const MAX_TERRAIN_SLOPE_RAD = 0.45;
 const GROUND_CLEARANCE_M = 0.03;
@@ -183,6 +186,8 @@ export interface ThreeVehicleLayerOptions {
   /** Paint color, shadow and reflections. Without it the car is drawn plain, as the ghost is. */
   initialLook?: CarLook;
   onCameraModeChange?: (mode: CameraMode) => void;
+  /** The edges of the map that panels cover: Chase and Top center the car between them. */
+  getPadding?: () => Edges;
 }
 
 export interface ThreeVehicleLayerController {
@@ -193,7 +198,10 @@ export interface ThreeVehicleLayerController {
     opts?: VehicleRigUpdateOptions,
   ): void;
   setSpecs(specs: ResolvedVehicleSpecs): void;
+  /** Chase and Top also zoom in until the car is easy to see. */
   setCameraMode(mode: CameraMode, topDownHeadingUp?: boolean): void;
+  /** Puts the car back in the free part of the map after a panel opened or closed. */
+  recenter(): void;
   getCameraMode(): CameraMode;
   /** In 2D every camera looks straight down. */
   set3DMode(enabled: boolean): void;
@@ -280,6 +288,8 @@ export function createThreeVehicleLayer(
   let topDownHeadingUp = options.topDownHeadingUp ?? false;
   let is3D = options.initial3D ?? true;
   let smoothedBearingDeg: number | null = null;
+  /** The camera still has to come close to the car. Only once, so that the user's own zoom stays. */
+  let mustApproach = false;
 
   // Pre-allocated matrices to avoid GC churn inside 60 FPS render()
   const mvpMatrix = new THREE.Matrix4();
@@ -290,9 +300,21 @@ export function createThreeVehicleLayer(
   const rotationYMatrix = new THREE.Matrix4();
   const rotationXMatrix = new THREE.Matrix4();
 
+  /** What every move of a camera that follows the car has in common. */
+  function followOptions(map: maplibregl.Map): maplibregl.JumpToOptions {
+    const zoom = mustApproach ? Math.max(map.getZoom(), CAR_ZOOM) : undefined;
+    mustApproach = false;
+    return {
+      center: [lon, lat],
+      ...(zoom === undefined ? {} : { zoom }),
+      ...(options.getPadding ? { padding: options.getPadding() } : {}),
+    };
+  }
+
   const onUserMapInteraction = (event?: { originalEvent?: unknown }) => {
     if (!shouldReleaseChaseOnInteraction(cameraMode, event)) return;
     cameraMode = 'free';
+    mustApproach = false;
     options.onCameraModeChange?.('free');
   };
 
@@ -312,6 +334,8 @@ export function createThreeVehicleLayer(
 
       map.on('dragstart', onUserMapInteraction);
       map.on('rotatestart', onUserMapInteraction);
+      // The trip was there before the map
+      if (mustApproach) moveToCar();
     },
 
     render(_gl: WebGLRenderingContext | WebGL2RenderingContext, renderOptions: maplibregl.CustomRenderMethodInput) {
@@ -437,13 +461,13 @@ export function createThreeVehicleLayer(
             : smoothBearingDeg(smoothedBearingDeg, targetBearing, CHASE_BEARING_ALPHA);
 
         mapRef.jumpTo({
-          center: [lon, lat],
+          ...followOptions(mapRef),
           bearing: smoothedBearingDeg,
           pitch: is3D ? CHASE_PITCH_DEG : 0,
         });
       } else if (cameraMode === 'topdown') {
         mapRef.jumpTo({
-          center: [lon, lat],
+          ...followOptions(mapRef),
           bearing: topDownHeadingUp ? targetBearing : 0,
           pitch: 0,
         });
@@ -467,23 +491,30 @@ export function createThreeVehicleLayer(
     if (nextTopDownHeadingUp !== undefined) {
       topDownHeadingUp = nextTopDownHeadingUp;
     }
+    // Without a car yet, this waits for its first position
+    mustApproach = mode !== 'free';
+    moveToCar();
+  }
 
-    if (!mapRef) return;
-    if (mode === 'topdown') {
-      const targetBearing = (((90 - yawRad * RAD_TO_DEG) % 360) + 360) % 360;
+  function moveToCar(): void {
+    if (!mapRef || !hasPose || cameraMode === 'free') return;
+    // From far away the camera goes straight there: the frames of a playback would stop an animation
+    const duration = mustApproach && mapRef.getZoom() < CAR_ZOOM ? 0 : 350;
+    const targetBearing = (((90 - yawRad * RAD_TO_DEG) % 360) + 360) % 360;
+    if (cameraMode === 'topdown') {
       mapRef.easeTo({
+        ...followOptions(mapRef),
         pitch: 0,
         bearing: topDownHeadingUp ? targetBearing : 0,
-        duration: 350,
+        duration,
       });
-    } else if (mode === 'chase' && hasPose) {
-      const targetBearing = (((90 - yawRad * RAD_TO_DEG) % 360) + 360) % 360;
+    } else {
       smoothedBearingDeg = targetBearing;
       mapRef.easeTo({
-        center: [lon, lat],
+        ...followOptions(mapRef),
         bearing: targetBearing,
         pitch: is3D ? CHASE_PITCH_DEG : 0,
-        duration: 350,
+        duration,
       });
     }
   }
@@ -518,6 +549,7 @@ export function createThreeVehicleLayer(
     updateFrame,
     setSpecs,
     setCameraMode,
+    recenter: moveToCar,
     getCameraMode: () => cameraMode,
     set3DMode: (enabled) => {
       is3D = enabled;
