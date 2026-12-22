@@ -335,7 +335,8 @@ describe('what the user reads', () => {
     const held = { ...first!, isPartial: false, isHeldBack: { physical: false, mode: true } };
     expect(describeCorner(held, 'mode')[0]).toContain('*');
     expect(describeCorner(held, 'physical')[0]).not.toContain('*');
-    expect(CORNER_NOTE).toContain('Não é a curva que decide');
+    // A corner that is partly unknown may still set its own speed
+    expect(CORNER_NOTE).toContain('Pode ser isso, e não a curva');
     expect(result.estimates.map(describeEstimate).every((text) => text.includes('estimado'))).toBe(true);
   });
 

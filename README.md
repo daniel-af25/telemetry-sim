@@ -201,7 +201,7 @@ The [comparison](#trip-comparison) of trips does not calculate intervals. It say
 
 **Method** (`src/core/limitSpeed.ts`), every 2.5 m at most:
 
-1. The curvature is the turn of the gyro over 20 m of driving (10 m in tight turns, 60 m in gentle bends, fading into each other), minus the gyro offset that the GPS heading shows over 200 m to each side. The GPS path alone is too noisy, and yaw rate over speed fails at low speed.
+1. The curvature is the turn of the gyro over 20 m of driving (10 m in tight turns, fading into each other), minus the gyro offset that the GPS heading shows over 200 m to each side. The GPS path alone is too noisy, and yaw rate over speed fails at low speed.
 2. The corner speed follows from the lateral grip, `v² · curvature = grip · g`.
 3. A backward pass limits the speed by braking and a forward pass by acceleration. Both share the grip with cornering through the friction ellipse. In a corner on a slope, part of the grip is kept to hold the car against the slope. Drag and slope act on both, so a steeper climb can raise the speed before a corner or a stop, because it helps the brakes; acceleration is also limited by the weight on the driven wheels, power, mass and rolling resistance. The [slope](#road-slope) is used unless it is marked as unreliable or still being checked. Without a network that includes an unverified one, and the details say so.
 
@@ -221,20 +221,29 @@ Where a slope asks for more than the limits allow at any speed, such as an icy c
 
 **Known limits:**
 
-- **Corner speed error:** measured on synthetic quarter turns with 5 m of drifting GPS error, and gyro noise of 0.9 °/s with an offset of 0.3 °/s. The table gives the range of 12 runs each at up to 36 km/h and at 14 km/h. Tight turns come out **too fast**, gentle bends too slow. It has not been checked against a measured road.
+- **Corner speed error:** measured on synthetic roads with 5 m of drifting GPS error, and gyro noise of 0.9 °/s with an offset of 0.3 °/s, at up to 36 km/h and at 14 km/h. Each row has 48 runs. It has not been checked against a measured road.
 
-  | Radius | Error of the corner speed |
-  | ---: | :--- |
-  | 6 m | +15 to +16% |
-  | 7 m | +11 to +13% |
-  | 8 m | +6 to +10% |
-  | 10 m | +3 to +6% |
-  | 12 to 30 m | -2 to +3% |
-  | 60 m | -7 to +2% |
-  | 100 to 150 m | -13 to 0% |
-  | 250 m | -20 to -7% |
-  | 400 m | -27 to -9% |
-  | 800 m | -48 to -16% |
+  | Place | Median error | Range |
+  | :--- | ---: | :--- |
+  | Quarter turn, radius 6 m | +19% | +15 to +21% |
+  | Quarter turn, 7 m | +13% | +10 to +15% |
+  | Quarter turn, 8 m | +9% | +6 to +11% |
+  | Quarter turn, 10 m | +4% | +1 to +6% |
+  | Quarter turn, 12 to 30 m | -1 to +1% | -4 to +3% |
+  | Quarter turn, 60 m | -2% | -6 to +1% |
+  | Quarter turn, 100 to 150 m | -7 to -4% | -13 to 0% |
+  | Quarter turn, 250 m | -13% | -19 to -6% |
+  | Quarter turn, 400 m | -20% | -27 to -14% |
+  | Quarter turn, 800 m | -35% | -48 to -24% |
+  | 60° turn, 6 m | +29% | +17 to +38% |
+  | 60° turn, 8 m | +15% | +8 to +23% |
+  | 60° turn, 10 m | +11% | +2 to +15% |
+  | 60° turn, 12 m | +4% | +1 to +8% |
+  | 60° turn, 15 to 60 m | -1 to +1% | -7 to +4% |
+  | Short bend, 300 m over 30 m | 0% | -16 to +33% |
+  | Roundabout entry or exit, 15 to 20 m over 10 m | +12 to +18% | +2 to +31% |
+
+  **The limit can be too high** in turns tighter than about 12 m, the more so the less they turn, at the entries and exits of roundabouts, and now and then in a short gentle bend. Long gentle bends come out too slow.
 
 - **The line is the recorded one**, not the best one. Corners cut or taken wide change the result.
 - **Ideal car:** every tyre reaches the grip, brakes are never the limit, and there are no gear changes, torque limits, turbo lag or reaction time. Bank, bumps and crests are ignored.
