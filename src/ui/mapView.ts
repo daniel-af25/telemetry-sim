@@ -36,8 +36,9 @@ const OPENFREEMAP_LIBERTY_STYLE_URL =
 const OPENFREEMAP_PLANET_URL = 'https://tiles.openfreemap.org/planet';
 const OPENFREEMAP_GLYPHS_URL =
   'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf';
-const ESRI_SATELLITE_TILES = [
-  'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{x}/{y}',
+/** This server wants the row before the column, unlike the others. */
+export const ESRI_SATELLITE_TILES = [
+  'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
 ];
 
 const TERRARIUM_SOURCE_ID = 'terrarium-dem';
@@ -351,7 +352,7 @@ function createSatelliteStyle(): maplibregl.StyleSpecification {
         type: 'raster',
         tiles: ESRI_SATELLITE_TILES,
         tileSize: 256,
-        maxzoom: 19,
+        maxzoom: 18, // Closer, some places only have a picture that says there is no data
         attribution: '© Esri, Maxar, Earthstar Geographics',
       },
       [BUILDINGS_SOURCE_ID]: {

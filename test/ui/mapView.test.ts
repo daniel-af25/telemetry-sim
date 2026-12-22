@@ -6,6 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import { packToSoA, type ProcessedFrameInput } from '../../src/core/soa.ts';
 import {
+  ESRI_SATELLITE_TILES,
   buildTelemetryRibbonGeoJson,
   RDYLGN_R_PALETTE,
   UNKNOWN_COLOR,
@@ -130,4 +131,8 @@ describe('mapView — buildTelemetryRibbonGeoJson (RdYlGn_r & IS_TUNNEL_DR)', ()
       expect(res.bounds?.[1]).toEqual([-8.61, 41.1502]);
     }
   });
+});
+
+it('asks the satellite server for the row before the column', () => {
+  for (const address of ESRI_SATELLITE_TILES) expect(address).toMatch(/\/tile\/\{z\}\/\{y\}\/\{x\}$/);
 });
