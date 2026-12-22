@@ -186,6 +186,27 @@ The car on the map is a `.glb` model, chosen in this order:
 
 A generic model is stretched to the car's wheelbase, tracks and wheel radius. A local model keeps its real dimensions. This only changes what is drawn: physics and grades are the same. The models and their licenses are listed in [`public/models/CREDITS.md`](public/models/CREDITS.md).
 
+### Shadow, reflections and paint
+
+The car has a soft shadow on the ground and reflects a simple sky that the app makes itself, without files or requests. **Aspeto do carro** changes the paint color, which touches only the material `paint`, and turns shadow and reflections off for a slow computer. Both choices are kept in this browser. The ghost keeps its own look.
+
+### Body lean
+
+How much the body leans is an **estimate**: no trip or catalog has the stiffness of the suspension. Each car gets a roll per g from its body type, and a pitch per g from the same value and its track and wheelbase:
+
+| Type | Roll per g | Pitch per g |
+| :--- | :--- | :--- |
+| Coupé, convertible, sports car | 3.5° | 1.3° |
+| Hatchback, sedan, wagon, unknown | 5° | 1.6°–1.7° |
+| Small car | 5.5° | 1.9° |
+| SUV | 7° | 2.4° |
+| Pickup | 7° | 1.5°–2.1° |
+| Van | 7.5° | 2.2° |
+
+The roll values lie within the ranges in [OptimumG, *Bar Talk*](https://optimumg.com/bar-talk/) (sports cars 2–4, most cars 3–6, SUVs 4–8) and the table of Milliken & Milliken, *Race Car Vehicle Dynamics*, as quoted in [IJERT 14(4), 2021](http://www.irphouse.com/ijert21/ijertv14n4_09.pdf). Pickups and vans have no source of their own and are taken to be at least as soft as an SUV.
+
+The lean is only shown, on the map, in the HUD and in both labs. Wheel loads, limits, incidents and grades do not use it. **Exagero Suspensão** multiplies it, and large angles are limited to 8° of roll or 4° of pitch so that the wheels stay inside the body.
+
 ### Local models
 
 Private models, such as ones with brand logos, go in `local-models/`. Git ignores the folder, only `npm run dev` serves it, and a build never contains or requests it. Add a `local-models/manifest.json` that maps catalog ids (those of `data/vehicles.csv`) to files in the folder:
@@ -336,6 +357,9 @@ src/
 │   ├── vehicleRig.ts            # VehicleRig abstraction, moving skeleton + ProceduralVehicleRig (z=0)
 │   ├── gltfVehicleRig.ts        # VehicleRig drawn from a .glb car model
 │   ├── vehicleRigFactory.ts     # Model choice, loading, caching and fallback to the simple car
+│   ├── carLook.ts               # Paint color, reflections and contact shadow of the main car
+│   ├── carLookPanel.ts          # Paint colors and the switch for shadow and reflections
+│   ├── bodyLean.ts              # Limited, exaggerated body lean shared by the map and the labs
 │   ├── threeLayer.ts            # MapLibre CustomLayerInterface with 4-wheel DEM slope alignment
 │   ├── blackboxPanel.ts         # Collapsible incident list, numbered map pins & 0.25x Black Box Jump
 │   ├── hudCanvas.ts             # 60 FPS HiDPI HUD (Dual G-G, 4-wheel Fz, 5 Pillars & sparklines)
