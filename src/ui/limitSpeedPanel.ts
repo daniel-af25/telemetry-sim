@@ -30,8 +30,9 @@ export const SAFETY_NOTE =
 
 /** The asterisk of a corner in the table. */
 export const CORNER_NOTE =
-  '* Não é a curva que decide esta velocidade, mas uma paragem ou um troço desconhecido, na curva ou ' +
-  'perto dela: a simulação passa aí à velocidade gravada, no máximo. Os tempos são sem paragens.';
+  '* Há uma paragem ou um troço desconhecido na curva ou perto dela, onde a simulação passa à ' +
+  'velocidade gravada, no máximo. Pode ser isso, e não a curva, a decidir a velocidade mínima. ' +
+  'Os tempos são sem paragens.';
 
 const LEVELS: ReadonlyArray<{ value: LimitLevel; label: string; title: string }> = [
   { value: 'mode', label: 'Limite do modo', title: 'Os limites mais baixos do modo escolhido, os mesmos da nota.' },
