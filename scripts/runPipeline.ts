@@ -118,7 +118,7 @@ function report(csvPath: string): void {
     `Physics     : maxMassErr=${summary.maxMassConservationErrorN.toExponential(2)} N | incidents=${summary.incidentCount}`,
   );
   console.log(
-    `Score       : ${summary.isSufficientData ? `${summary.finalScore}/100 (${summary.grade} — ${summary.tierLabel})` : 'INSUFFICIENT DATA'}`,
+    `Score       : ${summary.isSufficientData ? `${summary.finalScore}/100 (${summary.grade} — ${summary.tierLabel}) | scoring ${summary.scoringVersion}, provisional` : 'INSUFFICIENT DATA'}`,
   );
   console.log(
     `Pillars     : ${r.pillars.map((p) => `${p.name.split(' ')[0]}=${p.score}`).join(' | ')}`,

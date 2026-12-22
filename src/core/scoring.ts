@@ -1,6 +1,7 @@
 /**
  * Incident engine (7 categories), ISO 8855 yaw slip detection (`evaluateIncidentSlip`),
  * gap-safe temporal debouncing (1.0 s), 5 Driving Skill Pillars (zero double-counting),
+ * scoring version (`SCORING_VERSION`),
  * overall score (A+..D), and data sufficiency rule (`>= 1500` samples AND `>= 120 s` moving).
  *
  * Tests:
@@ -23,6 +24,8 @@ export type ScoredSample = CalibratedSampleIso & { speedEstimated?: boolean };
 const GRAVITY_MS2 = 9.80665;
 const RAD_TO_DEG = 180 / Math.PI;
 
+/** Stamped on every grade. Grades of different versions are never compared. */
+export const SCORING_VERSION = 'v2.3';
 export const DEBOUNCE_WINDOW_S = 1.0;
 /** Two events exactly one window apart can differ by a floating-point error more than that. */
 const TIME_EPSILON_S = 1e-6;

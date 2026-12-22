@@ -159,5 +159,9 @@ describe('A-21 incidents inside a tunnel can be shown on the map', () => {
 });
 
 describe('A-10 scoring version', () => {
-  it.todo('stamps the scoring version on every grade (needs a new summary field)');
+  it('stamps the scoring version on every grade', () => {
+    const { summary } = runTelemetryPipeline(labsisCsv(1600));
+    expect(summary.grade).toBe('A+');
+    expect(summary.scoringVersion).toBe('v2.3');
+  });
 });

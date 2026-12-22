@@ -19,6 +19,7 @@ import type { TelemetryPipelineSummary } from '../core/pipeline.ts';
 import type { DrivingSkillPillar } from '../core/scoring.ts';
 import { TRACK_FLAG, type TelemetryTrackSoA } from '../core/soa.ts';
 import type { ResolvedVehicleSpecs } from '../core/vehicleSpecs.ts';
+import { gradeVersionTag } from './gradeLabel.ts';
 import { RDYLGN_R_PALETTE } from './mapView.ts';
 
 const GRAVITY_MS2 = 9.80665;
@@ -251,7 +252,10 @@ export function createHudCanvas(options: HudCanvasOptions): HudCanvasController 
   const pillarsHeader = el('div', 'hud-col__header');
   pillarsHeader.append(el('span', 'hud-col__title', '5 PILARES & KPIs'));
   const globalScoreBadge = el('span', 'hud-score-badge tabular-nums', '—');
-  pillarsHeader.append(globalScoreBadge);
+  const scoreVersion = el('span', 'hud-score-version');
+  const scoreGroup = el('span', 'hud-score');
+  scoreGroup.append(scoreVersion, globalScoreBadge);
+  pillarsHeader.append(scoreGroup);
 
   const metaLine = el('div', 'hud-meta-line', 'Sem sessão carregada');
   const pillarsList = el('div', 'hud-pillars-list');
@@ -807,6 +811,8 @@ export function createHudCanvas(options: HudCanvasOptions): HudCanvasController 
       globalScoreBadge.textContent = 'INSUFFICIENT DATA';
       globalScoreBadge.classList.add('is-insufficient');
     }
+
+    scoreVersion.textContent = gradeVersionTag(data.summary);
 
     // 2. CSV metadata line: plain text only (`textContent` and `title` never parse HTML)
     const summaryText = formatSessionMetadata(data);
