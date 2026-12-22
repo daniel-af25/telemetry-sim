@@ -345,11 +345,14 @@ export function computeEffectiveDistanceKm(
 /**
  * Computes the 5 Driving Skill Pillars with strict 1:1 category mapping
  * (zero multi-pillar double counting) and gap-safe longitudinal jerk tracking.
+ * `floored: false` leaves out the lowest score of each pillar. Only the margin of error uses it, to
+ * see how far errors move a pillar that is already at its lowest. No grade does.
  */
 export function computeDrivingSkillPillars(
   samples: readonly CalibratedSampleIso[],
   incidents: readonly Incident[],
   effectiveDistanceKm: number = 10.0,
+  floored = true,
 ): DrivingSkillPillar[] {
   const effDist = Math.max(3.0, effectiveDistanceKm || 10.0);
   const distFactor = Math.min(1.35, Math.max(0.08, Math.pow(10.0 / effDist, 0.42)));
@@ -366,22 +369,22 @@ export function computeDrivingSkillPillars(
 
   const corneringScore = clampInt(
     Math.round(100 - sumByCategories(PILLAR_CATEGORY_MAP.cornering, 2.5)),
-    20,
+    floored ? 20 : -Infinity,
     100,
   );
   const brakingScore = clampInt(
     Math.round(100 - sumByCategories(PILLAR_CATEGORY_MAP.braking, 2.5)),
-    20,
+    floored ? 20 : -Infinity,
     100,
   );
   const tractionScore = clampInt(
     Math.round(100 - sumByCategories(PILLAR_CATEGORY_MAP.traction, 2.2)),
-    20,
+    floored ? 20 : -Infinity,
     100,
   );
   const chassisScore = clampInt(
     Math.round(100 - sumByCategories(PILLAR_CATEGORY_MAP.chassis, 3.5)),
-    20,
+    floored ? 20 : -Infinity,
     100,
   );
 
@@ -408,7 +411,11 @@ export function computeDrivingSkillPillars(
   const powertrainLoss =
     sumByCategories(PILLAR_CATEGORY_MAP.powertrain, 2.5) +
     Math.min(15, harshShifts * 1.5 * distFactor);
-  const powertrainScore = clampInt(Math.round(100 - powertrainLoss), 25, 100);
+  const powertrainScore = clampInt(
+    Math.round(100 - powertrainLoss),
+    floored ? 25 : -Infinity,
+    100,
+  );
 
   return [
     {

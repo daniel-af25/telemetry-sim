@@ -9,6 +9,7 @@ import {
   clampPointToCircle,
   computeWheelFrictionUtilization,
   formatSessionMetadata,
+  hudMarginTexts,
 } from '../../src/ui/hudCanvas.ts';
 
 describe('hudCanvas — G-G clamp, Fz wheel lift & resumo da sessão', () => {
@@ -43,5 +44,40 @@ describe('hudCanvas — G-G clamp, Fz wheel lift & resumo da sessão', () => {
     });
 
     expect(summary).toBe('TRIP_1 · A & B · Audi "RS3" <Sportback> · track=Braga · weather=dry');
+  });
+});
+
+describe('hudMarginTexts', () => {
+  const summary = {
+    isSufficientData: true,
+    finalScore: 100,
+    grade: 'A+',
+    scoringVersion: 'v2.3',
+  } as const;
+
+  it('puts the interval beside the grade, and the rest in the tooltips', () => {
+    const texts = hudMarginTexts(summary, {
+      status: 'ready',
+      result: {
+        score: 100,
+        interval: { low: 97, high: 100 },
+        pillars: [{ low: 94, high: 100 }],
+        gradeProbabilities: [{ grade: 'A+', probability: 1 }],
+        mainSource: 'tilt',
+        repetitions: 400,
+      },
+    });
+    expect(texts.badge).toBe('100 (97 a 100) · A+');
+    expect(texts.title).toContain('nota entre 97 e 100');
+    expect(texts.pillarTitles).toEqual(['Margem de erro (90%): 94 a 100']);
+  });
+
+  it('shows the grade alone while the margin is calculated', () => {
+    const texts = hudMarginTexts(summary, { status: 'calculating' });
+    expect(texts).toEqual({
+      badge: '100/100 (A+)',
+      title: 'A calcular a margem de erro…',
+      pillarTitles: [],
+    });
   });
 });

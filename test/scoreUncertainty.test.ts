@@ -15,6 +15,8 @@ import {
   computeEffectiveDistanceKm,
   computeOverallScore,
   detectIncidents,
+  SCORING_VERSION,
+  type Incident,
   type ScoredSample,
 } from '../src/core/scoring.ts';
 import {
@@ -24,9 +26,11 @@ import {
   findInterval,
   perturbSamples,
   varyCar,
+  type ErrorSource,
   type ScoreUncertainty,
   type UncertaintyInput,
 } from '../src/core/scoreUncertainty.ts';
+import type { TripMode } from '../src/core/types.ts';
 import { resolveVehicleSpecs, type ResolvedVehicleSpecs } from '../src/core/vehicleSpecs.ts';
 import type { ScoreUncertaintyResponse } from '../src/workers/protocol.ts';
 import { createUncertaintyRunner } from '../src/workers/telemetry.worker.ts';
@@ -45,10 +49,14 @@ const KNOWN_CAR = resolveVehicleSpecs(null, { payloadKg: 75 }, null, {
 const FAST = { repetitions: 100, sourceRepetitions: 0 };
 
 /** Grades samples by the real rules, as the pipeline does. */
-function grade(samples: ScoredSample[], specs: ResolvedVehicleSpecs = KNOWN_CAR): UncertaintyInput {
+function grade(
+  samples: ScoredSample[],
+  specs: ResolvedVehicleSpecs = KNOWN_CAR,
+  tripMode: TripMode = 'road',
+): UncertaintyInput {
   const totalDistanceKm = samples.reduce((sum, s) => sum + s.speedMs * s.dtSec, 0) / 1000;
   const movingDurationSec = samples.filter((s) => s.speedMs > 2 / 3.6).length * 0.2;
-  const incidents = detectIncidents(samples, computeDynamicKammLimits(specs, 'road'));
+  const incidents = detectIncidents(samples, computeDynamicKammLimits(specs, tripMode));
   const pillars = computeDrivingSkillPillars(
     samples,
     incidents,
@@ -58,7 +66,7 @@ function grade(samples: ScoredSample[], specs: ResolvedVehicleSpecs = KNOWN_CAR)
     samplesIso: samples,
     vehicleSpecs: specs,
     pillars,
-    tripMode: 'road',
+    tripMode,
     summary: {
       isSufficientData: true,
       finalScore: computeOverallScore(pillars).score,
@@ -137,6 +145,47 @@ describe('the margin of a grade', () => {
     expect(estimate(input, { sourceRepetitions: 40 }).mainSource).toBe('car');
   });
 
+  it('uses the limits of competition mode for a grade of that mode', () => {
+    const drive = makeDrive(1, 0.5);
+    const input = grade(drive, KNOWN_CAR, 'competition');
+    const { finalScore } = input.summary;
+    expect(finalScore).toBeGreaterThan(grade(drive).summary.finalScore);
+    const { interval } = estimate(input, { amplitude: 0, repetitions: 5 });
+    expect(interval).toEqual({ low: finalScore, high: finalScore });
+  });
+
+  it('gives a better grade a chance too, although errors mostly lower the score', () => {
+    const input = grade(makeDrive(4, 0.38));
+    expect(computeOverallScore(input.pillars).grade).toBe('A');
+    const { gradeProbabilities } = estimate(input, { repetitions: 400 });
+    expect(gradeProbabilities[0]!.probability).toBeGreaterThan(0.1);
+  });
+
+  it('is not certain of a grade that is at its lowest', () => {
+    const icy = { ...KNOWN_CAR, surfaceGrip: 0.25 };
+    const input = grade(makeDrive(2, 0.12, 7200), icy);
+    expect(input.pillars[0]!.score).toBe(20);
+    // Errors that lower a pillar further do not show in its score, but they do here
+    expect(estimate(input).pillars[0]!.high).toBeGreaterThan(50);
+  });
+
+  it('gives no probabilities that contradict the interval', () => {
+    const gradeOf = (score: number) =>
+      computeOverallScore([{ name: '', desc: '', score, grade: '', color: '' }]).grade;
+    for (const vigour of [0.1, 0.12, 0.16, 0.2]) {
+      const input = grade(makeDrive(2, vigour), { ...KNOWN_CAR, surfaceGrip: 0.4 });
+      const { interval, gradeProbabilities } = estimate(input);
+      for (const { grade: letter, probability } of gradeProbabilities) {
+        const all = Array.from({ length: 101 }, (_, score) => score);
+        const isInside = all.some(
+          (score) => score >= interval.low && score <= interval.high && gradeOf(score) === letter,
+        );
+        if (isInside) expect(probability).toBeGreaterThanOrEqual(0.01);
+        else expect(probability).toBeLessThanOrEqual(0.1);
+      }
+    }
+  });
+
   it('holds the true score of at least 90 % of the recordings', () => {
     let recordings = 0;
     let held = 0;
@@ -159,16 +208,55 @@ describe('the margin of a grade', () => {
 
 describe('findInterval', () => {
   it('is one-sided at 100 and always contains the score', () => {
-    expect(findInterval(100, [100, 100, 98, 96, 100])).toEqual({ low: 96, high: 100 });
-    for (const repeated of [[80, 82, 84], [60, 62, 64], [71, 72, 73]]) {
-      const { low, high } = findInterval(72, repeated);
+    expect(findInterval(100, [100, 100, 98, 96, 100], [100, 100])).toEqual({ low: 96, high: 100 });
+    for (const values of [[80, 82, 84], [60, 62, 64], [71, 72, 73]]) {
+      const { low, high } = findInterval(72, values, values);
       expect(low).toBeLessThanOrEqual(72);
       expect(high).toBeGreaterThanOrEqual(72);
     }
   });
 
-  it('does not go below the lowest score there is', () => {
-    expect(findInterval(25, [30, 35, 40], 21).low).toBe(21);
+  it('reaches twice as far up as the repetitions fall, and as far down as the mirror image', () => {
+    expect(findInterval(80, [73, 75, 77], [82, 85]).high).toBe(94);
+    expect(findInterval(80, [82, 85, 88], [72, 76]).low).toBe(72);
+  });
+});
+
+describe('each error', () => {
+  const still = makeDrive(1, 0.2).map((sample) => ({ ...sample, ax: 0, ay: 0 }));
+  const lateral = (source: ErrorSource): number[] => {
+    const out = still.map((sample) => ({ ...sample }));
+    perturbSamples(still, out, createRandom(3, 0), [source], 1);
+    return out.map((sample) => sample.ay / 9.80665);
+  };
+  const mean = (values: number[]): number => values.reduce((a, b) => a + b, 0) / values.length;
+  const spread = (values: number[]): number =>
+    Math.sqrt(mean(values.map((value) => (value - mean(values)) ** 2)));
+  const steps = (values: number[]): number[] => values.slice(1).map((v, i) => v - values[i]!);
+
+  it('noise is new in every row', () => {
+    expect(spread(lateral('noise'))).toBeCloseTo(0.003, 3);
+    expect(spread(steps(lateral('noise')))).toBeCloseTo(0.003 * Math.SQRT2, 3);
+  });
+
+  it('an offset is the same for the whole trip', () => {
+    expect(mean(lateral('offset'))).not.toBe(0);
+    expect(spread(lateral('offset'))).toBeLessThan(1e-9);
+  });
+
+  it('tilt has a constant part and a slow drift', () => {
+    const trips = Array.from({ length: 60 }, (_, i) => {
+      const out = still.map((sample) => ({ ...sample }));
+      perturbSamples(still, out, createRandom(9, i), ['tilt'], 1);
+      return out.map((sample) => sample.ay / 9.80665);
+    });
+    // The constant part of 0.027 g, with little left of the drift in the mean of 6 minutes
+    expect(spread(trips.map(mean))).toBeGreaterThan(0.02);
+    expect(spread(trips.map(mean))).toBeLessThan(0.036);
+    const within = mean(trips.map(spread));
+    expect(within).toBeGreaterThan(0.018);
+    expect(within).toBeLessThan(0.03);
+    expect(mean(trips.map((trip) => spread(steps(trip))))).toBeLessThan(within / 5);
   });
 });
 
@@ -265,4 +353,22 @@ describe('the recorded trips', () => {
       expect(interval.low).toBeLessThan(100);
     });
   }
+});
+
+describe('the pillars without their lowest score', () => {
+  it('are only given when asked for: every grade keeps the rules of v2.3', () => {
+    const samples = makeDrive(2, 0.5);
+    const { pillars } = grade(samples);
+    const many = Array.from({ length: 60 }, (_, i) => ({
+      category: (['lateral', 'braking', 'slip', 'bump', 'acceleration'] as const)[i % 5]!,
+      points: 7,
+    })) as Incident[];
+    const usual = computeDrivingSkillPillars(samples, many, 5);
+    expect(usual.map((p) => p.score)).toEqual([20, 20, 20, 20, 25]);
+    expect(computeDrivingSkillPillars(samples, many, 5, true)).toEqual(usual);
+    const free = computeDrivingSkillPillars(samples, many, 5, false).map((p) => p.score);
+    expect(Math.max(...free)).toBeLessThan(0);
+    expect(SCORING_VERSION).toBe('v2.3');
+    expect(pillars.every((p) => p.score >= 20 && p.score <= 100)).toBe(true);
+  });
 });
