@@ -20,6 +20,7 @@ import {
   type BlackboxPanelController,
 } from './ui/blackboxPanel.ts';
 import { createControlsBar } from './ui/controlsBar.ts';
+import { gradeOverlayLine } from './ui/gradeLabel.ts';
 import { createHudCanvas } from './ui/hudCanvas.ts';
 import { createLabOverlay } from './ui/labOverlay.ts';
 import { createMapView, type BasemapMode } from './ui/mapView.ts';
@@ -244,6 +245,7 @@ const videoRecorder = createTripVideoRecorder({
       roadGradePct: f ? f.roadGradePct : 0,
       timeSec: clock.getTimeSec(),
       durationSec: clock.getDurationSec(),
+      gradeLine: state.summary ? gradeOverlayLine(state.summary) : '',
     };
   },
   onStateChange: (recording, elapsedSec) => {

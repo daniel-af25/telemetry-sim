@@ -32,6 +32,7 @@ import {
   computeOverallScore,
   detectIncidents,
   hasSufficientTelemetry,
+  SCORING_VERSION,
   type DrivingSkillPillar,
   type Incident,
   type ScoredSample,
@@ -112,6 +113,8 @@ export interface TelemetryPipelineSummary {
   finalScore: number;
   grade: 'A+' | 'A' | 'B' | 'C' | 'D' | 'N/A';
   tierLabel: string;
+  /** Scoring rules behind the incidents, pillars and grade. */
+  scoringVersion: string;
   dataQuality: TelemetryDataQuality;
 }
 
@@ -320,6 +323,7 @@ export function runTelemetryPipeline(
       finalScore: isSufficientData ? overall.score : 0,
       grade: isSufficientData ? overall.grade : 'N/A',
       tierLabel: isSufficientData ? overall.tierLabel : 'INSUFFICIENT DATA',
+      scoringVersion: SCORING_VERSION,
       dataQuality: {
         imuRows: parsed.imuRows,
         estimatedSpeedRows: parsed.speedEstimated.filter(Boolean).length,

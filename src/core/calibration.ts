@@ -55,6 +55,7 @@ export interface CalibrationResult {
  * - `+ax`: forward acceleration (`+compensatedLonG * g`) | `-ax`: braking
  * - `+ay`: left turn (`-compensatedLatG * g`) | `-ay`: right turn
  * - `+omegaZ`: counter-clockwise yaw rate in `rad/s`
+ * - `omegaY` (pitch): `-gyro_x` | `omegaX` (roll): `+gyro_y`, from the LABSIS PCB axes
  */
 export function calibrateSamples(
   rawPoints: readonly TelemetryPointRaw[],
@@ -86,6 +87,8 @@ export function calibrateSamples(
         ax: p.accelX * GRAVITY,
         ay: p.accelY * GRAVITY,
         az: p.accelZ * GRAVITY,
+        ...(p.gyroX !== undefined ? { omegaX: p.gyroX * DEG_TO_RAD } : {}),
+        ...(p.gyroY !== undefined ? { omegaY: p.gyroY * DEG_TO_RAD } : {}),
         omegaZ: p.gyroZ * DEG_TO_RAD,
         speedMs: p.speed / 3.6,
         roadGradePct,
@@ -179,8 +182,8 @@ export function calibrateSamples(
     ) {
       tareRollX.push(p.accelX);
       tarePitchY.push(p.accelY);
-      tareGyroX.push(gx);
-      tareGyroY.push(gy);
+      if (p.gyroX !== undefined) tareGyroX.push(p.gyroX);
+      if (p.gyroY !== undefined) tareGyroY.push(p.gyroY);
       tareGyroZ.push(gz);
     }
   }
@@ -285,6 +288,7 @@ export function calibrateSamples(
       ax: compensatedLonG * GRAVITY,
       ay: -compensatedLatG * GRAVITY,
       az: p.accelZ * GRAVITY,
+      ...labsisTiltRates(p, biasGyroX, biasGyroY),
       omegaZ: gyroZComp * DEG_TO_RAD,
       speedMs,
       roadGradePct,
@@ -361,6 +365,7 @@ function calibrateFromCsvCompensated(
       ax: lonCompG * GRAVITY,
       ay: -latCompG * GRAVITY,
       az: p.accelZ * GRAVITY,
+      ...labsisTiltRates(p),
       omegaZ: p.gyroZ * DEG_TO_RAD,
       speedMs,
       roadGradePct,
@@ -396,6 +401,22 @@ function calibrateFromCsvCompensated(
       biasGyroZ: 0,
       ...(warning !== undefined ? { warning } : {}),
     },
+  };
+}
+
+/**
+ * Pitch and roll rates from the PCB frame (X right, Y forward, Z up): gyro X is pitch and gyro Y
+ * is roll. A missing reading stays unknown.
+ */
+function labsisTiltRates(
+  p: TelemetryPointRaw,
+  biasGyroX = 0,
+  biasGyroY = 0,
+): Pick<CalibratedSampleIso, 'omegaX' | 'omegaY'> {
+  return {
+    ...(p.gyroY !== undefined ? { omegaX: (p.gyroY - biasGyroY) * DEG_TO_RAD } : {}),
+    // Written as a difference so that no rotation gives 0, not -0
+    ...(p.gyroX !== undefined ? { omegaY: (biasGyroX - p.gyroX) * DEG_TO_RAD } : {}),
   };
 }
 

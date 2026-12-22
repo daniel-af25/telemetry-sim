@@ -15,6 +15,7 @@ import type { AppState, CameraMode, RibbonMetric } from '../state/appStore.ts';
 import type { PlaybackRate } from '../state/playbackClock.ts';
 import type { VehicleSummary, WorkerProgressStage } from '../workers/protocol.ts';
 import type { BlackBoxWindow } from './blackboxPanel.ts';
+import { gradeVersionTag } from './gradeLabel.ts';
 import {
   getRibbonMetricMeta,
   RDYLGN_R_PALETTE,
@@ -565,6 +566,8 @@ export function createControlsBar(
   summarySection.append(el('h2', 'panel-heading', 'RESUMO DA SESSÃO'));
   const summaryGrid = el('div', 'summary-grid');
   const statScore = createSummaryCard('SCORE', '—');
+  const statScoreVersion = el('span', 'summary-card__note is-hidden');
+  statScore.root.append(statScoreVersion);
   const statLimits = createSummaryCard('LIMITES KAMM', '—');
   const statDist = createSummaryCard('DISTÂNCIA', '—');
   const statIncidents = createSummaryCard('INCIDENTES', '—');
@@ -808,13 +811,17 @@ export function createControlsBar(
             ? 'N/A (sensores)'
             : 'N/A (<5m)';
       }
+      statScoreVersion.textContent = gradeVersionTag(state.summary);
       statDist.val.textContent = `${state.summary.totalDistanceKm.toFixed(2)} km`;
       statIncidents.val.textContent = String(state.summary.incidentCount);
     } else {
       statScore.val.textContent = '—';
+      statScoreVersion.textContent = '';
       statDist.val.textContent = '—';
       statIncidents.val.textContent = '—';
     }
+
+    statScoreVersion.classList.toggle('is-hidden', statScoreVersion.textContent === '');
 
     if (state.kammLimits) {
       statLimits.val.textContent =
