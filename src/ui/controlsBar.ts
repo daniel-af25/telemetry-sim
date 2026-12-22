@@ -887,7 +887,7 @@ export function createControlsBar(
       btn.setAttribute('aria-pressed', String(mode === state.calibrationMode));
     }
     calibrationMethodEl.textContent = describeCalibration(
-      state.calibrationMode,
+      state.shownCalibrationMode,
       state.calibrationMethod,
     );
     calibrationMethodEl.classList.toggle('is-hidden', calibrationMethodEl.textContent === '');

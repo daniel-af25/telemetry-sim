@@ -35,6 +35,15 @@ describe('payload field', () => {
     expect(parsePayloadKg('900')).toBe(600);
   });
 
+  it('refuses a negative payload like an empty field', () => {
+    expect(parsePayloadKg('-5')).toBeNull();
+    const { input, onChange } = setup();
+    input.type('-5');
+    input.blur();
+    expect(input.value).toBe('75');
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
   it('ignores an empty field and restores the payload on blur', () => {
     const { input, onChange } = setup();
     input.type('');

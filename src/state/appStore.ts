@@ -40,7 +40,8 @@ export interface AppState {
   summary: TelemetryPipelineSummary | null;
   /** The method the user chose, for the loaded trip and the next ones. */
   calibrationMode: CalibrationMode;
-  /** The method that produced the trip on screen. */
+  /** The choice and the method that produced the trip on screen. */
+  shownCalibrationMode: CalibrationMode;
   calibrationMethod: CalibrationMethod | null;
   calibrationWarning: string | null;
   ghostCar: GhostCarState;
@@ -78,6 +79,7 @@ function createDefaultState(): AppState {
     pillars: [],
     summary: null,
     calibrationMode: 'auto',
+    shownCalibrationMode: 'auto',
     calibrationMethod: null,
     calibrationWarning: null,
     ghostCar: {

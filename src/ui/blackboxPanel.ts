@@ -313,7 +313,7 @@ export interface BlackboxPanelOptions {
   map?: maplibregl.Map;
   onBlackBoxJump?: (incident: Incident, window: BlackBoxWindow, rank: number) => void;
   onExportSchema6?: (incident: Incident, rank: number) => void;
-  /** The selected incident after a re-grade: its window, or `null` when it no longer exists. */
+  /** After every re-grade: the window of the selected incident, or `null` without a selection. */
   onSelectionRegraded?: (window: BlackBoxWindow | null) => void;
 }
 
@@ -619,7 +619,6 @@ export function createBlackboxPanel(
     applyFilterAndRender();
     listEl.scrollTop = scrollTop;
 
-    if (!selected) return;
     const shown = filteredIncidents[activeFilteredIndex];
     options.onSelectionRegraded?.(
       shown ? computeBlackBoxWindow(shown.elapsedSec, clock.getDurationSec()) : null,

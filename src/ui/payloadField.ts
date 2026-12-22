@@ -17,11 +17,11 @@ export interface PayloadField {
   dispose(): void;
 }
 
-/** `null` for an empty or invalid field, which is not the same as 0 kg. */
+/** `null` for an empty, invalid or negative field, which is not the same as 0 kg. */
 export function parsePayloadKg(text: string): number | null {
   if (text.trim() === '') return null;
   const value = Number(text);
-  return Number.isFinite(value) ? Math.max(0, Math.min(MAX_PAYLOAD_KG, value)) : null;
+  return Number.isFinite(value) && value >= 0 ? Math.min(MAX_PAYLOAD_KG, value) : null;
 }
 
 export function bindPayloadField(

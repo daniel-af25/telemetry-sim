@@ -8,10 +8,11 @@
  *       Seeks to Math.max(0, incident.elapsedSec - 3.0), locks rate = 0.25,
  *       activates cameraMode = 'chase', and starts play().
  */
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createAppStore } from '../../src/state/appStore.ts';
 import { createPlaybackClock } from '../../src/state/playbackClock.ts';
 import {
+  createBlackboxPanel,
   filterIncidents,
   findRegradedIncident,
   triggerBlackBoxJump,
@@ -88,5 +89,59 @@ describe('findRegradedIncident: the selection after a re-grade', () => {
   it('finds nothing when the event is gone', () => {
     expect(findRegradedIncident(at(42.5), [at(10), at(44)])).toBeNull();
     expect(findRegradedIncident(at(42.5), [])).toBeNull();
+  });
+});
+
+describe('the timeline window after a re-grade', () => {
+  /** Just enough of an element to build the panel without a browser. */
+  class FakeElement extends EventTarget {
+    style = {};
+    scrollTop = 0;
+    classList = { add() {}, toggle() {}, contains: () => false };
+    append(): void {}
+    replaceChildren(): void {}
+    setAttribute(): void {}
+  }
+
+  afterEach(() => void vi.unstubAllGlobals());
+
+  function selectFirst() {
+    const cards: FakeElement[] = [];
+    vi.stubGlobal('document', {
+      createElement: (tag: string) => {
+        const element = new FakeElement();
+        if (tag === 'button') cards.push(element);
+        return element;
+      },
+    });
+    const onSelectionRegraded = vi.fn();
+    const clock = createPlaybackClock(100);
+    const panel = createBlackboxPanel({
+      container: new FakeElement() as unknown as HTMLElement,
+      clock,
+      store: createAppStore(),
+      onSelectionRegraded,
+    });
+    panel.setIncidents(sampleIncidents);
+    cards[1]!.dispatchEvent(new Event('click')); // the first card, after the panel's own button
+    clock.pause();
+    return { panel, onSelectionRegraded };
+  }
+
+  it('stays with an incident that is still there', () => {
+    const { panel, onSelectionRegraded } = selectFirst();
+    panel.setIncidents(sampleIncidents, { regraded: true });
+    expect(onSelectionRegraded).toHaveBeenLastCalledWith({
+      startSec: 39.5,
+      endSec: 44.5,
+      incidentSec: 42.5,
+    });
+  });
+
+  it('is removed when a filter change had already dropped the selection', () => {
+    const { panel, onSelectionRegraded } = selectFirst();
+    panel.setFilter({ category: 'slip' });
+    panel.setIncidents([], { regraded: true });
+    expect(onSelectionRegraded).toHaveBeenLastCalledWith(null);
   });
 });

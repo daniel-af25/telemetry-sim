@@ -27,6 +27,8 @@ export interface AcceptedTrip {
   newTrip: { fileName: string; vehicleDropped: boolean } | null;
   /** The payload the user typed, or `null` when it came from the CSV. */
   payloadKg: number | null;
+  /** The calibration that was asked for. The choice of the user may have changed since. */
+  calibrationMode: CalibrationMode;
 }
 
 export interface TripRequests {
@@ -61,6 +63,7 @@ export function createTripRequests(getSettings: () => GradingSettings): TripRequ
   let activeRequestId: string | null = null;
   /** Settings of the latest request, and of the request that produced the trip on screen. */
   let requestedSettings = '';
+  let requestedCalibration: CalibrationMode = 'auto';
   let shownSettings = '';
 
   function settingsKey(): string {
@@ -103,10 +106,12 @@ export function createTripRequests(getSettings: () => GradingSettings): TripRequ
 
     start(requestId) {
       const csvText = pendingFile?.csvText ?? shownCsvText;
-      if (!csvText) return null;
+      // An empty file is sent too: the worker refuses it with a message
+      if (csvText === null) return null;
       activeRequestId = requestId;
       requestedSettings = settingsKey();
       const { tripMode, surfaceGrip, calibrationMode } = getSettings();
+      requestedCalibration = calibrationMode;
       return { csvText, vehicleId, payloadKg, tripMode, surfaceGrip, calibrationMode };
     },
 
@@ -116,13 +121,14 @@ export function createTripRequests(getSettings: () => GradingSettings): TripRequ
       if (requestId !== activeRequestId) return null;
       activeRequestId = null;
       shownSettings = requestedSettings;
-      if (!pendingFile) return { newTrip: null, payloadKg };
+      const calibrationMode = requestedCalibration;
+      if (!pendingFile) return { newTrip: null, payloadKg, calibrationMode };
 
       const { csvText, fileName, previousVehicleId } = pendingFile;
       shownCsvText = csvText;
       pendingFile = null;
       const vehicleDropped = previousVehicleId !== undefined && vehicleId === undefined;
-      return { newTrip: { fileName, vehicleDropped }, payloadKg };
+      return { newTrip: { fileName, vehicleDropped }, payloadKg, calibrationMode };
     },
 
     refuse(requestId) {

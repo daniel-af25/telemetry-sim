@@ -451,7 +451,7 @@ clock.onTick((tSec, frame) => {
 // 6. Handle Worker responses
 function applyPrimaryTrack(
   payload: ProcessedTrackPayload,
-  { newTrip, payloadKg }: AcceptedTrip,
+  { newTrip, payloadKg, calibrationMode }: AcceptedTrip,
 ): void {
   // The same trip graded again leaves playback, a recording and the panels as they are
   const regraded = newTrip === null;
@@ -477,6 +477,7 @@ function applyPrimaryTrack(
     incidents: payload.incidents,
     pillars: payload.pillars,
     summary: payload.summary,
+    shownCalibrationMode: calibrationMode,
     calibrationMethod: payload.calibrationStats.method,
     calibrationWarning: payload.calibrationStats.warning ?? null,
     isLoading: false,

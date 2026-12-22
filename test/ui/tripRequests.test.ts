@@ -36,7 +36,7 @@ describe('trip requests', () => {
 
     settings.surfaceGrip = 0.55;
     expect(trips.start('2')).toMatchObject({ csvText: 'A', surfaceGrip: 0.55 });
-    expect(trips.accept('2')).toEqual({ newTrip: null, payloadKg: null });
+    expect(trips.accept('2')).toMatchObject({ newTrip: null, payloadKg: null });
   });
 
   it('a change made while a new file loads still opens that file as a new trip', () => {
@@ -56,7 +56,7 @@ describe('trip requests', () => {
     trips.setPayload(200);
     expect(trips.start('2')).toMatchObject({ payloadKg: 200 });
     expect(trips.accept('1')).toBeNull();
-    expect(trips.accept('2')).toEqual({ newTrip: null, payloadKg: 200 });
+    expect(trips.accept('2')).toMatchObject({ newTrip: null, payloadKg: 200 });
     expect(trips.accept('2')).toBeNull();
   });
 
@@ -97,6 +97,24 @@ describe('trip requests', () => {
     expect(trips.accept('again')?.newTrip).toBeNull();
   });
 
+  it('sends an empty file to be refused, and keeps the trip on screen', () => {
+    loadTrip('A');
+    trips.openFile('', 'empty.csv');
+    expect(trips.start('1')).toMatchObject({ csvText: '' });
+    expect(trips.refuse('1')).toEqual({ regrade: false });
+    settings.surfaceGrip = 0.25;
+    expect(trips.start('2')).toMatchObject({ csvText: 'A', surfaceGrip: 0.25 });
+    expect(trips.accept('2')?.newTrip).toBeNull();
+  });
+
+  it('says which calibration method the shown trip was asked for, not the latest choice', () => {
+    settings.calibrationMode = 'recalibrate_raw';
+    trips.openFile('A', 'a.csv');
+    trips.start('1');
+    settings.calibrationMode = 'auto';
+    expect(trips.accept('1')).toMatchObject({ calibrationMode: 'recalibrate_raw' });
+  });
+
   it('a first file that is refused leaves nothing to grade again', () => {
     trips.openFile('bad', 'bad.csv');
     trips.start('1');
@@ -116,7 +134,7 @@ describe('trip requests', () => {
       payloadKg: null,
       calibrationMode: 'recalibrate_raw',
     });
-    expect(trips.accept('b')).toEqual({
+    expect(trips.accept('b')).toMatchObject({
       newTrip: { fileName: 'b.csv', vehicleDropped: true },
       payloadKg: null,
     });
