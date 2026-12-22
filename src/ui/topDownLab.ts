@@ -20,6 +20,7 @@ import {
   findTrackIndexAtOrBefore,
   GG_TRAIL_SEC,
   gripColorHex,
+  CANVAS_FONT,
   LAB_WHEEL_IDS,
   OVERHANG_M,
   TRAIL_2D_SEC,
@@ -122,8 +123,9 @@ function syncCanvasSlot(slot: CanvasSlot, forceMeasure: boolean = false): Canvas
       slot.dpr = dpr;
       slot.canvas.width = Math.round(cssW * dpr);
       slot.canvas.height = Math.round(cssH * dpr);
-      slot.canvas.style.width = `${cssW}px`;
-      slot.canvas.style.height = `${cssH}px`;
+      // Whole pixels of the screen, or the text gets blurred
+      slot.canvas.style.width = `${slot.canvas.width / dpr}px`;
+      slot.canvas.style.height = `${slot.canvas.height / dpr}px`;
     }
   }
 
@@ -333,7 +335,7 @@ export function createTopDownLab(options: TopDownLabOptions): TopDownLabControll
   const timeCard = el('div', 'lab-card topdown-lab__time');
   const timeHeader = el('div', 'lab-card__header');
   timeHeader.append(
-    el('span', 'lab-card__title', 'SÉRIE TEMPORAL · YAW RATE / LATERAL G / VELOCIDADE'),
+    el('span', 'lab-card__title', 'YAW RATE / LATERAL G / VELOCIDADE'),
   );
   const timeHint = el('span', 'lab-card__meta', 'Clicar/arrastar para scrub');
   timeHeader.append(timeHint);
@@ -410,8 +412,8 @@ export function createTopDownLab(options: TopDownLabOptions): TopDownLabControll
   // -------------------------------------------------------------------------
   // Interactive Time-Series Scrubbing
   // -------------------------------------------------------------------------
-  const TIME_PAD_LEFT = 46;
-  const TIME_PAD_RIGHT = 44;
+  const TIME_PAD_LEFT = 54;
+  const TIME_PAD_RIGHT = 64;
 
   function seekFromPointerEvent(e: PointerEvent): void {
     if (!session || !tsCache || !options.onSeek) return;
@@ -723,6 +725,7 @@ export function createTopDownLab(options: TopDownLabOptions): TopDownLabControll
 
     // Compact legend box (bottom-left): force scale + arrow colors
     const kNPerM = 1 / (k * 1000);
+    const LEGEND_LINE_PX = 17;
     const legendLines: ReadonlyArray<{ color: string; text: string }> = [
       { color: '#cbd5e1', text: `Escala: 1 m = ${kNPerM.toFixed(1)} kN · grelha ${gridStepM} m` },
       { color: '#f8fafc', text: 'Branco: força pneu (Fx, Fy)' },
@@ -730,42 +733,42 @@ export function createTopDownLab(options: TopDownLabOptions): TopDownLabControll
       { color: '#f97316', text: 'Laranja: resultante 4 pneus' },
     ];
     const lx = 10;
-    const ly = h - legendLines.length * 14 - 14;
+    const ly = h - legendLines.length * LEGEND_LINE_PX - 18;
     ctx.fillStyle = 'rgba(10, 17, 34, 0.82)';
     ctx.strokeStyle = 'rgba(148, 163, 184, 0.22)';
     ctx.lineWidth = 1;
-    ctx.fillRect(lx, ly, 214, legendLines.length * 14 + 8);
-    ctx.strokeRect(lx, ly, 214, legendLines.length * 14 + 8);
-    ctx.font = '600 10px ui-monospace, SFMono-Regular, monospace';
+    ctx.fillRect(lx, ly, 236, legendLines.length * LEGEND_LINE_PX + 8);
+    ctx.strokeRect(lx, ly, 236, legendLines.length * LEGEND_LINE_PX + 8);
+    ctx.font = `600 12px ${CANVAS_FONT}`;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
     for (let i = 0; i < legendLines.length; i++) {
       const item = legendLines[i]!;
       ctx.fillStyle = item.color;
-      ctx.fillText(item.text, lx + 8, ly + 5 + i * 14);
+      ctx.fillText(item.text, lx + 8, ly + 5 + i * LEGEND_LINE_PX);
     }
 
     // Horizontal 0%–100% grip utilization colorbar (bottom-right)
-    const barW = Math.min(154, w * 0.26);
+    const barW = 158;
     const barH = 8;
     const bx = w - barW - 14;
-    const by = h - 24;
+    const by = h - 32;
     const grad = ctx.createLinearGradient(bx, 0, bx + barW, 0);
     for (let i = 0; i < RDYLGN_R_PALETTE.length; i++) {
       grad.addColorStop(i / Math.max(1, RDYLGN_R_PALETTE.length - 1), RDYLGN_R_PALETTE[i]!);
     }
     ctx.fillStyle = 'rgba(10, 17, 34, 0.82)';
-    ctx.fillRect(bx - 8, by - 18, barW + 16, 36);
+    ctx.fillRect(bx - 8, by - 23, barW + 16, 49);
     ctx.strokeStyle = 'rgba(148, 163, 184, 0.22)';
-    ctx.strokeRect(bx - 8, by - 18, barW + 16, 36);
+    ctx.strokeRect(bx - 8, by - 23, barW + 16, 49);
     ctx.fillStyle = '#cbd5e1';
-    ctx.font = '700 9.5px ui-monospace, SFMono-Regular, monospace';
+    ctx.font = `700 12px ${CANVAS_FONT}`;
     ctx.textAlign = 'center';
-    ctx.fillText('Uso de aderência est. (%)', bx + barW * 0.5, by - 14);
+    ctx.fillText('Uso de aderência est. (%)', bx + barW * 0.5, by - 18);
     ctx.fillStyle = grad;
     ctx.fillRect(bx, by, barW, barH);
     ctx.fillStyle = '#94a3b8';
-    ctx.font = '600 9px ui-monospace, SFMono-Regular, monospace';
+    ctx.font = `600 12px ${CANVAS_FONT}`;
     ctx.textAlign = 'left';
     ctx.fillText('0%', bx, by + 10);
     ctx.textAlign = 'center';
@@ -789,7 +792,7 @@ export function createTopDownLab(options: TopDownLabOptions): TopDownLabControll
 
     if (!session || !tsCache || tsCache.t.length < 2) return;
 
-    const padT = 18;
+    const padT = 22;
     const padB = 20;
     const plotW = Math.max(10, w - TIME_PAD_LEFT - TIME_PAD_RIGHT);
     const plotH = Math.max(10, h - padT - padB);
@@ -859,7 +862,7 @@ export function createTopDownLab(options: TopDownLabOptions): TopDownLabControll
     ctx.stroke();
 
     // Axis ticks & top legend
-    ctx.font = '600 9px ui-monospace, SFMono-Regular, monospace';
+    ctx.font = `600 12px ${CANVAS_FONT}`;
     ctx.textAlign = 'right';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#a855f7';
@@ -889,7 +892,7 @@ export function createTopDownLab(options: TopDownLabOptions): TopDownLabControll
     }
 
     // Time labels along bottom
-    ctx.fillStyle = '#64748b';
+    ctx.fillStyle = '#94a3b8';
     ctx.textBaseline = 'bottom';
     ctx.textAlign = 'left';
     ctx.fillText('0s', TIME_PAD_LEFT, h - 3);
@@ -1107,8 +1110,8 @@ export function createTopDownLab(options: TopDownLabOptions): TopDownLabControll
     }
 
     // Axis labels
-    ctx.fillStyle = '#64748b';
-    ctx.font = '700 8.5px ui-monospace, SFMono-Regular, monospace';
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = `700 12px ${CANVAS_FONT}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
     ctx.fillText('ACC +', cx, 3);
@@ -1143,7 +1146,7 @@ export function createTopDownLab(options: TopDownLabOptions): TopDownLabControll
 
     const maxKn = Math.max(1, (session.scales.maxFz / 1000) * 1.25);
     const padX = 16;
-    const topY = 28;
+    const topY = 34;
     const botY = h - 22;
     const barAreaH = Math.max(12, botY - topY);
     const colW = (w - padX * 2) / 4;
@@ -1182,17 +1185,17 @@ export function createTopDownLab(options: TopDownLabOptions): TopDownLabControll
       ctx.textAlign = 'center';
       ctx.textBaseline = 'bottom';
       ctx.fillStyle = '#f1f5f9';
-      ctx.font = '700 9.5px ui-monospace, SFMono-Regular, monospace';
-      ctx.fillText(`${fzKn.toFixed(2)} kN`, cx, Math.max(12, botY - barH - 12));
+      ctx.font = `700 12px ${CANVAS_FONT}`;
+      ctx.fillText(`${fzKn.toFixed(2)} kN`, cx, Math.max(15, botY - barH - 16));
 
       ctx.fillStyle = wd.stateLabel ? '#fda4af' : col;
-      ctx.font = '700 9px ui-monospace, SFMono-Regular, monospace';
+      ctx.font = `700 12px ${CANVAS_FONT}`;
       const pctText = `${Math.round(wd.gripUse * 100)}%${wd.stateLabel ? ` ${wd.stateLabel}` : ''}`;
-      ctx.fillText(pctText, cx, Math.max(22, botY - barH - 2));
+      ctx.fillText(pctText, cx, Math.max(30, botY - barH - 2));
 
       ctx.textBaseline = 'top';
       ctx.fillStyle = '#cbd5e1';
-      ctx.font = '800 10px ui-monospace, SFMono-Regular, monospace';
+      ctx.font = `700 12px ${CANVAS_FONT}`;
       ctx.fillText(id, cx, botY + 5);
     }
   }

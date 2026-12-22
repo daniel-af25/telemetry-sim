@@ -1,11 +1,9 @@
 /**
- * Top telemetry bar, collapsible left panel (CSV drag-and-drop,
- * 25k vehicle autocomplete, re-grading controls), and bottom 60 FPS timeline dock.
+ * Top bar with the map tools, collapsible left panel (session summary, then the tabs Viagem, Análise
+ * and Carro), and bottom 60 FPS timeline dock.
  * All dynamic strings use `textContent` or `escapeHtml()` exclusively.
  */
 import type { CalibrationMode } from '../core/calibration.ts';
-import type { SampleFrame } from '../core/interpolator.ts';
-import type { SlopeCheck } from '../core/slopeValidation.ts';
 import type { TripMode } from '../core/types.ts';
 import {
   formatVehicleName,
@@ -25,7 +23,7 @@ import {
   gradeVersionTag,
   missingGradeReason,
 } from './gradeLabel.ts';
-import { isControl, nextOptionIndex, timelineKeyTarget } from './keyboard.ts';
+import { isControl, nextOptionIndex, tabKeyIndex, timelineKeyTarget } from './keyboard.ts';
 import {
   getRibbonMetricMeta,
   RDYLGN_R_PALETTE,
@@ -34,10 +32,9 @@ import {
 } from './mapView.ts';
 import { bindPayloadField, MAX_PAYLOAD_KG } from './payloadField.ts';
 import { escapeHtml } from './sanitize.ts';
-import { describeSlope, formatSlope, slopeTitle } from './slopeLabel.ts';
+import { describeSlope } from './slopeLabel.ts';
 import { describeVehicleSources } from './vehicleSources.ts';
 
-const GRAVITY_MS2 = 9.80665;
 const PLAYBACK_RATES: readonly PlaybackRate[] = [0.25, 0.5, 1, 2, 4];
 const GRIP_PRESETS: ReadonlyArray<{ label: string; value: number }> = [
   { label: 'Seco 0.95', value: 0.95 },
@@ -56,10 +53,14 @@ const RIBBON_OPTIONS: ReadonlyArray<{ value: RibbonMetric; label: string }> = [
   { value: 'roadGradePct', label: 'Declive (%)' },
   { value: 'limitUse', label: 'Uso do limite (%)' },
 ];
-const CAMERA_OPTIONS: ReadonlyArray<{ value: CameraMode; label: string }> = [
-  { value: 'chase', label: 'Chase' },
-  { value: 'topdown', label: 'Top' },
-  { value: 'free', label: 'Livre' },
+const CAMERA_OPTIONS: ReadonlyArray<{
+  value: CameraMode;
+  label: string;
+  title: string;
+}> = [
+  { value: 'chase', label: 'Chase', title: 'Atrás do carro' },
+  { value: 'topdown', label: 'Top', title: 'Por cima do carro' },
+  { value: 'free', label: 'Livre', title: 'O mapa só se move contigo' },
 ];
 const BASEMAP_OPTIONS: ReadonlyArray<{ value: BasemapMode; label: string }> = [
   { value: 'dark', label: 'Escuro 3D' },
@@ -75,6 +76,16 @@ const MAP_STATUS_NOTES: Record<MapStatus, string> = {
   slow: 'Mapa online sem resposta',
   offline: 'Sem mapa online. Escolha um para tentar.',
 };
+/** The tabs of the side panel, in order. */
+export type SideTab = 'trip' | 'analysis' | 'car';
+const SIDE_TABS: ReadonlyArray<{ value: SideTab; label: string }> = [
+  { value: 'trip', label: 'Viagem' },
+  { value: 'analysis', label: 'Análise' },
+  { value: 'car', label: 'Carro' },
+];
+/** What in a tab needs attention, unless it or its section is hidden. */
+const ATTENTION_SELECTOR = '.alert-banner, .quality-badge--insufficient';
+
 const VEHICLE_LIST_ID = 'vehicle-search-list';
 
 export interface ControlsBarCallbacks {
@@ -97,12 +108,13 @@ export interface ControlsBarCallbacks {
   onSeek(tSec: number): void;
   onRateChange(rate: PlaybackRate): void;
   onToggleRecord(): void;
+  onPresent(): void;
 }
 
 export interface ControlsBarController {
   syncState(state: Readonly<AppState>): void;
-  /** Adds a section to the side panel, below the upload. */
-  addSection(section: HTMLElement): void;
+  /** Adds a section to a tab of the side panel, in the order of the calls. */
+  addSection(section: HTMLElement, tab: SideTab): void;
   setSearchResults(results: readonly VehicleSummary[], elapsedMs: number): void;
   /** Shows a colour of the route that was chosen elsewhere. */
   setRibbonMetric(metric: RibbonMetric): void;
@@ -112,7 +124,7 @@ export interface ControlsBarController {
   setBlackBoxWindow(window: BlackBoxWindow | null): void;
   setRecordingState(recording: boolean, elapsedSec: number): void;
   setBasemap(mode: BasemapMode): void;
-  updatePlaybackFrame(tSec: number, frame: SampleFrame | null): void;
+  updatePlaybackFrame(tSec: number): void;
   setSelectedVehicleLabel(label: string | null): void;
   setPayloadInputValue(payloadKg: number): void;
   setCatalogLoadedCount(count: number): void;
@@ -159,7 +171,6 @@ export function createControlsBar(
   let searchDebounceTimer: ReturnType<typeof setTimeout> | null = null;
   let hasTrackLoaded = false;
   let shownMargin: AppState['scoreUncertainty'] | null = null;
-  let shownSlope: SlopeCheck | null = null;
   let catalogReady = false;
   let catalogFailed = false;
 
@@ -180,31 +191,19 @@ export function createControlsBar(
   const useOfflineBtn = el('button', 'preset-btn', 'Usar Offline');
   useOfflineBtn.type = 'button';
   useOfflineBtn.addEventListener('click', () => {
-    basemapButtons.get('offline')?.click();
-    basemapButtons.get('offline')?.focus(); // The focused button is gone
+    setBasemap('offline');
+    basemapSelect.focus(); // The focused button is gone
+    callbacks.onBasemapChange('offline');
   });
   mapNotice.append(mapNoticeText, useOfflineBtn);
-
-  const livePills = el('div', 'live-pills');
-  const pillSpeed = createTelemetryPill('VEL', '0.0', 'km/h');
-  const pillKamm = createTelemetryPill('KAMM', '0.00', '×');
-  const pillLat = createTelemetryPill('LAT', '+0.00', 'G');
-  const pillLon = createTelemetryPill('LON', '+0.00', 'G');
-  const pillGrade = createTelemetryPill('DECLIVE', '+0.0', '%');
-  livePills.append(
-    pillSpeed.root,
-    pillKamm.root,
-    pillLat.root,
-    pillLon.root,
-    pillGrade.root,
-  );
 
   const mapTools = el('div', 'top-bar__tools');
 
   // Ribbon metric selector + gradient legend
-  const ribbonWrap = el('div', 'ribbon-tool');
+  const ribbonWrap = el('div', 'ribbon-tool needs-trip');
   const ribbonSelect = el('select', 'telemetry-select');
   ribbonSelect.setAttribute('aria-label', 'Métrica do Telemetry Ribbon');
+  ribbonSelect.title = 'O que a cor do percurso mostra';
   for (const opt of RIBBON_OPTIONS) {
     const option = document.createElement('option');
     option.value = opt.value;
@@ -222,25 +221,20 @@ export function createControlsBar(
   ribbonWrap.append(ribbonSelect, legendWrap);
 
   // Basemap selector (Dark 3D | Satellite | Vector | Offline)
-  const basemapGroup = el('div', 'segmented-group');
-  basemapGroup.setAttribute('role', 'group');
-  basemapGroup.setAttribute('aria-label', 'Mapa base');
-  basemapGroup.title = BASEMAP_PRIVACY_NOTE;
-  const basemapButtons = new Map<BasemapMode, HTMLButtonElement>();
-  for (const bm of BASEMAP_OPTIONS) {
-    const btn = el('button', 'seg-btn', bm.label);
-    btn.type = 'button';
-    if (bm.value === 'dark') btn.classList.add('is-active');
-    btn.addEventListener('click', () => {
-      setBasemap(bm.value);
-      callbacks.onBasemapChange(bm.value);
-    });
-    basemapButtons.set(bm.value, btn);
-    basemapGroup.append(btn);
+  const basemapSelect = el('select', 'telemetry-select');
+  basemapSelect.setAttribute('aria-label', 'Mapa base');
+  basemapSelect.title = BASEMAP_PRIVACY_NOTE;
+  for (const { value, label } of BASEMAP_OPTIONS) {
+    const option = el('option', undefined, label);
+    option.value = value;
+    basemapSelect.append(option);
   }
+  basemapSelect.addEventListener('change', () => {
+    callbacks.onBasemapChange(basemapSelect.value as BasemapMode);
+  });
 
   // Camera segmented buttons
-  const cameraGroup = el('div', 'segmented-group');
+  const cameraGroup = el('div', 'segmented-group needs-trip');
   cameraGroup.setAttribute('role', 'group');
   cameraGroup.setAttribute('aria-label', 'Modo de câmara');
   const cameraButtons = new Map<CameraMode, HTMLButtonElement>();
@@ -248,53 +242,62 @@ export function createControlsBar(
     const btn = el('button', 'seg-btn', cam.label);
     btn.type = 'button';
     if (cam.value === initialState.cameraMode) btn.classList.add('is-active');
+    btn.title = cam.title;
+    btn.setAttribute('aria-pressed', String(cam.value === initialState.cameraMode));
     btn.addEventListener('click', () => callbacks.onCameraModeChange(cam.value));
     cameraButtons.set(cam.value, btn);
     cameraGroup.append(btn);
   }
 
   // Quick toggle 3D Force Vectors, Fit-track & 2D/3D toggle
-  const forceVectorsQuickBtn = el('button', 'icon-btn', 'Fz 3D');
+  const forceVectorsQuickBtn = el('button', 'icon-btn needs-trip', 'Fz 3D');
   forceVectorsQuickBtn.type = 'button';
-  forceVectorsQuickBtn.title = 'Mostrar/ocultar vetores verticais Fz e discos de aderência 3D nos 4 pneus';
+  forceVectorsQuickBtn.title = 'Mostrar ou ocultar as forças e a aderência nos 4 pneus';
   forceVectorsQuickBtn.setAttribute('aria-pressed', 'false');
 
-  const fitBtn = el('button', 'icon-btn', 'Enquadrar');
+  const fitBtn = el('button', 'icon-btn needs-trip', 'Enquadrar');
   fitBtn.type = 'button';
-  fitBtn.title = 'Enquadrar percurso no mapa';
+  fitBtn.title = 'Mostrar o percurso inteiro no mapa';
   fitBtn.addEventListener('click', () => callbacks.onFitTrack());
 
   const toggle3DBtn = el('button', 'mode-3d-btn', initialState.is3D ? '3D' : '2D');
   toggle3DBtn.type = 'button';
-  toggle3DBtn.title = 'Alternar vista 2D / 3D com terreno DEM';
+  toggle3DBtn.title = 'Mudar entre 2D e 3D com relevo';
+  toggle3DBtn.setAttribute('aria-pressed', String(initialState.is3D));
   if (initialState.is3D) toggle3DBtn.classList.add('is-active');
   toggle3DBtn.addEventListener('click', () => {
     const next = !toggle3DBtn.classList.contains('is-active');
     callbacks.onToggle3D(next);
   });
 
-  const labViewBtn = el('button', 'icon-btn lab-trigger-btn', 'Lab 2D/3D');
+  const labViewBtn = el('button', 'icon-btn needs-trip', 'Lab 2D/3D');
   labViewBtn.type = 'button';
   labViewBtn.disabled = true;
   labViewBtn.setAttribute('aria-pressed', String(initialState.labViewOpen));
   labViewBtn.title = initialState.is3D
-    ? 'Abrir Lab 3D (ao vivo a 60 FPS)'
-    : 'Abrir Lab 2D Top-Down (ao vivo a 60 FPS)';
+    ? 'Abrir o laboratório 3D'
+    : 'Abrir o laboratório 2D';
   labViewBtn.addEventListener('click', () => {
     const next = !labViewBtn.classList.contains('is-active');
     callbacks.onToggleLabView(next);
   });
 
+  const presentBtn = el('button', 'icon-btn needs-trip', 'Apresentar');
+  presentBtn.type = 'button';
+  presentBtn.title = 'Só o mapa e os valores principais, em grande (A)';
+  presentBtn.addEventListener('click', () => callbacks.onPresent());
+
   mapTools.append(
     ribbonWrap,
-    basemapGroup,
+    basemapSelect,
     cameraGroup,
     forceVectorsQuickBtn,
     fitBtn,
     toggle3DBtn,
     labViewBtn,
+    presentBtn,
   );
-  topBar.append(brandGroup, livePills, mapTools);
+  topBar.append(brandGroup, mapTools);
 
   // -------------------------------------------------------------------------
   // 2. COLLAPSIBLE LEFT CONTROL PANEL
@@ -307,6 +310,66 @@ export function createControlsBar(
   collapseBtn.setAttribute('aria-expanded', 'true');
 
   const sidePanel = el('aside', 'side-panel glass-panel');
+  sidePanel.setAttribute('aria-label', 'Sessão');
+
+  const tabList = el('div', 'side-tabs');
+  tabList.setAttribute('role', 'tablist');
+  tabList.setAttribute('aria-label', 'Painel lateral');
+  const tabs = SIDE_TABS.map(({ value, label }) => {
+    const button = el('button', 'side-tab', label);
+    button.type = 'button';
+    button.id = `side-tab-${value}`;
+    button.setAttribute('role', 'tab');
+    button.setAttribute('aria-controls', `side-tabpanel-${value}`);
+    const mark = el('span', 'side-tab__mark is-hidden', '!');
+    mark.setAttribute('role', 'img');
+    mark.setAttribute('aria-label', 'com avisos');
+    mark.title = 'Este separador tem avisos';
+    button.append(mark);
+    const panel = el('div', 'side-tabpanel');
+    panel.id = `side-tabpanel-${value}`;
+    panel.setAttribute('role', 'tabpanel');
+    panel.setAttribute('aria-labelledby', button.id);
+    panel.tabIndex = 0;
+    button.addEventListener('click', () => selectTab(value));
+    tabList.append(button);
+    return { value, button, panel, mark };
+  });
+  const panelOf = (tab: SideTab): HTMLElement =>
+    (tabs.find(({ value }) => value === tab) ?? tabs[0]!).panel;
+
+  function selectTab(tab: SideTab): void {
+    for (const { value, button, panel } of tabs) {
+      const isSelected = value === tab;
+      button.setAttribute('aria-selected', String(isSelected));
+      // Tab enters the list once; the arrows move inside it
+      button.tabIndex = isSelected ? 0 : -1;
+      panel.classList.toggle('is-hidden', !isSelected);
+    }
+  }
+  selectTab('trip');
+
+  tabList.addEventListener('keydown', (e) => {
+    const next = tabs[tabKeyIndex(e.key, tabs.findIndex(({ button }) => button === e.target), tabs.length) ?? -1];
+    if (!next) return;
+    e.preventDefault();
+    selectTab(next.value);
+    next.button.focus();
+  });
+
+  // The sections show their warnings themselves, each in its own time
+  const attention = new MutationObserver(() => {
+    for (const { panel, mark } of tabs) {
+      const needsAttention = [...panel.querySelectorAll(ATTENTION_SELECTOR)].some(
+        // The tab itself is hidden too, by the same class
+        (node) => node.closest('.is-hidden') === (panel.classList.contains('is-hidden') ? panel : null),
+      );
+      mark.classList.toggle('is-hidden', !needsAttention);
+    }
+  });
+  for (const { panel } of tabs) {
+    attention.observe(panel, { subtree: true, childList: true, attributeFilter: ['class'] });
+  }
 
   collapseBtn.addEventListener('click', () => {
     const collapsed = sideShell.classList.toggle('is-collapsed');
@@ -316,7 +379,7 @@ export function createControlsBar(
 
   // Section A: CSV Upload & Drag-and-Drop
   const uploadSection = el('section', 'panel-section');
-  uploadSection.append(el('h2', 'panel-heading', 'IMPORTAR TELEMETRIA CSV'));
+  uploadSection.append(el('h2', 'panel-heading', 'ABRIR VIAGEM'));
 
   const dropZone = el('label', 'drop-zone');
   dropZone.tabIndex = 0;
@@ -331,9 +394,17 @@ export function createControlsBar(
   const dropHint = el('span', 'drop-zone__hint', 'Apenas CSV LABSIS v2.2 a 5 Hz');
   const fileBadge = el('span', 'drop-zone__file is-hidden');
   dropZone.append(fileInput, dropTitle, dropHint, fileBadge);
-  // Right under the upload box: a rejected file must be visible without scrolling the panel
-  const errorBanner = el('div', 'alert-banner alert-banner--error is-hidden');
-  uploadSection.append(dropZone, errorBanner);
+  // In the top layer: a rejected file must be visible whatever is open or closed
+  const errorNotice = el('div', 'error-notice');
+  errorNotice.popover = 'manual';
+  const errorBanner = el('div', 'alert-banner alert-banner--error');
+  errorBanner.setAttribute('role', 'alert');
+  const errorClose = el('button', 'preset-btn', 'Fechar');
+  errorClose.type = 'button';
+  errorClose.addEventListener('click', () => errorNotice.hidePopover());
+  errorNotice.append(errorBanner, errorClose);
+  let shownError: string | null = null;
+  uploadSection.append(dropZone);
 
   /** An edit still held back belongs to the trip on screen, not to one that is opened next. */
   function flushEdits(): void {
@@ -368,7 +439,7 @@ export function createControlsBar(
   // Section B: Vehicle Autocomplete (25k catalog)
   const vehicleSection = el('section', 'panel-section');
   const vehicleHeader = el('div', 'section-row');
-  vehicleHeader.append(el('h2', 'panel-heading', 'VEÍCULO (CATÁLOGO)'));
+  vehicleHeader.append(el('h2', 'panel-heading', 'CARRO'));
   const catalogBadge = el('span', 'micro-badge tabular-nums', 'A carregar...');
   vehicleHeader.append(catalogBadge);
 
@@ -386,7 +457,7 @@ export function createControlsBar(
 
   const clearVehicleBtn = el('button', 'clear-btn is-hidden', '×');
   clearVehicleBtn.type = 'button';
-  clearVehicleBtn.title = 'Limpar override de veículo (usar CSV)';
+  clearVehicleBtn.title = 'Voltar ao carro do CSV';
   clearVehicleBtn.setAttribute('aria-label', 'Usar o veículo do CSV');
 
   const dropdown = el('ul', 'autocomplete-list is-hidden');
@@ -484,13 +555,13 @@ export function createControlsBar(
   // Section C: the same drive judged with other limits
   const physicsSection = el('section', 'panel-section');
   physicsSection.append(
-    el('h2', 'panel-heading', 'REAVALIAR COM OUTROS LIMITES'),
+    el('h2', 'panel-heading', 'OUTROS LIMITES'),
     el('div', 'field-hint', 'A mesma condução, avaliada com outros limites. Nada é simulado.'),
   );
 
   // TripMode toggle
   const modeRow = el('div', 'control-block');
-  modeRow.append(el('span', 'control-label', 'Modo de Envolvente Kamm'));
+  modeRow.append(el('span', 'control-label', 'Modo de condução'));
   const tripModeGroup = el('div', 'segmented-group segmented-group--full');
   const roadBtn = el('button', 'seg-btn', 'Estrada (Road)');
   roadBtn.type = 'button';
@@ -507,7 +578,7 @@ export function createControlsBar(
   // SurfaceGrip slider + presets
   const gripBlock = el('div', 'control-block');
   const gripHeader = el('div', 'section-row');
-  gripHeader.append(el('span', 'control-label', 'Aderência do Piso (μ)'));
+  gripHeader.append(el('span', 'control-label', 'Aderência do piso (μ)'));
   const gripValLabel = el('span', 'control-value tabular-nums', initialState.surfaceGrip.toFixed(2));
   gripHeader.append(gripValLabel);
 
@@ -555,9 +626,11 @@ export function createControlsBar(
   gripBlock.append(gripHeader, gripSlider, presetRow);
 
   // PayloadKg numeric input
+  const loadSection = el('section', 'panel-section');
+  loadSection.append(el('h2', 'panel-heading', 'CARGA'));
   const payloadBlock = el('div', 'control-block');
   const payloadRow = el('div', 'section-row');
-  payloadRow.append(el('label', 'control-label', 'Carga / Passageiros (kg)'));
+  payloadRow.append(el('label', 'control-label', 'Passageiros e carga (kg)'));
   const payloadInput = document.createElement('input');
   payloadInput.type = 'number';
   payloadInput.className = 'telemetry-input telemetry-input--compact tabular-nums';
@@ -568,6 +641,7 @@ export function createControlsBar(
   payloadInput.setAttribute('aria-label', 'Carga útil em quilogramas');
   payloadRow.append(payloadInput);
   payloadBlock.append(payloadRow);
+  loadSection.append(payloadBlock);
 
   const payloadField = bindPayloadField(payloadInput, (payloadKg) =>
     callbacks.onPayloadChange(payloadKg),
@@ -575,7 +649,7 @@ export function createControlsBar(
 
   // Section C0: 3D Visualization (1x..6x suspension exaggeration + Fz/grip 3D vectors)
   const visual3DSection = el('section', 'panel-section');
-  visual3DSection.append(el('h2', 'panel-heading', 'VISUALIZAÇÃO 3D'));
+  visual3DSection.append(el('h2', 'panel-heading', 'VISTA 3D'));
 
   const exagBlock = el('div', 'control-block');
   const exagHeader = el('div', 'section-row');
@@ -605,6 +679,7 @@ export function createControlsBar(
   const vectorsRow = el('div', 'section-row');
   vectorsRow.append(el('span', 'control-label', 'Vetores Fz & Aderência 3D'));
   const forceVectorsBtn = el('button', 'preset-btn', 'OFF');
+  forceVectorsBtn.setAttribute('aria-label', 'Vetores Fz e aderência 3D');
   forceVectorsBtn.type = 'button';
   forceVectorsBtn.style.minWidth = '64px';
   forceVectorsBtn.setAttribute('aria-pressed', 'false');
@@ -662,19 +737,21 @@ export function createControlsBar(
   vectorsRow.append(forceVectorsBtn);
   visual3DSection.append(exagBlock, vectorsRow);
 
-  physicsSection.append(modeRow, gripBlock, payloadBlock);
+  physicsSection.append(modeRow, gripBlock);
 
   // Section D: Session Diagnostics & Alerts
-  const summarySection = el('section', 'panel-section');
-  summarySection.append(el('h2', 'panel-heading', 'RESUMO DA SESSÃO'));
+  const summarySection = el('section', 'side-summary');
+  summarySection.setAttribute('aria-label', 'Resumo da sessão');
   const summaryGrid = el('div', 'summary-grid');
-  const statScore = createSummaryCard('SCORE', '—');
+  const statScore = createSummaryCard('Score', '—');
+  statScore.root.classList.add('summary-card--score');
   const statScoreVersion = el('span', 'summary-card__note is-hidden');
   statScore.root.append(statScoreVersion);
-  const statLimits = createSummaryCard('LIMITES KAMM', '—');
-  const statDist = createSummaryCard('DISTÂNCIA', '—');
-  const statIncidents = createSummaryCard('INCIDENTES', '—');
-  summaryGrid.append(statScore.root, statLimits.root, statDist.root, statIncidents.root);
+  const statLimits = createSummaryCard('Limites Kamm: acelerar / travar / curva', '—');
+  statLimits.root.classList.add('summary-card--wide');
+  const statDist = createSummaryCard('Distância', '—');
+  const statIncidents = createSummaryCard('Incidentes', '—');
+  summaryGrid.append(statScore.root, statDist.root, statIncidents.root, statLimits.root);
 
   // The margin of the grade, on demand
   const marginDetails = el('details', 'quality-details is-hidden');
@@ -685,6 +762,7 @@ export function createControlsBar(
   const slopeWarning = el('div', 'alert-banner alert-banner--warn is-hidden');
 
   // Calibration method, right under the calibration warning
+  const calibrationSection = el('section', 'panel-section');
   const calibrationBlock = el('div', 'control-block');
   const calibrationGroup = el('div', 'segmented-group segmented-group--full');
   calibrationGroup.setAttribute('role', 'group');
@@ -698,7 +776,6 @@ export function createControlsBar(
     calibrationGroup.append(btn);
   }
   calibrationBlock.append(
-    el('span', 'control-label', 'Método de calibração'),
     calibrationGroup,
     el(
       'div',
@@ -708,9 +785,24 @@ export function createControlsBar(
     ),
   );
 
-  summarySection.append(summaryGrid, marginDetails, warningBanner, slopeWarning, calibrationBlock);
+  calibrationSection.append(
+    el('h2', 'panel-heading', 'CALIBRAÇÃO'),
+    warningBanner,
+    calibrationBlock,
+  );
 
-  sidePanel.append(uploadSection, vehicleSection, visual3DSection, physicsSection, summarySection);
+  summarySection.append(summaryGrid, marginDetails);
+
+  panelOf('trip').append(uploadSection, slopeWarning);
+  panelOf('analysis').append(physicsSection, calibrationSection);
+  panelOf('car').append(vehicleSection, visual3DSection, loadSection);
+  /** The sections of other files go before these. */
+  const addBefore: Record<SideTab, HTMLElement> = {
+    trip: slopeWarning,
+    analysis: physicsSection,
+    car: visual3DSection,
+  };
+  sidePanel.append(summarySection, tabList, ...tabs.map(({ panel }) => panel));
   sideShell.append(sidePanel, collapseBtn);
 
   // -------------------------------------------------------------------------
@@ -770,7 +862,7 @@ export function createControlsBar(
   rateGroup.setAttribute('aria-label', 'Velocidade de reprodução');
   const rateButtons = new Map<PlaybackRate, HTMLButtonElement>();
   for (const r of PLAYBACK_RATES) {
-    const rBtn = el('button', 'seg-btn tabular-nums', `${r}x`);
+    const rBtn = el('button', 'seg-btn tabular-nums', `${r}×`);
     rBtn.type = 'button';
     if (r === 1) rBtn.classList.add('is-active');
     rBtn.addEventListener('click', () => callbacks.onRateChange(r));
@@ -781,9 +873,9 @@ export function createControlsBar(
   const recordBtn = el('button', 'rec-btn');
   recordBtn.type = 'button';
   recordBtn.disabled = true;
-  recordBtn.title = 'Gravar e descarregar vídeo WebM do trajeto (2D ou 3D)';
+  recordBtn.title = 'Gravar um vídeo do mapa e guardá-lo (WebM)';
   const recordDot = el('span', 'rec-btn__dot');
-  const recordLabel = el('span', 'rec-btn__label tabular-nums', 'Gravar Vídeo');
+  const recordLabel = el('span', 'rec-btn__label tabular-nums', 'Gravar vídeo');
   recordBtn.append(recordDot, recordLabel);
   recordBtn.addEventListener('click', () => callbacks.onToggleRecord());
 
@@ -800,21 +892,20 @@ export function createControlsBar(
   progressOverlay.append(progressText, progressBarTrack);
 
   const emptyState = el('div', 'empty-state glass-panel');
-  const emptyBadge = el('span', 'empty-state__tag', 'FASE 3 • MAPLIBRE 3D DEM & TELEMETRY RIBBON');
-  const emptyTitle = el('h1', 'empty-state__title', 'Importe uma sessão CSV para iniciar');
+  const emptyTitle = el('h1', 'empty-state__title', 'Abrir uma viagem');
   const emptyDesc = el(
     'p',
     'empty-state__desc',
-    'Arraste um ficheiro session_TRIP_*.csv para qualquer ponto da janela ou clique abaixo para reconstruir a trajetória 3D, limites Kamm v2.2 e reprodução a 60 FPS.',
+    'Arrasta um ficheiro CSV do LABSIS para aqui ou escolhe-o. O percurso aparece no mapa, com a nota e os incidentes da condução.',
   );
-  const emptyAction = el('button', 'primary-btn', 'Carregar Ficheiro CSV');
+  const emptyAction = el('button', 'primary-btn', 'Escolher ficheiro CSV');
   emptyAction.type = 'button';
   emptyAction.addEventListener('click', () => fileInput.click());
   const emptyPrivacy = el('p', 'field-hint', BASEMAP_PRIVACY_NOTE);
-  emptyState.append(emptyBadge, emptyTitle, emptyDesc, emptyAction, emptyPrivacy);
+  emptyState.append(emptyTitle, emptyDesc, emptyAction, emptyPrivacy);
 
   const dragOverlay = el('div', 'drag-overlay is-hidden');
-  dragOverlay.append(el('div', 'drag-overlay__card', 'Largar ficheiro .CSV para processar no Web Worker'));
+  dragOverlay.append(el('div', 'drag-overlay__card', 'Largar o ficheiro CSV para o abrir'));
 
   // Global window drag-and-drop
   let dragCounter = 0;
@@ -878,6 +969,7 @@ export function createControlsBar(
     progressOverlay,
     emptyState,
     dragOverlay,
+    errorNotice,
   );
 
   // -------------------------------------------------------------------------
@@ -885,12 +977,8 @@ export function createControlsBar(
   // -------------------------------------------------------------------------
 
   function syncSlope({ slope, ribbonMetric }: Readonly<AppState>): void {
-    shownSlope = slope;
     const untrusted = slope !== null && !slope.trusted;
     const description = describeSlope(slope);
-    pillGrade.label.textContent = slopeTitle(slope);
-    pillGrade.root.title = description;
-    pillGrade.root.classList.toggle('is-warn', untrusted);
     legendWrap.title =
       ribbonMetric === 'roadGradePct'
         ? description
@@ -918,6 +1006,8 @@ export function createControlsBar(
   function syncState(state: Readonly<AppState>): void {
     syncSlope(state);
     hasTrackLoaded = state.summary !== null;
+    root.classList.toggle('has-trip', hasTrackLoaded);
+    summarySection.classList.toggle('is-hidden', !hasTrackLoaded);
     emptyState.classList.toggle('is-hidden', hasTrackLoaded || state.isLoading);
 
     // Session badge (strictly sanitized via textContent)
@@ -940,19 +1030,21 @@ export function createControlsBar(
     updateLegend(state.ribbonMetric);
 
     toggle3DBtn.classList.toggle('is-active', state.is3D);
+    toggle3DBtn.setAttribute('aria-pressed', String(state.is3D));
     toggle3DBtn.textContent = state.is3D ? '3D' : '2D';
 
     labViewBtn.classList.toggle('is-active', state.labViewOpen);
     labViewBtn.setAttribute('aria-pressed', String(state.labViewOpen));
     labViewBtn.title = state.is3D
-      ? 'Abrir/fechar Lab 3D (ao vivo a 60 FPS)'
-      : 'Abrir/fechar Lab 2D Top-Down (ao vivo a 60 FPS)';
+      ? 'Abrir ou fechar o laboratório 3D'
+      : 'Abrir ou fechar o laboratório 2D';
 
     exagSlider.value = state.exaggerate.toFixed(1);
     exagValLabel.textContent = `${state.exaggerate.toFixed(1)}×`;
 
     for (const [mode, btn] of cameraButtons.entries()) {
       btn.classList.toggle('is-active', mode === state.cameraMode);
+      btn.setAttribute('aria-pressed', String(mode === state.cameraMode));
     }
 
     // While the slider moves, it is ahead of the state
@@ -1007,15 +1099,11 @@ export function createControlsBar(
       btn.setAttribute('aria-pressed', String(mode === state.calibrationMode));
     }
 
-    if (state.errorMessage) {
-      const text = `Erro: ${state.errorMessage}`;
-      const isNew = errorBanner.textContent !== text;
-      errorBanner.textContent = text;
-      errorBanner.classList.remove('is-hidden');
-      if (isNew) errorBanner.scrollIntoView({ block: 'nearest' });
-    } else {
-      errorBanner.textContent = '';
-      errorBanner.classList.add('is-hidden');
+    if (state.errorMessage !== shownError) {
+      shownError = state.errorMessage;
+      errorBanner.textContent = shownError ? `Erro: ${shownError}` : '';
+      if (shownError) errorNotice.showPopover();
+      else errorNotice.hidePopover();
     }
   }
 
@@ -1143,39 +1231,19 @@ export function createControlsBar(
       const recTime = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
       recordLabel.textContent = `Parar (REC ${recTime})`;
     } else {
-      recordLabel.textContent = 'Gravar Vídeo';
+      recordLabel.textContent = 'Gravar vídeo';
     }
   }
 
   function setBasemap(mode: BasemapMode): void {
-    for (const [m, btn] of basemapButtons.entries()) {
-      btn.classList.toggle('is-active', m === mode);
-    }
+    basemapSelect.value = mode;
   }
 
-  function updatePlaybackFrame(tSec: number, frame: SampleFrame | null): void {
+  function updatePlaybackFrame(tSec: number): void {
     if (!isScrubbing) {
       scrubber.value = String(tSec);
     }
     timeDisplay.textContent = `${formatTimeMMSS(tSec)} / ${formatTimeMMSS(durationSec)}`;
-
-    if (!frame) return;
-
-    const speedKmh = frame.speedMs * 3.6;
-    const axG = frame.ax / GRAVITY_MS2;
-    const ayG = frame.ay / GRAVITY_MS2;
-    const kamm = frame.kammIndex;
-
-    pillSpeed.val.textContent = speedKmh.toFixed(1);
-    const speedLabel = frame.isSpeedEstimated ? 'VEL (EST.)' : 'VEL';
-    if (pillSpeed.label.textContent !== speedLabel) pillSpeed.label.textContent = speedLabel;
-    pillKamm.val.textContent = kamm.toFixed(2);
-    pillLat.val.textContent = `${ayG >= 0 ? '+' : ''}${ayG.toFixed(2)}`;
-    pillLon.val.textContent = `${axG >= 0 ? '+' : ''}${axG.toFixed(2)}`;
-    pillGrade.val.textContent = formatSlope(frame.roadGradePct, shownSlope);
-
-    pillKamm.root.classList.toggle('is-danger', kamm > 1.0);
-    pillKamm.root.classList.toggle('is-warn', kamm >= 0.75 && kamm <= 1.0);
   }
 
   function setSelectedVehicleLabel(label: string | null): void {
@@ -1222,6 +1290,7 @@ export function createControlsBar(
     if (searchDebounceTimer !== null) clearTimeout(searchDebounceTimer);
     gripEdit.cancel();
     payloadField.dispose();
+    attention.disconnect();
     window.removeEventListener('dragenter', onDragEnter);
     window.removeEventListener('dragover', onDragOver);
     window.removeEventListener('dragleave', onDragLeave);
@@ -1231,7 +1300,7 @@ export function createControlsBar(
 
   return {
     syncState,
-    addSection: (section) => uploadSection.after(section),
+    addSection: (section, tab) => addBefore[tab].before(section),
     setSearchResults,
     setRibbonMetric(metric) {
       ribbonSelect.value = metric;
@@ -1253,21 +1322,6 @@ export function createControlsBar(
     flushEdits,
     dispose,
   };
-}
-
-function createTelemetryPill(
-  label: string,
-  initialVal: string,
-  unit: string,
-): { root: HTMLElement; label: HTMLElement; val: HTMLElement } {
-  const root = el('div', 'telemetry-pill');
-  const lbl = el('span', 'telemetry-pill__label', label);
-  const valRow = el('div', 'telemetry-pill__readout');
-  const val = el('span', 'telemetry-pill__val tabular-nums', initialVal);
-  const unitEl = el('span', 'telemetry-pill__unit', unit);
-  valRow.append(val, unitEl);
-  root.append(lbl, valRow);
-  return { root, label: lbl, val };
 }
 
 function createSummaryCard(

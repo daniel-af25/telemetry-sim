@@ -36,6 +36,9 @@ export const TRAIL_3D_SEC = 4.0;
 export const GG_TRAIL_SEC = 2.0;
 
 export type LabWheelId = 'FL' | 'FR' | 'RL' | 'RR';
+/** For text on a canvas, which cannot read the CSS variables. */
+export const CANVAS_FONT = 'Inter, "Segoe UI", sans-serif';
+
 export const LAB_WHEEL_IDS: readonly LabWheelId[] = ['FL', 'FR', 'RL', 'RR'] as const;
 
 /** Slip is detected for the whole car, and the wheel loads come from a model: all are estimates. */

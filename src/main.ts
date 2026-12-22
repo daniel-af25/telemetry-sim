@@ -37,7 +37,9 @@ import { createHudCanvas } from './ui/hudCanvas.ts';
 import { createLabOverlay } from './ui/labOverlay.ts';
 import { createLimitSpeed } from './ui/limitSpeed.ts';
 import { createLimitSpeedPanel } from './ui/limitSpeedPanel.ts';
+import { createMapArea, type MapArea } from './ui/mapArea.ts';
 import { createMapView, type BasemapMode, type RibbonTrack } from './ui/mapView.ts';
+import { createPresentationMode } from './ui/presentationMode.ts';
 import { buildHighlight, createQualityHighlight, stretchBounds } from './ui/qualityHighlight.ts';
 import { createReportView } from './ui/reportView.ts';
 import { createSavedTrips, findRecordedAtMs } from './ui/savedTrips.ts';
@@ -82,6 +84,10 @@ const defaultVehicleSpecs: ResolvedVehicleSpecs = resolveVehicleSpecs(null, null
 let showForceVectors = false;
 let lastTickSec = 0;
 
+/** Set once all the panels exist. */
+let mapArea: MapArea | null = null;
+const getPadding = () => mapArea?.getEdges() ?? { top: 0, bottom: 0, left: 0, right: 0 };
+
 // 2. Three.js 3D Vehicle Custom Layer (Phase 4)
 const rigFactory = createVehicleRigFactory({
   baseUrl: import.meta.env.BASE_URL,
@@ -100,6 +106,7 @@ const threeLayer = createThreeVehicleLayer({
   onCameraModeChange: (mode) => {
     store.setState({ cameraMode: mode });
   },
+  getPadding,
 });
 
 /** The second trip. In the free camera mode it never moves the map. */
@@ -117,6 +124,7 @@ const mapView = createMapView(mapContainer, {
   initial3D: store.getState().is3D,
   initialBasemap: 'dark',
   externalCameraControl: true,
+  getPadding,
   onStyleLoad: (map) => {
     placeCarOnTop(map, threeLayer.layer);
     // After the main car, which must be visible through the ghost
@@ -363,6 +371,8 @@ const controls = createControlsBar(appRoot, store.getState(), {
     store.setState({ is3D: enabled });
     threeLayer.set3DMode(enabled);
     mapView.set3DMode(enabled);
+    // The map alone would turn to north. At once, because the relief moves the car during an animation
+    threeLayer.recenter({ animate: false });
     labOverlay.setMode3D(enabled);
   },
 
@@ -417,13 +427,17 @@ const controls = createControlsBar(appRoot, store.getState(), {
       controls.setRecordingState(false, 0);
     }
   },
+
+  onPresent() {
+    presentation.setPresenting(true);
+  },
 });
 
 // Sync cold UI state whenever AppStore changes
 store.subscribe((state) => {
   controls.syncState(state);
   // The lab and the comparison cover the map, so Tab skips it
-  mapContainer.inert = state.labViewOpen || state.comparisonOpen;
+  mapContainer.inert = (state.labViewOpen || state.comparisonOpen) && !state.presenting;
 });
 controls.syncState(store.getState());
 
@@ -451,7 +465,8 @@ blackboxPanel = createBlackboxPanel({
   store,
   map: mapView.getMap(),
   onBlackBoxJump: (_incident, win) => {
-    threeLayer.setCameraMode('chase');
+    // A camera that already follows the car keeps the user's zoom
+    if (threeLayer.getCameraMode() !== 'chase') threeLayer.setCameraMode('chase');
     controls.setPlaybackState(clock.isPlaying(), clock.getRate(), clock.getDurationSec());
     controls.setBlackBoxWindow(win);
   },
@@ -500,7 +515,6 @@ const carLookPanel = createCarLookPanel({
     threeLayer.setLook(look);
   },
 });
-controls.addSection(carLookPanel.section);
 
 // 5e. Ghost: a second trip on the same road
 const ghostPanel = createGhostPanel({
@@ -515,7 +529,6 @@ const ghostPanel = createGhostPanel({
   },
   onSeek: (tSec) => clock.seek(tSec),
 });
-controls.addSection(ghostPanel.section);
 hudCanvas.addRow(ghostPanel.hudRow);
 const ghostCar = createGhostCar({
   store,
@@ -544,7 +557,6 @@ const limitSpeedPanel = createLimitSpeedPanel(appRoot, {
     renderRibbon();
   },
 });
-controls.addSection(limitSpeedPanel.section);
 store.subscribe((state, previous) => {
   limitSpeedPanel.syncState(state, previous);
   const { result, level } = state.limitSpeed;
@@ -605,8 +617,6 @@ const sessionsPanel = createSessionsPanel({
   onRename: (id, name) => void savedTrips.rename(id, name),
   onRemove: (id) => void savedTrips.remove(id),
 });
-controls.addSection(comparisonPanel.section);
-controls.addSection(sessionsPanel.section);
 const savedTrips = createSavedTrips({
   storage: tripStorage,
   store,
@@ -635,12 +645,40 @@ const dataQualityPanel = createDataQualityPanel({
     mapView.fitBounds(stretchBounds(currentTrack, longest));
   },
 });
-controls.addSection(dataQualityPanel.section);
 store.subscribe((state) => dataQualityPanel.syncState(state));
 
 // 5i. Report of the trip on screen, to print or share
 const reportView = createReportView(appRoot);
-controls.addSection(reportView.section);
+
+// 5j. The side panel, tab by tab
+controls.addSection(sessionsPanel.section, 'trip');
+controls.addSection(reportView.section, 'trip');
+controls.addSection(dataQualityPanel.section, 'trip');
+controls.addSection(limitSpeedPanel.section, 'analysis');
+controls.addSection(ghostPanel.section, 'analysis');
+controls.addSection(comparisonPanel.section, 'analysis');
+controls.addSection(carLookPanel.section, 'car');
+
+// 5k. Presentation mode, for a projector
+const presentation = createPresentationMode({
+  root: appRoot,
+  canEnter: () => store.getState().summary !== null,
+  getTime: () => ({ tSec: clock.getTimeSec(), durationSec: clock.getDurationSec() }),
+  onSeek: (tSec) => clock.seek(tSec),
+  onChange(presenting) {
+    store.setState({ presenting });
+    if (presenting) presentation.updateFrame(latestFrame);
+  },
+});
+store.subscribe((state, previous) => {
+  presentation.syncState(state);
+  // The message is in the side panel
+  if (state.presenting && state.errorMessage && state.errorMessage !== previous.errorMessage) {
+    presentation.setPresenting(false);
+  }
+});
+
+mapArea = createMapArea(appRoot, () => threeLayer.recenter());
 
 store.subscribe(({ scoreUncertainty }, previous) => {
   if (scoreUncertainty === previous.scoreUncertainty) return;
@@ -666,8 +704,9 @@ clock.onTick((tSec, frame) => {
     mapView.updateVehiclePose(frame);
   }
   ghostCar.update(tSec, dtSec);
-  controls.updatePlaybackFrame(tSec, frame);
+  controls.updatePlaybackFrame(tSec);
   hudCanvas.updateFrame(tSec, frame);
+  presentation.updateFrame(frame);
   labOverlay.updateFrame(tSec, frame, dtSec);
 
   // Sync play button icon and auto-finalize recording when track reaches the end
@@ -680,6 +719,12 @@ clock.onTick((tSec, frame) => {
 });
 
 // 6. Handle Worker responses
+function hasPosition(frame: SampleFrame | null): boolean {
+  if (!frame) return false;
+  const farFromZero = Math.abs(frame.lat) > 1e-5 || Math.abs(frame.lon) > 1e-5;
+  return Number.isFinite(frame.lat) && Number.isFinite(frame.lon) && farFromZero;
+}
+
 function applyPrimaryTrack(
   payload: ProcessedTrackPayload,
   accepted: AcceptedTrip,
@@ -730,12 +775,7 @@ function applyPrimaryTrack(
     controls.setPayloadInputValue(payload.vehicleSpecs.payloadKg);
   }
 
-  if (newTrip) {
-    store.setState({ cameraMode: 'free' });
-    threeLayer.setCameraMode('free');
-  }
-
-  renderRibbon(!regraded);
+  renderRibbon();
 
   // Before the first frame, which shows the duration
   controls.setPlaybackState(clock.isPlaying(), clock.getRate(), clock.getDurationSec());
@@ -784,6 +824,13 @@ function applyPrimaryTrack(
     { isNew: newTrip !== null },
   );
   clock.seek(newTrip ? 0 : clock.getTimeSec());
+  if (newTrip) {
+    // Only now, because the camera turns to where this trip's car is heading
+    store.setState({ cameraMode: 'chase' });
+    threeLayer.setCameraMode('chase');
+    // Without a position yet there is no car to look at, so the route is shown until there is one
+    if (!hasPosition(latestFrame)) mapView.fitToCurrentTrack();
+  }
   // Last, because it may show another time
   comparison.mainTripShown(accepted);
 }

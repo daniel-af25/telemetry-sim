@@ -313,7 +313,7 @@ These numbers come from synthetic trips. They have not been checked with real tr
 
 ## Trip Report
 
-**Criar relatório…** in the side panel opens a preview with the privacy options. **Imprimir** prints it, also to PDF, and **Guardar ficheiro** saves the same page as one `.html` file that needs no network and has no scripts. It has the grade with its version and margin of error, the pillars, the limits, the main values, the incidents (at most 24, with the number of missing ones), drawings of the route, speed, grip use and G-G, the car with the source of its values, and the data-quality conclusion. It can be read in black and white.
+**Criar relatório…** in the tab **Viagem** opens a preview with the privacy options. **Imprimir** prints it, also to PDF, and **Guardar ficheiro** saves the same page as one `.html` file that needs no network and has no scripts. It has the grade with its version and margin of error, the pillars, the limits, the main values, the incidents (at most 24, with the number of missing ones), drawings of the route, speed, grip use and G-G, the car with the source of its values, and the data-quality conclusion. It can be read in black and white.
 
 By default the report protects the places where the trip starts and ends:
 
@@ -416,10 +416,17 @@ npm run dev
 ```
 
 Open **http://localhost:5173** and:
-1. **Load a CSV:** click **Carregar Ficheiro CSV** (or drag and drop a LABSIS v2.2 CSV recorded at 5 Hz).
-2. **Explore in 2D / 3D:** switch basemaps (**Escuro 3D**, **Satélite**, **Vetorial**, **Offline**), camera modes (**Chase**, **Top**, **Livre**), toggle **Fz 3D** force/acceleration vectors, or judge the drive again with another grip, load or vehicle (**Reavaliar com outros limites**).
-3. **Inspect Deep Telemetry:** expand the bottom **Telemetry HUD**, click any incident in **Black Box** for `0.25×` slow-motion replay, or click **`Lab 2D/3D`** for the live 2D Top-Down / 3D Isometric engineering lab.
-4. **Export:** record a `.webm` clip (**Gravar Vídeo**).
+1. **Load a CSV:** click **Escolher ficheiro CSV** (or drag and drop a LABSIS v2.2 CSV recorded at 5 Hz).
+2. **Explore in 2D / 3D:** switch basemaps (**Escuro 3D**, **Satélite**, **Vetorial**, **Offline**), camera modes (**Chase**, **Top**, **Livre**), toggle **Fz 3D** force/acceleration vectors, or judge the drive again with another grip (**Análise → Outros limites**), load or vehicle (**Carro**).
+3. **Inspect Deep Telemetry:** open the charts with **Telemetry HUD** beside the live values, click any incident in **Black Box** for `0.25×` slow-motion replay, or click **`Lab 2D/3D`** for the live 2D Top-Down / 3D Isometric engineering lab.
+4. **Export:** record a `.webm` clip (**Gravar vídeo**).
+5. **Present:** **Apresentar** leaves only the map, the car, the score and a few large values, for a projector.
+
+### Where things are
+
+- **Side panel:** the score, with its margin, the distance, the incidents and the limits are always on top. Below them are three tabs: **Viagem** (open a file, saved trips, report, data quality), **Análise** (margin to the limit, ghost, comparison, other limits, calibration) and **Carro** (catalog, look, 3D view, load). A `!` marks a tab with a warning.
+- **Live values** (speed, Kamm, G, slope, steering, roll and pitch) are above the timeline, and nowhere else. The charts open below them; in a low window they start closed, and the legend of **Fz 3D** is hidden while they are open.
+- **Camera:** a new trip opens in **Chase**, close to the car. **Chase** and **Top** come close when you choose them, and a zoom of your own stays. **Enquadrar** shows the whole route.
 
 ### Keyboard Shortcuts
 - `Tab` / `Shift+Tab` — Move between the controls; closed panels, and those behind the lab, are skipped
@@ -427,7 +434,9 @@ Open **http://localhost:5173** and:
 - `←` / `→` and `Page Down` / `Page Up` on the timeline — Move by 1 s and 10 s; `Home` / `End` go to the start and the end
 - `↑` / `↓`, `Enter` and `Esc` in the car search — Move through the results, choose one, close the list
 - `←` / `→`, `Page Down` / `Page Up`, `Home` / `End` on the ghost chart — Move along the shared road
-- `Esc` — Close the `Lab 2D/3D` overlay or the trip comparison
+- `←` / `→`, `Home` / `End` on the tabs of the side panel — Change the tab
+- `A` — Start or end presentation mode. In it, `Space`, the arrows, `Page Up` / `Page Down` and `Home` / `End` control playback
+- `Esc` — End presentation mode, or close the `Lab 2D/3D` overlay or the trip comparison
 - `C` / `P` — Toggle `Chase` / `Isometric ↔ Perspective` camera inside the 3D Lab
 
 ---
@@ -475,6 +484,7 @@ data/
 └── vehicles.csv                 # Raw vehicle specifications catalog (~25k entries)
 
 public/
+├── fonts/                       # Licenses of the bundled fonts (SIL Open Font License)
 ├── data/vehicles.index.json     # Compact compiled index (~500 KB gzip) for Worker lazy-load
 └── models/                      # 8 generic car models, manifest.json and CREDITS.md
 
@@ -532,7 +542,7 @@ src/
 │   ├── bodyLean.ts              # Limited, exaggerated body lean shared by the map and the labs
 │   ├── threeLayer.ts            # MapLibre CustomLayerInterface with 4-wheel DEM slope alignment
 │   ├── blackboxPanel.ts         # Collapsible incident list, numbered map pins & 0.25x Black Box Jump
-│   ├── hudCanvas.ts             # 60 FPS HiDPI HUD (Dual G-G, 4-wheel Fz, 5 Pillars & sparklines)
+│   ├── hudCanvas.ts             # 60 FPS HiDPI HUD (live values, Dual G-G, 4-wheel Fz, 5 Pillars & sparklines)
 │   ├── labTelemetryMath.ts      # Pure math, unified forceScale & RdYlGn_r/coolwarm colormaps
 │   ├── topDownLab.ts            # Live 60 FPS 2D Top-Down Lab (Canvas 2D HiDPI)
 │   ├── view3dLab.ts             # Live 60 FPS 3D Isometric/Perspective Lab (Three.js)
@@ -556,10 +566,13 @@ src/
 │   ├── calibrationLabel.ts      # Calibration method behind the values on screen
 │   ├── payloadField.ts          # Payload input: ignores an empty field while typing
 │   ├── debouncedEdit.ts         # Applies only the last of several quick changes
-│   ├── keyboard.ts              # Keyboard rules: Space, car search, timeline and lab shortcuts
-│   └── controlsBar.ts           # Top HUD bar, re-grading panel, 25k autocomplete, timeline & 3D legend
+│   ├── keyboard.ts              # Keyboard rules: Space, car search, tabs, timeline and lab shortcuts
+│   ├── mapArea.ts               # The part of the map that no panel covers, where the car is centered
+│   ├── presentationMode.ts      # Map, car, score and a few large values for a projector
+│   └── controlsBar.ts           # Top bar, side panel (summary and 3 tabs), 25k autocomplete, timeline & 3D legend
+├── fonts/                       # Inter and Orbitron, bundled to work offline (licenses in public/fonts/)
 ├── main.ts                      # Application bootstrap wiring Worker, Store, Clock, Map, 3D, HUD & Lab
-└── style.css                    # Dark Motorsport Telemetry glassmorphic UI theme
+└── style.css                    # UI theme: colors, fonts, corners and text sizes are variables at the top
 
 test/
 ├── audit/                       # Regression tests for the findings of docs/AUDIT.md

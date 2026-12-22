@@ -5,10 +5,10 @@
  *    ISO 8855 convention: `+ax` up, `-ax` down, `+ay` left).
  * 2. Fz Widget (4 wheels FL/FR/RL/RR in kN, friction utilization % on `RdYlGn_r` ramp,
  *    visual wheel-lift warning when `Fz == 0`).
- * 3. 5 Driving Skill Pillars & live KPIs (`km/h`, `kammIndex`, `roadGradePct`, `steerDeg`, `roll`/`pitch`),
- *    provisional, with the reason, when the trip has no grade.
+ * 3. 5 Driving Skill Pillars, provisional, with the reason, when the trip has no grade.
  * 4. Real-time extra-channel sparkline (`extraChannels`) + built-in fallback channels.
- * 5. Strict XSS protection: CSV strings are only assigned as plain text (`textContent`, `title`).
+ * 5. A strip with the live values, which stays when the charts are closed. No other panel repeats them.
+ * 6. Strict XSS protection: CSV strings are only assigned as plain text (`textContent`, `title`).
  *
  * Tests:
  *   npx vitest run test/ui/sanitize.test.ts test/ui/hudCanvas.test.ts
@@ -28,6 +28,7 @@ import {
   missingGradeReason,
 } from './gradeLabel.ts';
 import type { ScoreUncertaintyState } from '../state/appStore.ts';
+import { CANVAS_FONT } from './labTelemetryMath.ts';
 import { RDYLGN_R_PALETTE } from './mapView.ts';
 import { describeSlope, formatSlope, slopeTag, slopeTitle } from './slopeLabel.ts';
 
@@ -37,11 +38,12 @@ const GG_TRAIL_WINDOW_SEC = 2.0;
 const SPARKLINE_WINDOW_SEC = 30.0;
 const WHEEL_LIFT_THRESHOLD_N = 0.5;
 
-const GG_CSS_SIZE = 178;
-const FZ_CSS_W = 160;
-const FZ_CSS_H = 160;
-const SPARK_CSS_W = 200;
+const GG_MAX_PX = 178;
+const FZ_MAX_PX = 170;
+const FZ_CSS_H = 168;
 const SPARK_CSS_H = 112;
+/** Narrower than this, the numbers on the charts would touch. */
+const CHART_MIN_PX = 130;
 
 export interface ClampedPoint2D {
   x: number;
@@ -139,8 +141,9 @@ function setupHiDpiCanvas(
   if (cache.w !== cssW || cache.h !== cssH || cache.dpr !== dpr) {
     canvas.width = Math.round(cssW * dpr);
     canvas.height = Math.round(cssH * dpr);
-    canvas.style.width = `${cssW}px`;
-    canvas.style.height = `${cssH}px`;
+    // Whole pixels of the screen: at a ratio of 1.25 or 1.5 anything else blurs the text
+    canvas.style.width = `${canvas.width / dpr}px`;
+    canvas.style.height = `${canvas.height / dpr}px`;
     cache.w = cssW;
     cache.h = cssH;
     cache.dpr = dpr;
@@ -218,7 +221,7 @@ export interface HudCanvasController {
   /** Shows another slope for the same trip: `track` differs from the session's in nothing else. */
   setSlope(track: TelemetryTrackSoA, check: SlopeCheck): void;
   updateFrame(tSec: number, frame: SampleFrame | null): void;
-  /** Adds a row above the deck, which stays when the deck is collapsed. */
+  /** Adds a row above the charts, which stays when they are closed. */
   addRow(row: HTMLElement): void;
   setCollapsed(collapsed: boolean): void;
   isCollapsed(): boolean;
@@ -250,13 +253,30 @@ export function createHudCanvas(options: HudCanvasOptions): HudCanvasController 
   // -------------------------------------------------------------------------
   const shell = el('div', `hud-shell${collapsed ? ' is-collapsed' : ''}`);
 
-  const toggleBtn = el('button', 'hud-toggle glass-panel');
+  const strip = el('div', 'live-strip glass-panel');
+  const toggleBtn = el('button', 'hud-toggle');
   toggleBtn.type = 'button';
   toggleBtn.title = 'Expandir / recolher HUD de Telemetria (G-G, Fz, 5 Pilares, Sparkline)';
   toggleBtn.setAttribute('aria-expanded', String(!collapsed));
   const toggleIcon = el('span', 'hud-toggle__icon', collapsed ? '▲' : '▼');
-  const toggleText = el('span', 'hud-toggle__text', 'TELEMETRY HUD · G-G · Fz · 5 PILARES');
+  const toggleText = el('span');
+  toggleText.append(el('span', 'hud-toggle__long', 'TELEMETRY '), 'HUD');
   toggleBtn.append(toggleIcon, toggleText);
+
+  // The widest text of each value is reserved, so that nothing moves during playback
+  const liveSpeed = createLiveValue('Velocidade', '0.0', 'km/h', 4.5);
+  const liveKamm = createLiveValue('Kamm', '0.00', '×', 3.5);
+  const liveLat = createLiveValue('Lateral', '+0.00', 'G', 4.3);
+  const liveLon = createLiveValue('Longitudinal', '+0.00', 'G', 4.3);
+  const liveGrade = createLiveValue('Declive', '+0.0', '%', 5);
+  const liveSteer = createLiveValue('Steer', '+0.0', '°', 4.3);
+  const liveAttitude = createLiveValue('Roll / pitch', '+0.0° / +0.0°', '', 10);
+  strip.append(
+    toggleBtn,
+    ...[liveSpeed, liveKamm, liveLat, liveLon, liveGrade, liveSteer, liveAttitude].map(
+      ({ root }) => root,
+    ),
+  );
 
   const deck = el('section', 'hud-deck glass-panel');
   deck.setAttribute('aria-label', 'HUD de Telemetria em Tempo Real');
@@ -284,7 +304,7 @@ export function createHudCanvas(options: HudCanvasOptions): HudCanvasController 
   // Column 3: 5 Pillars & Live KPIs Card
   const pillarsCol = el('div', 'hud-col hud-col--pillars');
   const pillarsHeader = el('div', 'hud-col__header');
-  pillarsHeader.append(el('span', 'hud-col__title', '5 PILARES & KPIs'));
+  pillarsHeader.append(el('span', 'hud-col__title', '5 PILARES'));
   const globalScoreBadge = el('span', 'hud-score-badge tabular-nums', '—');
   const scoreVersion = el('span', 'hud-score-version');
   const scoreGroup = el('span', 'hud-score');
@@ -295,21 +315,7 @@ export function createHudCanvas(options: HudCanvasOptions): HudCanvasController 
   const pillarsNote = el('div', 'hud-pillars-note is-hidden');
   const pillarsList = el('div', 'hud-pillars-list');
 
-  const kpiGrid = el('div', 'hud-kpi-grid');
-  const kpiSpeed = createHudKpi('VEL', '0.0', 'km/h');
-  const kpiKamm = createHudKpi('KAMM', '0.00', '×');
-  const kpiGrade = createHudKpi('DECLIVE', '+0.0', '%');
-  const kpiSteer = createHudKpi('STEER', '+0.0', '°');
-  const kpiAttitude = createHudKpi('ROLL / PITCH', '+0.0° / +0.0°', '');
-  kpiGrid.append(
-    kpiSpeed.root,
-    kpiKamm.root,
-    kpiGrade.root,
-    kpiSteer.root,
-    kpiAttitude.root,
-  );
-
-  pillarsCol.append(pillarsHeader, metaLine, pillarsNote, pillarsList, kpiGrid);
+  pillarsCol.append(pillarsHeader, metaLine, pillarsNote, pillarsList);
 
   // Column 4: Extra Channels Sparkline (Canvas HiDPI + Dynamic Selector)
   const sparkCol = el('div', 'hud-col hud-col--spark');
@@ -319,7 +325,7 @@ export function createHudCanvas(options: HudCanvasOptions): HudCanvasController 
   sparkHeader.append(sparkValReadout);
 
   const sparkSelect = el('select', 'telemetry-select hud-spark-select');
-  sparkSelect.setAttribute('aria-label', 'Selecionar canal extra para sparkline');
+  sparkSelect.setAttribute('aria-label', 'Canal do gráfico');
   sparkSelect.addEventListener('change', () => {
     selectedChannel = sparkSelect.value;
     drawSparkline(lastTimeSec);
@@ -335,8 +341,24 @@ export function createHudCanvas(options: HudCanvasOptions): HudCanvasController 
   sparkCol.append(sparkHeader, sparkSelect, sparkCanvas, sparkBoundsRow);
 
   deck.append(ggCol, fzCol, pillarsCol, sparkCol);
-  shell.append(toggleBtn, deck);
+  shell.append(strip, deck);
   container.append(shell);
+
+  /** Drawn at the size on screen: scaling a canvas would shrink its text and blur it. */
+  function chartWidth(column: HTMLElement, max: number): number {
+    const { paddingRight } = getComputedStyle(column);
+    return Math.max(CHART_MIN_PX, Math.min(max, Math.floor(column.clientWidth - parseFloat(paddingRight))));
+  }
+
+  const chartSizes = { gg: GG_MAX_PX, fz: FZ_MAX_PX, spark: 200 };
+  const deckObserver = new ResizeObserver(() => {
+    if (collapsed) return;
+    chartSizes.gg = chartWidth(ggCol, GG_MAX_PX);
+    chartSizes.fz = chartWidth(fzCol, FZ_MAX_PX);
+    chartSizes.spark = chartWidth(sparkCol, Infinity);
+    redrawAllCanvases(lastTimeSec, lastFrame);
+  });
+  deckObserver.observe(deck);
 
   function setCollapsed(nextCollapsed: boolean): void {
     collapsed = nextCollapsed;
@@ -378,14 +400,14 @@ export function createHudCanvas(options: HudCanvasOptions): HudCanvasController 
   // 1. Dual Asymmetric G-G Diagram (HiDPI Canvas)
   // -------------------------------------------------------------------------
   function drawGGDiagram(tSec: number, frame: SampleFrame | null): void {
-    const ctx = setupHiDpiCanvas(ggCanvas, GG_CSS_SIZE, GG_CSS_SIZE, ggCache);
+    const ctx = setupHiDpiCanvas(ggCanvas, chartSizes.gg, chartSizes.gg, ggCache);
     if (!ctx) return;
 
-    const w = GG_CSS_SIZE;
-    const h = GG_CSS_SIZE;
+    const w = chartSizes.gg;
+    const h = w;
     const cx = w * 0.5;
     const cy = h * 0.5;
-    const plotR = w * 0.41;
+    const plotR = w * 0.5 - 18; // Around it, the names of the axes
 
     ctx.clearRect(0, 0, w, h);
 
@@ -465,7 +487,7 @@ export function createHudCanvas(options: HudCanvasOptions): HudCanvasController 
 
     // Axis labels (ISO 8855 visual convention: +ax UP, -ax DOWN, +ay LEFT, -ay RIGHT)
     ctx.fillStyle = '#94a3b8';
-    ctx.font = '700 8.5px ui-monospace, SFMono-Regular, monospace';
+    ctx.font = `700 12px ${CANVAS_FONT}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText('ACC +', cx, 8);
@@ -475,9 +497,9 @@ export function createHudCanvas(options: HudCanvasOptions): HudCanvasController 
 
     // Physical grip label
     ctx.fillStyle = 'rgba(56, 189, 248, 0.85)';
-    ctx.font = '600 8px ui-monospace, SFMono-Regular, monospace';
+    ctx.font = `600 12px ${CANVAS_FONT}`;
     ctx.textAlign = 'right';
-    ctx.fillText(`μ ${limits.gripLimitG.toFixed(2)}G`, w - 4, 12);
+    ctx.fillText(`μ ${limits.gripLimitG.toFixed(2)}`, w - 2, 8);
 
     // 2.0 s temporal trail from track SoA (stopping at IS_GAP boundaries)
     if (session && session.track.length > 0) {
@@ -565,10 +587,10 @@ export function createHudCanvas(options: HudCanvasOptions): HudCanvasController 
   // 2. 4-Wheel Fz Widget (HiDPI Canvas)
   // -------------------------------------------------------------------------
   function drawFzBars(frame: SampleFrame | null): void {
-    const ctx = setupHiDpiCanvas(fzCanvas, FZ_CSS_W, FZ_CSS_H, fzCache);
+    const ctx = setupHiDpiCanvas(fzCanvas, chartSizes.fz, FZ_CSS_H, fzCache);
     if (!ctx) return;
 
-    const w = FZ_CSS_W;
+    const w = chartSizes.fz;
     const h = FZ_CSS_H;
     ctx.clearRect(0, 0, w, h);
 
@@ -587,9 +609,9 @@ export function createHudCanvas(options: HudCanvasOptions): HudCanvasController 
     const sumKn = (wheels[0]!.fzN + wheels[1]!.fzN + wheels[2]!.fzN + wheels[3]!.fzN) / 1000;
     fzTotalReadout.textContent = `${sumKn.toFixed(1)} kN`;
 
-    const padX = 10;
-    const topY = 24;
-    const bottomY = h - 34;
+    const padX = 2;
+    const topY = 20;
+    const bottomY = h - 38;
     const barAreaH = bottomY - topY;
     const colW = (w - padX * 2) / 4;
     const barW = Math.min(22, colW - 10);
@@ -638,24 +660,24 @@ export function createHudCanvas(options: HudCanvasOptions): HudCanvasController 
       ctx.textBaseline = 'bottom';
       if (isLifted) {
         ctx.fillStyle = '#f43f5e';
-        ctx.font = '800 8.5px ui-monospace, SFMono-Regular, monospace';
+        ctx.font = `700 12px ${CANVAS_FONT}`;
         ctx.fillText('LIFT!', cx, topY - 4);
       } else {
         ctx.fillStyle = '#f1f5f9';
-        ctx.font = '700 9px ui-monospace, SFMono-Regular, monospace';
+        ctx.font = `700 12px ${CANVAS_FONT}`;
         ctx.fillText(`${fzKn.toFixed(1)}`, cx, topY - 4);
       }
 
       // Wheel label (FL, FR, RL, RR)
       ctx.textBaseline = 'top';
       ctx.fillStyle = '#cbd5e1';
-      ctx.font = '800 9.5px ui-monospace, SFMono-Regular, monospace';
+      ctx.font = `700 12px ${CANVAS_FONT}`;
       ctx.fillText(wheel.id, cx, bottomY + 5);
 
       // Friction utilization % colored by RdYlGn_r
       ctx.fillStyle = isLifted ? '#fda4af' : barColor;
-      ctx.font = '700 8.5px ui-monospace, SFMono-Regular, monospace';
-      ctx.fillText(isLifted ? '0%' : `${utilPct}%`, cx, bottomY + 18);
+      ctx.font = `700 12px ${CANVAS_FONT}`;
+      ctx.fillText(isLifted ? '0%' : `${utilPct}%`, cx, bottomY + 22);
     }
   }
 
@@ -697,10 +719,10 @@ export function createHudCanvas(options: HudCanvasOptions): HudCanvasController 
   let cachedSparkData: { values: Float32Array; unit: string } | null = null;
 
   function drawSparkline(tSec: number): void {
-    const ctx = setupHiDpiCanvas(sparkCanvas, SPARK_CSS_W, SPARK_CSS_H, sparkCache);
+    const ctx = setupHiDpiCanvas(sparkCanvas, chartSizes.spark, SPARK_CSS_H, sparkCache);
     if (!ctx) return;
 
-    const w = SPARK_CSS_W;
+    const w = chartSizes.spark;
     const h = SPARK_CSS_H;
     ctx.clearRect(0, 0, w, h);
 
@@ -725,7 +747,7 @@ export function createHudCanvas(options: HudCanvasOptions): HudCanvasController 
 
     const data = cachedSparkData;
     if (!data || data.values.length === 0) {
-      sparkValReadout.textContent = 'N/A';
+      sparkValReadout.textContent = '—';
       return;
     }
 
@@ -846,7 +868,7 @@ export function createHudCanvas(options: HudCanvasOptions): HudCanvasController 
       globalScoreBadge.textContent = gradeText(data.summary);
       globalScoreBadge.classList.remove('is-insufficient');
     } else {
-      globalScoreBadge.textContent = 'SEM NOTA';
+      globalScoreBadge.textContent = 'Sem nota';
       globalScoreBadge.classList.add('is-insufficient');
     }
     const missingReason = missingGradeReason(data.summary);
@@ -914,7 +936,8 @@ export function createHudCanvas(options: HudCanvasOptions): HudCanvasController 
     sparkSelect.value = selectedChannel;
 
     // Auto-expand HUD once a CSV session is loaded
-    setCollapsed(false);
+    // A small window has room for the car or for the charts, not for both
+    setCollapsed(window.innerHeight < 720);
   }
 
   function setScoreUncertainty(next: ScoreUncertaintyState): void {
@@ -935,8 +958,9 @@ export function createHudCanvas(options: HudCanvasOptions): HudCanvasController 
     slope = check;
     if (session) session = { ...session, track };
     cachedSparkKey = '';
-    kpiGrade.label.textContent = slopeTitle(check);
-    kpiGrade.root.title = describeSlope(check);
+    liveGrade.label.textContent = slopeTitle(check).replace('DECLIVE', 'Declive');
+    liveGrade.root.title = describeSlope(check);
+    liveGrade.root.classList.toggle('is-warn', !check.trusted);
     if (gradeOption) gradeOption.textContent = `Declive (%) · ${slopeTag(check)}`;
   }
 
@@ -947,25 +971,30 @@ export function createHudCanvas(options: HudCanvasOptions): HudCanvasController 
     lastTimeSec = tSec;
     lastFrame = frame;
 
-    if (collapsed) return;
-
     if (frame) {
       const speedKmh = frame.speedMs * 3.6;
       const steerDeg = frame.steerRad * RAD_TO_DEG;
       const rollDeg = frame.rollRad * RAD_TO_DEG;
       const pitchDeg = frame.pitchRad * RAD_TO_DEG;
 
-      kpiSpeed.val.textContent = speedKmh.toFixed(1);
-      kpiKamm.val.textContent = frame.kammIndex.toFixed(2);
-      kpiGrade.val.textContent = formatSlope(frame.roadGradePct, slope);
-      kpiSteer.val.textContent = `${steerDeg >= 0 ? '+' : ''}${steerDeg.toFixed(1)}`;
-      kpiAttitude.val.textContent = `${rollDeg >= 0 ? '+' : ''}${rollDeg.toFixed(1)}° / ${pitchDeg >= 0 ? '+' : ''}${pitchDeg.toFixed(1)}°`;
+      const speedLabel = frame.isSpeedEstimated ? 'Velocidade (est.)' : 'Velocidade';
+      if (liveSpeed.label.textContent !== speedLabel) liveSpeed.label.textContent = speedLabel;
+      liveSpeed.val.textContent = speedKmh.toFixed(1);
+      liveKamm.val.textContent = frame.kammIndex.toFixed(2);
+      liveKamm.root.classList.toggle('is-danger', frame.kammIndex > 1.0);
+      liveKamm.root.classList.toggle('is-warn', frame.kammIndex >= 0.75 && frame.kammIndex <= 1.0);
+      liveLat.val.textContent = signed(frame.ay / GRAVITY_MS2, 2);
+      liveLon.val.textContent = signed(frame.ax / GRAVITY_MS2, 2);
+      liveGrade.val.textContent = formatSlope(frame.roadGradePct, slope);
+      liveSteer.val.textContent = signed(steerDeg, 1);
+      liveAttitude.val.textContent = `${signed(rollDeg, 1)}° / ${signed(pitchDeg, 1)}°`;
     }
 
-    redrawAllCanvases(tSec, frame);
+    if (!collapsed) redrawAllCanvases(tSec, frame);
   }
 
   function dispose(): void {
+    deckObserver.disconnect();
     shell.remove();
   }
 
@@ -974,27 +1003,30 @@ export function createHudCanvas(options: HudCanvasOptions): HudCanvasController 
     setScoreUncertainty,
     setSlope,
     updateFrame,
-    addRow: (row) => toggleBtn.after(row),
+    addRow: (row) => strip.after(row),
     setCollapsed,
     isCollapsed: () => collapsed,
     dispose,
   };
 }
 
-function createHudKpi(
-  label: string,
+function signed(value: number, digits: number): string {
+  return `${value >= 0 ? '+' : ''}${value.toFixed(digits)}`;
+}
+
+function createLiveValue(
+  name: string,
   initialVal: string,
   unit: string,
+  widthCh: number,
 ): { root: HTMLElement; label: HTMLElement; val: HTMLElement } {
-  const root = el('div', 'hud-kpi');
-  const labelEl = el('span', 'hud-kpi__label', label);
-  root.append(labelEl);
-  const row = el('div', 'hud-kpi__row');
-  const val = el('span', 'hud-kpi__val tabular-nums', initialVal);
-  row.append(val);
-  if (unit) {
-    row.append(el('span', 'hud-kpi__unit', unit));
-  }
-  root.append(row);
-  return { root, label: labelEl, val };
+  const root = el('div', 'live-value');
+  const label = el('div', 'live-value__label', name);
+  const readout = el('div', 'live-value__readout');
+  const val = el('span', 'live-value__val tabular-nums', initialVal);
+  val.style.minWidth = `${widthCh}ch`;
+  readout.append(val);
+  if (unit) readout.append(el('span', 'live-value__unit', unit));
+  root.append(label, readout);
+  return { root, label, val };
 }

@@ -15,6 +15,7 @@ import type { Feature, FeatureCollection, LineString, Point } from 'geojson';
 import type { SampleFrame } from '../core/interpolator.ts';
 import { TRACK_FLAG, type TelemetryTrackSoA } from '../core/soa.ts';
 import type { CameraMode, RibbonMetric } from '../state/appStore.ts';
+import type { Edges } from './mapArea.ts';
 import { TERRARIUM_TILES } from './terrainHeights.ts';
 
 const GRAVITY_MS2 = 9.80665;
@@ -35,8 +36,9 @@ const OPENFREEMAP_LIBERTY_STYLE_URL =
 const OPENFREEMAP_PLANET_URL = 'https://tiles.openfreemap.org/planet';
 const OPENFREEMAP_GLYPHS_URL =
   'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf';
-const ESRI_SATELLITE_TILES = [
-  'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{x}/{y}',
+/** This server wants the row before the column, unlike the others. */
+export const ESRI_SATELLITE_TILES = [
+  'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
 ];
 
 const TERRARIUM_SOURCE_ID = 'terrarium-dem';
@@ -56,6 +58,9 @@ const VEHICLE_HALO_LAYER_ID = 'telemetry-vehicle-halo';
 const VEHICLE_DOT_LAYER_ID = 'telemetry-vehicle-dot';
 const VEHICLE_ARROW_LAYER_ID = 'telemetry-vehicle-arrow';
 const VEHICLE_ARROW_IMAGE_ID = 'telemetry-vehicle-chevron';
+
+const FIT_MARGIN_PX = 24;
+const MAX_FIT_ZOOM = 16.5;
 
 const STYLE_LOAD_TIMEOUT_MS = 5000;
 /** When tiles of the online map are expected and none arrives for this long, the user is told. */
@@ -348,7 +353,7 @@ function createSatelliteStyle(): maplibregl.StyleSpecification {
         type: 'raster',
         tiles: ESRI_SATELLITE_TILES,
         tileSize: 256,
-        maxzoom: 19,
+        maxzoom: 18, // Closer, some places only have a picture that says there is no data
         attribution: '© Esri, Maxar, Earthstar Geographics',
       },
       [BUILDINGS_SOURCE_ID]: {
@@ -382,7 +387,7 @@ function createSatelliteStyle(): maplibregl.StyleSpecification {
           'symbol-placement': 'line',
           'text-field': ['coalesce', ['get', 'name:latin'], ['get', 'name']],
           'text-font': ['Noto Sans Regular'],
-          'text-size': 11,
+          'text-size': 12,
           'text-max-angle': 30,
         },
         paint: {
@@ -400,7 +405,7 @@ function createSatelliteStyle(): maplibregl.StyleSpecification {
         layout: {
           'text-field': ['coalesce', ['get', 'name:latin'], ['get', 'name']],
           'text-font': ['Noto Sans Bold'],
-          'text-size': ['interpolate', ['linear'], ['zoom'], 9, 11, 14, 15],
+          'text-size': ['interpolate', ['linear'], ['zoom'], 9, 12, 14, 15],
         },
         paint: {
           'text-color': '#f8fafc',
@@ -545,8 +550,35 @@ export interface MapViewOptions {
   initialBasemap?: BasemapMode;
   externalCameraControl?: boolean;
   onStyleLoad?: (map: maplibregl.Map) => void;
+  /** The edges of the map that panels cover. A fitted route stays between them. */
+  getPadding?: () => Edges;
   /** Never called during creation: `getBasemap()` tells which map it starts with. */
   onStatusChange?: (status: MapStatus) => void;
+}
+
+/**
+ * How far to zoom out so that a tilted map still shows a route that fits a flat one. The near end of
+ * the route comes closer to the camera, and so gets wider and lower. Zero or less.
+ */
+export function tiltedZoomChange(view: {
+  /** Of the route on the flat map, and of the free area, in pixels. */
+  width: number;
+  height: number;
+  freeWidth: number;
+  freeHeight: number;
+  pitchDeg: number;
+  /** From the camera to the center of the map, in pixels. */
+  cameraDistance: number;
+}): number {
+  const { width, height, freeWidth, freeHeight, cameraDistance } = view;
+  const pitch = (view.pitchDeg * Math.PI) / 180;
+  const nearer = ((height / 2) * Math.sin(pitch)) / cameraDistance;
+  const scale = Math.min(
+    1,
+    freeWidth / (width + freeWidth * nearer),
+    freeHeight / (height * Math.cos(pitch) + freeHeight * nearer),
+  );
+  return Math.log2(scale);
 }
 
 export interface MapViewController {
@@ -998,12 +1030,41 @@ export function createMapView(
   function fitBounds([sw, ne]: [[number, number], [number, number]]): void {
     // Switch to free camera so the next 60 FPS tick doesn't immediately override fitBounds
     cameraMode = 'free';
-    map.fitBounds(new maplibregl.LngLatBounds(sw, ne), {
-      padding: { top: 88, bottom: 112, left: 356, right: 64 },
-      pitch: is3D ? 65 : 0,
-      duration: 750,
-      maxZoom: 16.5,
-    });
+    const covered = options.getPadding?.() ?? { top: 0, bottom: 0, left: 0, right: 0 };
+    const bounds = new maplibregl.LngLatBounds(sw, ne);
+    const fit = {
+      padding: {
+        top: covered.top + FIT_MARGIN_PX,
+        bottom: covered.bottom + FIT_MARGIN_PX,
+        left: covered.left + FIT_MARGIN_PX,
+        right: covered.right + FIT_MARGIN_PX,
+      },
+      absolutePadding: true, // And not on top of what a camera that follows the car has set
+      bearing: 0,
+      maxZoom: MAX_FIT_ZOOM,
+    };
+    const pitch = is3D ? 65 : 0;
+    // MapLibre fits the flat map
+    const flatZoom = map.cameraForBounds(bounds, fit)?.zoom;
+    let maxZoom = MAX_FIT_ZOOM;
+    if (pitch > 0 && flatZoom !== undefined) {
+      const from = maplibregl.MercatorCoordinate.fromLngLat(sw);
+      const to = maplibregl.MercatorCoordinate.fromLngLat(ne);
+      const worldPx = 512 * 2 ** flatZoom;
+      const { clientWidth, clientHeight } = map.getContainer();
+      maxZoom =
+        flatZoom +
+        tiltedZoomChange({
+          width: Math.abs(to.x - from.x) * worldPx,
+          height: Math.abs(to.y - from.y) * worldPx,
+          freeWidth: clientWidth - fit.padding.left - fit.padding.right,
+          freeHeight: clientHeight - fit.padding.top - fit.padding.bottom,
+          pitchDeg: pitch,
+          cameraDistance:
+            clientHeight / 2 / Math.tan((map.getVerticalFieldOfView() * Math.PI) / 360),
+        });
+    }
+    map.fitBounds(bounds, { ...fit, pitch, duration: 750, maxZoom });
   }
 
   function renderTelemetryRibbon(

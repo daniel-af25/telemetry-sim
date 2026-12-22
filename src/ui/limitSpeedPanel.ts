@@ -132,7 +132,7 @@ function drawChart(canvas: HTMLCanvasElement, width: number, { road, levels }: L
   const ctx = canvas.getContext('2d');
   if (!ctx || road.totalM <= 0) return;
   ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-  ctx.font = '10px Inter, "Segoe UI", sans-serif';
+  ctx.font = '12px Inter, "Segoe UI", sans-serif';
   ctx.fillStyle = TEXT_COLOR;
 
   const top = levels.physical.speedMs.reduce((max, v) => Math.max(max, v), 10) * 3.6;

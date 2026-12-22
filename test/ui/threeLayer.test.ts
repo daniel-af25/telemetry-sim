@@ -1,5 +1,5 @@
 /**
- * Camera pitch in 2D and 3D (issue #47), and the car above every map (`src/ui/threeLayer.ts`).
+ * Camera pitch in 2D and 3D (issue #47), how close it comes to the car (issue #92), and the car above every map (`src/ui/threeLayer.ts`).
  *
  * Run:
  *   npx vitest run test/ui/threeLayer.test.ts
@@ -37,6 +37,7 @@ it('keeps the chase and top cameras flat in 2D, and tilts chase again in 3D', ()
   const move = (options: { pitch?: number }) => pitches.push(options.pitch);
   const map = {
     getCanvas: () => ({}),
+    getZoom: () => 12,
     on() {},
     triggerRepaint() {},
     jumpTo: move,
@@ -57,6 +58,75 @@ it('keeps the chase and top cameras flat in 2D, and tilts chase again in 3D', ()
   three.set3DMode(true);
   three.updateFrame(frame, specs);
   expect(pitches.at(-1)).toBe(62);
+});
+
+/** A map that remembers where its camera is, like the real one. */
+function zoomMap(zoom: number) {
+  const view = { zoom, padding: undefined as unknown };
+  const move = (options: { zoom?: number; padding?: unknown }) => {
+    view.zoom = options.zoom ?? view.zoom;
+    view.padding = options.padding ?? view.padding;
+  };
+  const map = {
+    getCanvas: () => ({}),
+    on() {},
+    triggerRepaint() {},
+    getZoom: () => view.zoom,
+    jumpTo: move,
+    easeTo: move,
+  } as unknown as maplibregl.Map;
+  return { view, map };
+}
+
+it.each(['chase', 'topdown'] as const)('comes close to the car in %s, and only once', (mode) => {
+  const { view, map } = zoomMap(12);
+  const three = createThreeVehicleLayer({ initialSpecs: specs, initialCameraMode: 'free' });
+  three.layer.onAdd?.(map, {} as WebGL2RenderingContext);
+  three.updateFrame(frame, specs);
+  expect(view.zoom).toBe(12);
+
+  three.setCameraMode(mode);
+  expect(view.zoom).toBeGreaterThan(19);
+
+  view.zoom = 15; // The user's own choice
+  three.updateFrame(frame, specs);
+  three.recenter();
+  expect(view.zoom).toBe(15);
+
+  three.setCameraMode(mode);
+  expect(view.zoom).toBeGreaterThan(19);
+  view.zoom = 21.5;
+  three.setCameraMode(mode);
+  expect(view.zoom).toBe(21.5);
+});
+
+it('comes close at the first position when the camera was chosen before it', () => {
+  const { view, map } = zoomMap(12);
+  const three = createThreeVehicleLayer({ initialSpecs: specs });
+  three.layer.onAdd?.(map, {} as WebGL2RenderingContext);
+  three.setCameraMode('chase');
+  three.updateFrame({ ...frame, lat: Number.NaN }, specs);
+  expect(view.zoom).toBe(12);
+  three.updateFrame(frame, specs);
+  expect(view.zoom).toBeGreaterThan(19);
+});
+
+it('comes close when the map is ready after the trip', () => {
+  const { view, map } = zoomMap(12);
+  const three = createThreeVehicleLayer({ initialSpecs: specs });
+  three.setCameraMode('chase');
+  three.updateFrame(frame, specs);
+  three.layer.onAdd?.(map, {} as WebGL2RenderingContext);
+  expect(view.zoom).toBeGreaterThan(19);
+});
+
+it('centers the car between the panels', () => {
+  const { view, map } = zoomMap(12);
+  const padding = { top: 64, bottom: 390, left: 332, right: 0 };
+  const three = createThreeVehicleLayer({ initialSpecs: specs, getPadding: () => padding });
+  three.layer.onAdd?.(map, {} as WebGL2RenderingContext);
+  three.updateFrame(frame, specs);
+  expect(view.padding).toEqual(padding);
 });
 
 it('puts the car above the background of a new map, with the ghost over it', () => {
