@@ -20,6 +20,7 @@ import { createHudCanvas } from './ui/hudCanvas.ts';
 import { createLabOverlay } from './ui/labOverlay.ts';
 import { createMapView, type BasemapMode } from './ui/mapView.ts';
 import { createThreeVehicleLayer } from './ui/threeLayer.ts';
+import { createVehicleRigFactory } from './ui/vehicleRigFactory.ts';
 import {
   createTripVideoRecorder,
   type VideoOverlaySnapshot,
@@ -59,6 +60,13 @@ let lastTickSec = 0;
 // 2. Three.js 3D Vehicle Custom Layer (Phase 4)
 const threeLayer = createThreeVehicleLayer({
   initialSpecs: defaultVehicleSpecs,
+  rigFactory: createVehicleRigFactory({
+    baseUrl: import.meta.env.BASE_URL,
+    // A build has no local models and never asks for them
+    ...(import.meta.env.DEV
+      ? { localModelsUrl: `${import.meta.env.BASE_URL}local-models/` }
+      : {}),
+  }),
   initialCameraMode: store.getState().cameraMode,
   onCameraModeChange: (mode) => {
     store.setState({ cameraMode: mode });
