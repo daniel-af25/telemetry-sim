@@ -40,6 +40,7 @@ https://github.com/user-attachments/assets/06fbfd61-6547-4625-a162-fbc65d86253c
 | **Live Engineering Lab (`Lab 2D/3D`)** | Full-viewport engineering mode toggled from the top bar — switches live between a **2D Top-Down Lab** (Canvas HiDPI scaled car, tire force vectors, grip discs, clickable time-series scrub, mini ENU map, G-G, `Fz` bars, input bars) and a **3D Isometric/Perspective Lab** (Three.js true orthographic isometric default, `coolwarm` suspension struts, spinning wheels, orbit/zoom, Chase lock, and HUD). |
 | **Ghost Car** | A second trip on the same road, as a translucent car with its own model, with the time and speed difference at each place, a clickable chart along the shared road and both grades (see [Ghost Car](#ghost-car)). |
 | **Saved Trips** | Trips are saved in the browser when you ask, and open again without the CSV, as the main trip or as the ghost (see [Saved Trips](#saved-trips)). |
+| **Trip Report** | A report of one or two A4 pages to print, save as PDF or share as one offline file, without the start and end of the route (see [Trip Report](#trip-report)). |
 | **Video Export** | Native 30 FPS **WebM video recorder** with embedded telemetry HUD watermark. |
 
 ---
@@ -172,6 +173,21 @@ Grades compare drivers and cars, so the values of two cars are never mixed.
 - **One entry per file:** saving the same content again, also under another file name, updates the car, payload and preview, and keeps the name.
 - **Privacy:** the trips stay on this computer. They contain the route and the driver's name. Clearing the browser data deletes them, and so does closing a private window. A browser that runs out of space may also remove them, so keep the CSV files.
 - **Limits:** saving needs IndexedDB and `CompressionStream`, and a page on `https` or `localhost`. Without them everything else works. A damaged entry, or one from a newer version of the app, is listed as such and can be deleted.
+
+---
+
+## Trip Report
+
+**Criar relatório…** in the side panel opens a preview with the privacy options. **Imprimir** prints it, also to PDF, and **Guardar ficheiro** saves the same page as one `.html` file that needs no network and has no scripts. It has the grade with its version, the pillars, the limits, the main values, the incidents, drawings of the route, speed, grip use and G-G, the car with the source of its values, and the data-quality conclusion. It can be read in black and white.
+
+By default the report protects the places where the trip starts and ends:
+
+- **What is hidden:** the driver's name, the time of day, and every part of the route in a zone around both ends, also when the trip passes there on the way. The zone is a circle whose centre is moved away from the place at random, so its edge is 200 to 500 m from the place, and it is then rounded outwards to a grid of about 100 m. It is always the same for one trip.
+- **What the values refer to:** distance, durations, peaks, incidents, times and charts are those of the shown part, with time counted from where it begins. Distance is rounded to 0.1 km and durations to a minute. Grade, pillars and data quality are those of the whole trip, so the pillars are rounded to 5 and the quality reasons have no numbers.
+- **The drawing** is turned, and has no coordinates, map, scale or north arrow.
+- **Options:** hide more (up to 2 km), show everything, or show the driver's name. The preview then warns, and a report of the whole route says so at the top. Protection is on again each time the preview opens.
+
+**Limits:** someone who knows the area can still recognize the shape of a route. Stops on the way are not hidden. Several reports of trips from the same place narrow down where it is, so hide more for those. A trip that is too short to protect gets a report without the route, charts and incidents.
 
 ---
 
@@ -316,6 +332,7 @@ src/
 │   ├── dataQuality.ts           # Report and conclusion on how far a trip can be trusted
 │   ├── kinematics.ts            # WGS84 <-> ENU projection, complementary yaw, tunnel loop-closure & trip distance
 │   ├── slopeValidation.ts       # Road slope against terrain heights: shift, errors & plausibility
+│   ├── reportData.ts            # What a trip report may contain, without the hidden ends
 │   ├── ghostSync.ts             # Shared road of two trips & time/speed difference on it
 │   ├── soa.ts                   # Zero-copy TelemetryTrackSoA TypedArrays & getTransferables()
 │   └── interpolator.ts          # 60+ FPS Fritsch-Carlson Hermite & shortest-angle interpolator
@@ -353,6 +370,8 @@ src/
 │   ├── sessionsPanel.ts         # Saved trips section of the side panel
 │   ├── dataQualityPanel.ts      # Data-quality section: conclusion, reasons & details
 │   ├── qualityHighlight.ts      # Stretches with estimated or missing data on the map
+│   ├── reportView.ts            # Report preview with privacy options, print & file
+│   ├── reportHtml.ts            # The report as one HTML file with SVG drawings
 │   ├── vehicleSources.ts        # Where each vehicle value came from, for the side panel
 │   ├── gradeLabel.ts            # Scoring version next to a grade, or the reason why there is none
 │   ├── calibrationLabel.ts      # Calibration method behind the values on screen
@@ -395,4 +414,5 @@ All modules downstream of `src/core/calibration.ts` operate strictly in SI (`m`,
 - [x] **Phase 6 (Core):** Live 60 FPS **Engineering Lab (`Lab 2D/3D`)**.
 - [x] **Phase 6.3:** Ghost car: a second trip on the same road, with its time and speed difference.
 - [x] **Phase 8.3:** Trips saved in the browser.
+- [x] **Phase 8.4:** Trip report to print or share, with the start and end hidden.
 - [x] **Phase 4.5:** Real 3D car models (`.glb`) by car and body style, with the simple car as fallback.
