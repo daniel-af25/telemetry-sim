@@ -64,8 +64,8 @@ const BASEMAP_PRIVACY_NOTE =
   'o mapa Offline não lhes faz pedidos.';
 const MAP_STATUS_NOTES: Record<MapStatus, string> = {
   ok: '',
-  slow: 'O mapa online está a demorar. O mapa Offline não precisa de rede.',
-  offline: 'Mapas online sem resposta. Escolha um para tentar de novo.',
+  slow: 'Mapa online sem resposta',
+  offline: 'Sem mapa online. Escolha um para tentar.',
 };
 const VEHICLE_LIST_ID = 'vehicle-search-list';
 
@@ -161,7 +161,15 @@ export function createControlsBar(
 
   // Under the bar, which has no room for it on a small screen
   const mapNotice = el('div', 'map-notice status-pill status-pill--offline is-hidden');
-  mapNotice.setAttribute('role', 'status');
+  const mapNoticeText = el('span');
+  mapNoticeText.setAttribute('role', 'status');
+  const useOfflineBtn = el('button', 'preset-btn', 'Usar Offline');
+  useOfflineBtn.type = 'button';
+  useOfflineBtn.addEventListener('click', () => {
+    basemapButtons.get('offline')?.click();
+    basemapButtons.get('offline')?.focus(); // The focused button is gone
+  });
+  mapNotice.append(mapNoticeText, useOfflineBtn);
 
   const livePills = el('div', 'live-pills');
   const pillSpeed = createTelemetryPill('VEL', '0.0', 'km/h');
@@ -1167,7 +1175,8 @@ export function createControlsBar(
   }
 
   function setMapStatus(status: MapStatus): void {
-    mapNotice.textContent = MAP_STATUS_NOTES[status];
+    mapNoticeText.textContent = MAP_STATUS_NOTES[status];
+    useOfflineBtn.classList.toggle('is-hidden', status !== 'slow');
     mapNotice.classList.toggle('is-hidden', status === 'ok');
   }
 

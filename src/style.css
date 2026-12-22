@@ -175,11 +175,12 @@ body,
 .map-notice {
   position: absolute;
   top: 72px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 16;
+  right: 60px; /* Left of the zoom buttons, clear of the HUD button in the middle */
+  z-index: 18;
+  display: flex;
+  align-items: center;
+  gap: 8px;
   background: var(--panel-bg-strong);
-  pointer-events: none;
 }
 
 .session-badge {
@@ -452,7 +453,7 @@ button:focus-visible,
 }
 
 /* The lab covers these */
-#app:has(.lab-overlay:not(.is-hidden)) :is(.side-shell, .hud-shell, .blackbox-shell) {
+#app:has(.lab-overlay:not(.is-hidden)) :is(.side-shell, .hud-shell, .blackbox-shell, .map-notice) {
   visibility: hidden;
 }
 

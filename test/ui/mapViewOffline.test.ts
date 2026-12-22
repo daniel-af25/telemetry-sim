@@ -17,6 +17,8 @@ vi.mock('maplibre-gl', () => {
     listeners = new Map<string, Listener[]>();
     sources: Record<string, unknown> = {};
     layers = new Set<string>();
+    /** Sources with a tile on its way. */
+    loading = new Set<string>();
     /** Everything the map was told to load, as JSON. */
     asked: string[] = [];
     pitch: number;
@@ -49,6 +51,9 @@ vi.mock('maplibre-gl', () => {
     }
     getSource(id: string) {
       return this.sources[id];
+    }
+    isSourceLoaded(id: string) {
+      return !this.loading.has(id);
     }
     addLayer(layer: { id: string }) {
       this.layers.add(layer.id);
@@ -89,6 +94,7 @@ vi.mock('maplibre-gl', () => {
 
 interface FakeMapApi {
   sources: Record<string, unknown>;
+  loading: Set<string>;
   asked: string[];
   pitch: number;
   maxPitch: number;
@@ -99,8 +105,6 @@ interface FakeMapApi {
 const { createMapView } = await import('../../src/ui/mapView.ts');
 
 let online = true;
-let hidden = false;
-let onVisibilityChange = () => {};
 
 function create(options: Parameters<typeof createMapView>[1] = {}) {
   const onStatusChange = vi.fn();
@@ -111,21 +115,13 @@ function create(options: Parameters<typeof createMapView>[1] = {}) {
 beforeEach(() => {
   vi.useFakeTimers();
   online = true;
-  hidden = false;
   vi.stubGlobal('navigator', {
     get onLine() {
       return online;
     },
   });
   vi.stubGlobal('document', {
-    get hidden() {
-      return hidden;
-    },
     createElement: () => ({ getContext: () => null }),
-    addEventListener: (_type: string, listener: () => void) => {
-      onVisibilityChange = listener;
-    },
-    removeEventListener() {},
   });
   vi.spyOn(console, 'error').mockImplementation(() => {});
 });
@@ -160,94 +156,95 @@ describe('starting without a network', () => {
 });
 
 describe('servers that do not answer', () => {
+  /** The satellite map with its style, and tiles on their way. */
+  function createSatellite() {
+    const created = create();
+    created.view.setBasemap('satellite');
+    created.map.fire('style.load');
+    created.onStatusChange.mockClear();
+    const { map } = created;
+    map.loading.add('esri-satellite');
+    return {
+      ...created,
+      tileArrives: (sourceId = 'esri-satellite') => map.fire('sourcedata', { sourceId, tile: {} }),
+      tileFails: () =>
+        map.fire('error', { sourceId: 'esri-satellite', error: new Error('Failed to fetch') }),
+      tileIsRequested: () =>
+        map.fire('sourcedataloading', { sourceId: 'esri-satellite', tile: {} }),
+    };
+  }
+
   it('falls back when the style never arrives', () => {
     const { view, onStatusChange } = create();
     vi.advanceTimersByTime(5000);
-    expect(view.getBasemap()).toBe('dark');
+    expect(view.getBasemap()).toBe('offline');
+    expect(onStatusChange.mock.calls).toEqual([['offline']]);
+  });
+
+  it('never replaces a slow or silent map, but says so until a tile arrives', () => {
+    const { view, onStatusChange, tileArrives } = createSatellite();
+    vi.advanceTimersByTime(4900);
+    expect(onStatusChange).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(600_000);
+    // The terrain and the trip are not the map
+    tileArrives('terrarium-dem');
+    tileArrives('telemetry-vehicle-src');
+    expect(view.getBasemap()).toBe('satellite');
+    expect(onStatusChange.mock.calls).toEqual([['slow']]);
+    tileArrives();
+    expect(onStatusChange.mock.calls).toEqual([['slow'], ['ok']]);
+  });
+
+  it('keeps the map after a failed tile while others are loading', () => {
+    const { view, onStatusChange, tileFails, tileArrives } = createSatellite();
+    tileFails();
+    vi.advanceTimersByTime(30_000);
+    expect(view.getBasemap()).toBe('satellite');
     expect(onStatusChange).toHaveBeenLastCalledWith('slow');
-    vi.advanceTimersByTime(15_000);
+    tileArrives();
+    expect(onStatusChange).toHaveBeenLastCalledWith('ok');
+  });
+
+  it('falls back when every tile has failed', () => {
+    const { view, map, onStatusChange, tileFails } = createSatellite();
+    tileFails();
+    expect(view.getBasemap()).toBe('satellite');
+    map.loading.clear();
+    tileFails();
     expect(view.getBasemap()).toBe('offline');
     expect(onStatusChange).toHaveBeenLastCalledWith('offline');
   });
 
-  it('falls back when the style is there but no tile arrives', () => {
-    const { view, map } = create();
-    view.setBasemap('satellite');
-    map.fire('style.load');
-    map.fire('sourcedata', { sourceId: 'esri-satellite' });
-    vi.advanceTimersByTime(20_000);
-    expect(view.getBasemap()).toBe('offline');
-  });
+  it('keeps a map that has shown a tile when the connection is lost', () => {
+    const { view, map, onStatusChange, tileArrives, tileFails, tileIsRequested } =
+      createSatellite();
+    map.loading.clear();
+    tileArrives();
+    vi.advanceTimersByTime(60_000);
+    expect(onStatusChange).not.toHaveBeenCalled();
 
-  it('keeps a slow map while anything online still arrives', () => {
-    const { view, map, onStatusChange } = create();
-    view.setBasemap('satellite');
-    map.fire('style.load');
-    for (let i = 0; i < 3; i++) {
-      vi.advanceTimersByTime(15_000);
-      map.fire('sourcedata', { sourceId: 'terrarium-dem', tile: {} });
-    }
+    tileIsRequested();
+    tileFails();
+    vi.advanceTimersByTime(60_000);
     expect(view.getBasemap()).toBe('satellite');
-    expect(onStatusChange).toHaveBeenLastCalledWith('slow');
-    map.fire('sourcedata', { sourceId: 'esri-satellite', tile: {} });
+    expect(onStatusChange.mock.calls).toEqual([['slow']]);
+    tileIsRequested();
+    tileArrives();
     expect(onStatusChange).toHaveBeenLastCalledWith('ok');
   });
 
-  it('is not fooled by the tiles of the trip, which come from the app', () => {
-    const { view, map } = create();
-    view.setBasemap('satellite');
-    map.fire('style.load');
-    vi.advanceTimersByTime(15_000);
-    map.fire('sourcedata', { sourceId: 'telemetry-vehicle-src', tile: {} });
-    vi.advanceTimersByTime(5000);
-    expect(view.getBasemap()).toBe('offline');
-  });
-
-  it('gives up sooner when a tile of the map fails, unless another one arrives', () => {
-    const { view, map } = create();
-    const fail = () => map.fire('error', { sourceId: 'esri-satellite', error: new Error('503') });
-    view.setBasemap('satellite');
-    map.fire('style.load');
-    fail();
-    vi.advanceTimersByTime(3000);
-    map.fire('sourcedata', { sourceId: 'esri-satellite', tile: {} });
+  it('says nothing when a requested tile was not needed after all', () => {
+    const { map, onStatusChange, tileArrives, tileIsRequested } = createSatellite();
+    map.loading.clear();
+    tileArrives();
+    tileIsRequested();
     vi.advanceTimersByTime(60_000);
-    expect(view.getBasemap()).toBe('satellite');
-
-    view.setBasemap('dark');
-    view.setBasemap('satellite');
-    map.fire('style.load');
-    fail();
-    vi.advanceTimersByTime(3000);
-    fail();
-    map.fire('sourcedata', { sourceId: 'terrarium-dem', tile: {} });
-    vi.advanceTimersByTime(2000);
-    expect(view.getBasemap()).toBe('offline');
-  });
-
-  it('keeps the map once a tile has arrived', () => {
-    const { view, map } = create();
-    view.setBasemap('satellite');
-    map.fire('style.load');
-    map.fire('sourcedata', { sourceId: 'esri-satellite', tile: {} });
-    vi.advanceTimersByTime(60_000);
-    expect(view.getBasemap()).toBe('satellite');
-  });
-
-  it('waits while the tab is in the background', () => {
-    hidden = true;
-    const { view } = create();
-    vi.advanceTimersByTime(60_000);
-    expect(view.getBasemap()).toBe('dark');
-    hidden = false;
-    onVisibilityChange();
-    vi.advanceTimersByTime(20_000);
-    expect(view.getBasemap()).toBe('offline');
+    expect(onStatusChange).not.toHaveBeenCalled();
   });
 
   it('can be tried again', () => {
     const { view, map } = create();
-    vi.advanceTimersByTime(20_000);
+    vi.advanceTimersByTime(5000);
     view.setBasemap('dark');
     expect(view.getBasemap()).toBe('dark');
     map.fire('error', { error: new Error('Failed to fetch') });

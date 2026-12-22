@@ -54,7 +54,7 @@ https://github.com/user-attachments/assets/06fbfd61-6547-4625-a162-fbc65d86253c
 | **Vetorial** | OpenFreeMap; Amazon S3 (terrain) |
 | **Offline** | none |
 
-To keep the area private, choose **Offline** in the top bar before loading the trip. The app starts with **Escuro 3D** over Porto after every reload, or with **Offline** when the browser has no network. A notice appears when an online map has shown nothing after 5 s. The offline map takes its place, with another notice, when the style cannot be fetched, 5 s after a map tile fails, or when nothing at all has arrived for 20 s, so a slow connection keeps its map. Choose an online map to try again.
+To keep the area private, choose **Offline** in the top bar before loading the trip. The app starts with **Escuro 3D** over Porto after every reload, or with **Offline** when the browser has no network. A slow online map is kept: when none of its tiles has arrived for 5 s, a notice offers the offline map. The app changes to it by itself only without a connection: when the map's style cannot be fetched or takes more than 5 s, or when every tile fails before the first one is shown. If the connection is lost later, the loaded part of the map stays. Choose an online map to try again.
 
 ---
 
