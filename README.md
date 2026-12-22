@@ -88,7 +88,7 @@ The load, slip and grip use of each wheel are **estimates** from a model of the 
 | Reservation | Limit |
 | :--- | :--- |
 | Rows without a measured GPS position | more than 5% |
-| One GPS outage, or one recording gap | longer than 30 s |
+| One GPS outage, one recording gap, or both in a row | longer than 30 s |
 | Recording gaps together | more than 5% of the trip |
 | Rows with an estimated speed, when the GPS coverage is not already a reason | more than 5% |
 | Rows without a trustworthy IMU reading | 25 or more (5 s) |
@@ -99,7 +99,7 @@ The load, slip and grip use of each wheel are **estimates** from a model of the 
 
 **These limits are choices and have not been validated** with labelled drives. The geometry is estimated for every car, so it is listed but never lowers the conclusion. Default tyres do: across the catalog, the default size moves the limits by 4% in the median and by up to 16%. The slope is listed too, but no grade uses it. The conclusion never changes a grade.
 
-While the GPS time stands still, the position is an old one and counts as not measured. A recording gap over 2 s splits a GPS outage in two; the gap is listed on its own.
+While the GPS time stands still, the position is an old one and counts as not measured. A recording gap over 2 s splits a GPS outage in two in the list, but the 30 s limit counts the outage and the gap together.
 
 **Destacar no mapa** marks every stretch with estimated or missing data: a pink band where data was estimated, a dashed line across a recording gap, and a dot where each stretch starts. The second button jumps to the longest one. The ghost has its own conclusion in its section, and a saved trip gets one when it is opened.
 

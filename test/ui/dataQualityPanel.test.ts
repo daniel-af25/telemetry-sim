@@ -43,6 +43,19 @@ describe('the conclusion in words', () => {
       'Falha de GPS de 40,0 s seguidos.',
     ]);
   });
+
+  it('names the whole time without data when a gap splits an outage', () => {
+    const split = report(
+      (i) => ({
+        ...(i >= 1000 && i < 1200 ? { lat: '', lon: '', speed_kmh: 0 } : {}),
+        timestamp_ms: BASE_MS + i * 200 + (i >= 1100 ? 15_000 : 0),
+      }),
+      6000,
+    );
+    expect(describeQuality(split)).toBe(
+      'Dados: Utilizável com reservas. Sem GPS ou sem gravação durante 55,0 s seguidos.',
+    );
+  });
 });
 
 describe('the measurements in words', () => {
