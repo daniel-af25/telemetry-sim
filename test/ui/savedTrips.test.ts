@@ -76,6 +76,7 @@ function create(tripStorage: TripStorage | null): SavedTrips {
     panel: { render: (next) => (view = next) },
     openMain,
     openGhost,
+    getChoices: () => trips.shownChoices(),
   });
 }
 
@@ -153,6 +154,27 @@ describe('saving', () => {
     answer();
     await saving;
     expect(view.trips?.map(({ info }) => info?.name)).toEqual(['a']);
+  });
+
+  it.each<[string, string]>([
+    ['another trip', OTHER_CSV],
+    ['the same file', CSV],
+  ])('keeps an edit whose grade was cancelled by opening %s', async (_name, nextCsv) => {
+    const id = await saveTrip();
+    trips.selectVehicle(7, 'Car 7');
+    trips.setPayload(300);
+    process();
+    const saving = saved.save();
+    openMain(nextCsv, 'b.csv');
+    answer();
+    await saving;
+    expect((await storage.load(id)).csvText).toBe(CSV);
+    expect(view.trips?.find((entry) => entry.id === id)?.info).toMatchObject({
+      vehicle: { id: 7 },
+      payloadKg: 300,
+      // The old grade was given with another car and payload
+      preview: { carName: 'Car 7', grade: null },
+    });
   });
 
   it('says that a trip was already saved', async () => {
@@ -271,12 +293,14 @@ describe('the trip in words', () => {
     );
     expect(findRecordedAtMs('timestamp_ms\n0\n200')).toBeNull();
     expect(findRecordedAtMs('lat\n1')).toBeNull();
+    expect(findRecordedAtMs(`timestamp_ms\n9e15\n${BASE_MS}`)).toBe(BASE_MS);
     expect(findRecordedAtMs('')).toBeNull();
   });
 
   it('formats dates and durations', () => {
     expect(describeDate(BASE_MS, 'UTC')).toMatch(/17\/11\/2026.*17:21/);
     expect(describeDate(null)).toBe('Data desconhecida');
+    expect(describeDate(9e15)).toBe('Data desconhecida');
     expect([42, 59.6, 1084, 3599, 3900].map(describeDuration)).toEqual([
       '42 s',
       '1 min',
@@ -300,6 +324,15 @@ describe('the trip in words', () => {
     expect(grade).toBe('Nota ao guardar: 88/100 (A) · v2.2 · provisória · Competição · piso 0,55');
     const usual = { ...info.preview, grade: null, tripMode: 'road', surfaceGrip: 0.95 } as const;
     expect(describeSavedTrip({ ...info, preview: usual })[2]).toBe('Sem nota ao guardar');
+  });
+
+  it('an entry that cannot be described is shown as damaged instead of hiding the others', async () => {
+    await saveTrip();
+    const info = view.trips![0]!.info!;
+    const broken = { ...info, preview: { ...info.preview, distanceKm: null as unknown as number } };
+    const { name, lines } = describeEntry({ id: 'x', info: broken, problem: null });
+    expect(name).toBe('Trip');
+    expect(lines[0]).toContain('Danificada');
   });
 
   it('says why a trip cannot be opened', () => {

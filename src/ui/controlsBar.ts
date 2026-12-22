@@ -1058,7 +1058,7 @@ export function createControlsBar(
 
   function setSelectedVehicleLabel(label: string | null): void {
     if (label) {
-      if (searchInput.value !== label) searchMeta.textContent = 'Carro da viagem guardada';
+      searchMeta.textContent = 'Carro da viagem guardada';
       searchInput.value = label;
       clearVehicleBtn.classList.remove('is-hidden');
     } else {

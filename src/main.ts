@@ -458,6 +458,7 @@ const savedTrips = createSavedTrips({
   storage: createBrowserTripStorage(),
   store,
   panel: sessionsPanel,
+  getChoices: () => trips.shownChoices(),
   openMain: openTrip,
   openGhost: (csvText, fileName, choices) => ghostCar.openFile(csvText, fileName, choices),
 });
@@ -498,7 +499,7 @@ function applyPrimaryTrack(
   payload: ProcessedTrackPayload,
   accepted: AcceptedTrip,
 ): void {
-  const { newTrip, vehicle, payloadKg, calibrationMode } = accepted;
+  const { newTrip, vehicle, vehicleReplaced, payloadKg, calibrationMode } = accepted;
   // The same trip graded again leaves playback, a recording and the panels as they are
   const regraded = newTrip === null;
 
@@ -506,7 +507,8 @@ function applyPrimaryTrack(
     stopRecording();
     clock.pause();
     controls.setLoadedFileName(newTrip.fileName);
-    if (vehicle || newTrip.vehicleDropped) {
+    // Otherwise the search field may hold something the user is typing
+    if (vehicleReplaced || newTrip.vehicleDropped) {
       controls.setSelectedVehicleLabel(vehicle?.name ?? null);
     }
   }

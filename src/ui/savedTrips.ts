@@ -22,6 +22,8 @@ import { describeMissingCar } from './vehicleSources.ts';
 
 /** Earlier times count from the start of the recording instead of being a date. */
 const FIRST_DATE_MS = 1e12;
+/** Later times are not dates in JavaScript. */
+const LAST_DATE_MS = 8.64e15;
 
 export type OpenTarget = 'main' | 'ghost';
 
@@ -44,6 +46,8 @@ export interface SavedTripsOptions {
   storage: TripStorage | null;
   store: AppStore;
   panel: { render(view: Readonly<SavedTripsView>): void };
+  /** The latest car and payload for the trip on screen, graded or not. */
+  getChoices(): TripChoices;
   openMain(csvText: string, fileName: string, choices: TripChoices): void;
   openGhost(csvText: string, fileName: string, choices: TripChoices): void;
 }
@@ -77,7 +81,7 @@ export function findRecordedAtMs(csvText: string): number | null {
       continue;
     }
     const ms = parseTimestampMs(cells[column], 'ms');
-    if (ms >= FIRST_DATE_MS) return ms;
+    if (ms >= FIRST_DATE_MS && ms <= LAST_DATE_MS) return ms;
   }
   return null;
 }
@@ -103,6 +107,16 @@ export function createPreview(
     surfaceGrip: settings.surfaceGrip,
     calibrationMode: settings.calibrationMode,
   };
+}
+
+function hasChoices(trip: TripToSave, { vehicle, payloadKg }: TripChoices): boolean {
+  return trip.vehicle?.id === vehicle?.id && trip.payloadKg === payloadKg;
+}
+
+/** The trip with choices it was never graded with, so its last grade does not belong to them. */
+function withUngradedChoices(trip: TripToSave, choices: TripChoices): TripToSave {
+  const carName = choices.vehicle?.name ?? (trip.vehicle ? 'Carro do CSV' : trip.preview.carName);
+  return { ...trip, ...choices, preview: { ...trip.preview, carName, grade: null } };
 }
 
 export function createSavedTrips(options: SavedTripsOptions): SavedTrips {
@@ -199,10 +213,14 @@ export function createSavedTrips(options: SavedTripsOptions): SavedTrips {
     async save() {
       const requested = shown;
       if (!storage || !requested || view.saving) return;
+      const choices = options.getChoices();
       show({ saving: true, message: null });
       await gradeSettled();
-      // Unless another trip took its place meanwhile
-      const trip = shown?.csvText === requested.csvText ? shown : requested;
+      // Another trip can take its place meanwhile, and then the latest edit was never graded
+      const trip =
+        [shown, requested].find(
+          (graded) => graded?.csvText === requested.csvText && hasChoices(graded, choices),
+        ) ?? withUngradedChoices(requested, choices);
       await act(async (trips) => {
         const { isNew } = await trips.save(trip);
         return isNew

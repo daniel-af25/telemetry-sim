@@ -25,7 +25,7 @@ function decimal(value: number, digits: number): string {
 
 /** `timeZone` is that of the computer, unless a test sets it. */
 export function describeDate(ms: number | null, timeZone?: string): string {
-  if (ms === null) return 'Data desconhecida';
+  if (ms === null || Number.isNaN(new Date(ms).getTime())) return 'Data desconhecida';
   return new Intl.DateTimeFormat('pt-PT', {
     day: '2-digit',
     month: '2-digit',
@@ -75,8 +75,13 @@ export function describeSavedTrip(info: SavedTripInfo, timeZone?: string): strin
   ];
 }
 
+/** Never throws, so that one bad entry cannot hide the others. */
 export function describeEntry(entry: SavedTripEntry): { name: string; lines: string[] } {
-  return entry.info
-    ? { name: entry.info.name, lines: describeSavedTrip(entry.info) }
-    : { name: 'Viagem ilegível', lines: [PROBLEMS[entry.problem]] };
+  if (!entry.info) return { name: 'Viagem ilegível', lines: [PROBLEMS[entry.problem]] };
+  const { name } = entry.info;
+  try {
+    return { name, lines: describeSavedTrip(entry.info) };
+  } catch {
+    return { name, lines: [PROBLEMS.damaged] };
+  }
 }
