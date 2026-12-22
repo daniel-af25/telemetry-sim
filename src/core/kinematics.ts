@@ -1,6 +1,7 @@
 /**
  * ENU kinematics (ellipsoidal WGS84 <-> ENU projection), complementary yaw filter
- * (ISO 8855 counter-clockwise from +East), and C0 loop-closed tunnel dead-reckoning.
+ * (ISO 8855 counter-clockwise from +East), C0 loop-closed tunnel dead-reckoning and the trip
+ * distance, which the summary and the track share.
  *
  * Tests:
  *   npx vitest run test/kinematics.test.ts
@@ -15,6 +16,14 @@ const RAD_TO_DEG = 180 / Math.PI;
 const ALPHA_GPS = 0.15;
 const MIN_GPS_YAW_SPEED_MS = 2.0;
 const MIN_GPS_YAW_DISP_M = 0.2;
+/** A fix that could only be reached faster than this is an impossible jump. */
+const MAX_PLAUSIBLE_GPS_MS = 260 / 3.6;
+/** After this long without a fix, the next one starts a new stretch. */
+const MAX_FIX_PAUSE_SEC = 1.0;
+/** A contradicted stretch with up to this many fixes on the move (30 s at 5 Hz) is dropped whole. */
+const MAX_DISPLACED_FIXES = 150;
+/** Below this speed, position changes are GPS jitter and add no distance. */
+const MIN_DISTANCE_SPEED_KMH = 2.0;
 
 export interface Wgs84Coord {
   lat: number;
@@ -25,6 +34,11 @@ export interface EnuCoord {
   x: number;
   y: number;
 }
+
+export type KinematicSample = CalibratedSampleIso & {
+  /** The speed is an estimate without a measured speed on both sides: it proves no movement. */
+  speedOneSided?: boolean;
+};
 
 export interface KinematicPoint {
   sampleIndex: number;
@@ -93,13 +107,111 @@ function shortestAngleDelta(fromRad: number, toRad: number): number {
   return Math.atan2(Math.sin(toRad - fromRad), Math.cos(toRad - fromRad));
 }
 
+interface GpsFix {
+  index: number;
+  lat: number;
+  lon: number;
+  elapsedSec: number;
+  /** When this position was first reported: earlier than `elapsedSec` for a stale repeat on the move. */
+  sinceSec: number;
+}
+
+interface FixStretch {
+  start: number;
+  end: number;
+  /** Fixes reported while driving. */
+  moving: number;
+}
+
+function isReachable(from: GpsFix | undefined, to: GpsFix | undefined): boolean {
+  if (!from || !to) return true;
+  const dt = to.elapsedSec - from.sinceSec;
+  if (dt <= 0) return true;
+  const step = wgs84ToEnu(to.lat, to.lon, from);
+  return Math.hypot(step.x, step.y) <= MAX_PLAUSIBLE_GPS_MS * dt;
+}
+
+/**
+ * Takes the position away from fixes that are impossible jumps (over 260 km/h).
+ *
+ * The fixes are split into stretches at impossible steps and at pauses without a fix. Long stretches
+ * are trusted first, those with the most driving ahead, then the short ones, longest first. So
+ * neither a wrong first fix nor a wrong position held while parked condemns the rest of the trip.
+ * A fix is kept if it can be reached from the trusted fix before it and can reach the one after it.
+ * A stretch with little driving in it and any fix that fails this is displaced, and dropped whole.
+ */
+export function dropImpossibleFixes<T extends CalibratedSampleIso>(samples: readonly T[]): T[] {
+  const fixes: GpsFix[] = [];
+  const stretches: FixStretch[] = [];
+
+  samples.forEach((s, index) => {
+    if (!s.gpsValid || s.lat === null || s.lon === null) return;
+
+    const last = fixes[fixes.length - 1];
+    const moving = s.speedMs * 3.6 >= MIN_DISTANCE_SPEED_KMH;
+    const stale =
+      moving &&
+      last?.lat === s.lat &&
+      last.lon === s.lon &&
+      s.elapsedSec - last.sinceSec <= MAX_FIX_PAUSE_SEC;
+    const sinceSec = stale ? last.sinceSec : s.elapsedSec;
+    const fix = { index, lat: s.lat, lon: s.lon, elapsedSec: s.elapsedSec, sinceSec };
+
+    let stretch = stretches[stretches.length - 1];
+    const resumed = !last || fix.elapsedSec - last.elapsedSec > MAX_FIX_PAUSE_SEC;
+    if (!stretch || resumed || !isReachable(last, fix)) {
+      stretch = { start: fixes.length, end: fixes.length, moving: 0 };
+      stretches.push(stretch);
+    }
+    stretch.end++;
+    if (moving) stretch.moving++;
+    fixes.push(fix);
+  });
+
+  const size = (s: FixStretch): number => s.end - s.start;
+  const priority = (s: FixStretch): number => (size(s) > MAX_DISPLACED_FIXES ? s.moving + 1 : 0);
+  stretches.sort((a, b) => priority(b) - priority(a) || size(b) - size(a));
+
+  const trusted = new Array<boolean>(fixes.length).fill(false);
+  for (const stretch of stretches) {
+    const { start, end, moving } = stretch;
+    let before = start - 1;
+    while (before >= 0 && !trusted[before]) before--;
+    let after = end;
+    while (after < fixes.length && !trusted[after]) after++;
+
+    const reachable: number[] = [];
+    for (let k = start; k < end; k++) {
+      if (isReachable(fixes[before], fixes[k]) && isReachable(fixes[k], fixes[after])) {
+        reachable.push(k);
+        before = k;
+      }
+    }
+    const contradicted = reachable.length < size(stretch);
+    if (contradicted && (size(stretch) <= MAX_DISPLACED_FIXES || moving <= MAX_DISPLACED_FIXES)) continue;
+    for (const k of reachable) trusted[k] = true;
+  }
+
+  const cleaned = [...samples];
+  fixes.forEach((fix, k) => {
+    const s = samples[fix.index];
+    if (!trusted[k] && s) cleaned[fix.index] = { ...s, lat: null, lon: null, gpsValid: false };
+  });
+  return cleaned;
+}
+
 /**
  * Reconstructs continuous local ENU trajectory, complementary-filtered ISO 8855 yaw
  * (CCW from +East), cumulative distance, and C0 loop-closed tunnel dead-reckoning.
+ *
+ * A dead-reckoned path with no known starting position (before the first fix, or after a recording
+ * gap without one) is moved as a whole to end at the next fix, and turned to the first GPS heading.
+ * Impossible GPS jumps are treated as rows without a fix.
  */
 export function reconstructKinematics(
-  samples: readonly CalibratedSampleIso[],
+  input: readonly KinematicSample[],
 ): KinematicsResult {
+  const samples = dropImpossibleFixes(input);
   const firstValid = samples.find(
     (s) => s.gpsValid && s.lat !== null && s.lon !== null,
   );
@@ -108,186 +220,119 @@ export function reconstructKinematics(
       ? { lat: firstValid.lat, lon: firstValid.lon }
       : { lat: 0, lon: 0 };
 
-  if (samples.length === 0) {
-    return { origin, points: [] };
-  }
-
   const points: KinematicPoint[] = [];
   let prevX = 0;
   let prevY = 0;
   let prevYaw = 0;
   let yawInitialized = false;
-  let cumDistM = 0;
-  let tunnelStartIdx: number | null = null;
-  let hasInitialPosition = false;
+  /** True once a fix was seen, until the next recording gap. */
+  let positionKnown = false;
+  /** Dead-reckoned rows waiting for a fix. `anchored`: they start from a known position. */
+  let tunnel: { start: number; anchored: boolean } | null = null;
+  /** A path moved onto its first fix whose heading is still arbitrary. */
+  let unaligned: { start: number; end: number; pivot: EnuCoord } | null = null;
 
   for (let i = 0; i < samples.length; i++) {
     const s = samples[i];
     if (!s) continue;
 
     const dt = s.dtSec > 0 ? s.dtSec : 0.2;
-    const hasGpsFix = s.gpsValid && s.lat !== null && s.lon !== null;
-
     // Temporal gap (> 1.0 s): skip derivatives/integration and re-anchor on next valid fix
-    if (s.isGap && i > 0) {
-      tunnelStartIdx = null;
+    const isGap = s.isGap && i > 0;
+    if (isGap) {
       yawInitialized = false;
-
-      if (hasGpsFix && s.lat !== null && s.lon !== null) {
-        const enu = wgs84ToEnu(s.lat, s.lon, origin);
-        prevX = enu.x;
-        prevY = enu.y;
-        hasInitialPosition = true;
-        points.push({
-          sampleIndex: s.sampleIndex ?? i,
-          elapsedSec: s.elapsedSec,
-          dtSec: dt,
-          isGap: true,
-          x: enu.x,
-          y: enu.y,
-          lat: s.lat,
-          lon: s.lon,
-          yawRad: prevYaw,
-          speedMs: s.speedMs,
-          distM: cumDistM,
-          isTunnelDr: false,
-          gpsValid: true,
-        });
-      } else {
-        const wgs = enuToWgs84(prevX, prevY, origin);
-        points.push({
-          sampleIndex: s.sampleIndex ?? i,
-          elapsedSec: s.elapsedSec,
-          dtSec: dt,
-          isGap: true,
-          x: prevX,
-          y: prevY,
-          lat: wgs.lat,
-          lon: wgs.lon,
-          yawRad: prevYaw,
-          speedMs: s.speedMs,
-          distM: cumDistM,
-          isTunnelDr: true,
-          gpsValid: false,
-        });
-      }
-      continue;
+      positionKnown = false;
+      unaligned = null;
+      if (tunnel?.anchored) tunnel = null;
     }
 
-    if (!hasGpsFix) {
+    const yawPred = isGap || i === 0 ? prevYaw : normalizeAngle(prevYaw + s.omegaZ * dt);
+    const travelM = isGap || i === 0 || s.speedOneSided ? 0 : s.speedMs * dt;
+    const base = {
+      sampleIndex: s.sampleIndex ?? i,
+      elapsedSec: s.elapsedSec,
+      dtSec: dt,
+      isGap,
+      speedMs: s.speedMs,
+      distM: 0,
+    };
+
+    if (!s.gpsValid || s.lat === null || s.lon === null) {
       // Dead-reckoning inside tunnel (alpha_gps = 0)
-      if (tunnelStartIdx === null) {
-        tunnelStartIdx = i;
-      }
-
-      const yaw = i === 0 ? prevYaw : normalizeAngle(prevYaw + s.omegaZ * dt);
-      const x = i === 0 ? prevX : prevX + s.speedMs * Math.cos(yaw) * dt;
-      const y = i === 0 ? prevY : prevY + s.speedMs * Math.sin(yaw) * dt;
-      const stepDist = i === 0 ? 0 : Math.hypot(x - prevX, y - prevY);
-      cumDistM += stepDist;
-
-      const wgs = enuToWgs84(x, y, origin);
+      tunnel ??= { start: i, anchored: positionKnown };
+      prevX += travelM * Math.cos(yawPred);
+      prevY += travelM * Math.sin(yawPred);
+      prevYaw = yawPred;
+      // lat/lon are filled in once the path has its final shape
       points.push({
-        sampleIndex: s.sampleIndex ?? i,
-        elapsedSec: s.elapsedSec,
-        dtSec: dt,
-        isGap: false,
-        x,
-        y,
-        lat: wgs.lat,
-        lon: wgs.lon,
-        yawRad: yaw,
-        speedMs: s.speedMs,
-        distM: cumDistM,
+        ...base,
+        x: prevX,
+        y: prevY,
+        lat: 0,
+        lon: 0,
+        yawRad: yawPred,
         isTunnelDr: true,
         gpsValid: false,
       });
-
-      prevX = x;
-      prevY = y;
-      prevYaw = yaw;
       continue;
     }
 
     // Valid GPS fix
-    const enu = wgs84ToEnu(s.lat!, s.lon!, origin);
-    const yawPred = i === 0 ? prevYaw : normalizeAngle(prevYaw + s.omegaZ * dt);
+    const enu = wgs84ToEnu(s.lat, s.lon, origin);
+    // A heading comes from the step to this fix, unless that step starts across a gap or unknown place
+    let hasStep = i > 0 && !isGap;
 
-    // Loop-closure upon exiting a tunnel: distribute residual (errX, errY) linearly
-    if (tunnelStartIdx !== null && i > tunnelStartIdx) {
-      const predExitX = prevX + s.speedMs * Math.cos(yawPred) * dt;
-      const predExitY = prevY + s.speedMs * Math.sin(yawPred) * dt;
-      const errX = enu.x - predExitX;
-      const errY = enu.y - predExitY;
-      const tunnelLen = i - tunnelStartIdx;
+    if (tunnel) {
+      const errX = enu.x - (prevX + travelM * Math.cos(yawPred));
+      const errY = enu.y - (prevY + travelM * Math.sin(yawPred));
+      const length = i - tunnel.start;
 
-      for (let k = tunnelStartIdx; k < i; k++) {
+      // Loop-closure distributes the residual linearly; a path without a start moves as a whole
+      for (let k = tunnel.start; k < i; k++) {
         const pt = points[k];
         if (!pt) continue;
-        const frac = (k - tunnelStartIdx + 1) / (tunnelLen + 1);
-        pt.x += errX * frac;
-        pt.y += errY * frac;
-        const closedWgs = enuToWgs84(pt.x, pt.y, origin);
-        pt.lat = closedWgs.lat;
-        pt.lon = closedWgs.lon;
+        const share = tunnel.anchored ? (k - tunnel.start + 1) / (length + 1) : 1;
+        pt.x += errX * share;
+        pt.y += errY * share;
       }
-
-      // Recompute cumulative distance across the closed tunnel segment
-      const baseDist = tunnelStartIdx > 0 ? (points[tunnelStartIdx - 1]?.distM ?? 0) : 0;
-      let runningDist = baseDist;
-      for (let k = tunnelStartIdx; k < i; k++) {
-        const pt = points[k];
-        const prevPt = k > 0 ? points[k - 1] : undefined;
-        if (!pt) continue;
-        if (prevPt) {
-          runningDist += Math.hypot(pt.x - prevPt.x, pt.y - prevPt.y);
-        }
-        pt.distM = runningDist;
+      if (!tunnel.anchored) {
+        hasStep = false;
+        if (!isGap) unaligned = { start: tunnel.start, end: i, pivot: enu };
       }
-
-      const lastTunnelPt = points[i - 1];
-      if (lastTunnelPt) {
-        prevX = lastTunnelPt.x;
-        prevY = lastTunnelPt.y;
-        cumDistM = lastTunnelPt.distM;
-      }
-      tunnelStartIdx = null;
+      prevX = points[i - 1]?.x ?? enu.x;
+      prevY = points[i - 1]?.y ?? enu.y;
+      tunnel = null;
     }
 
-    const dx = hasInitialPosition ? enu.x - prevX : 0;
-    const dy = hasInitialPosition ? enu.y - prevY : 0;
-    const stepDist = hasInitialPosition ? Math.hypot(dx, dy) : 0;
-    cumDistM += stepDist;
+    const dx = hasStep ? enu.x - prevX : 0;
+    const dy = hasStep ? enu.y - prevY : 0;
 
     let yaw = yawPred;
-    if (hasInitialPosition && s.speedMs > MIN_GPS_YAW_SPEED_MS && stepDist > MIN_GPS_YAW_DISP_M) {
+    if (s.speedMs > MIN_GPS_YAW_SPEED_MS && Math.hypot(dx, dy) > MIN_GPS_YAW_DISP_M) {
       const gpsYaw = Math.atan2(dy, dx);
       if (!yawInitialized) {
         yaw = gpsYaw;
         yawInitialized = true;
+        if (unaligned) alignPath(points, unaligned, gpsYaw);
         // Backfill initial pre-motion samples with the first valid heading
-        for (let k = i - 1; k >= 0; k--) {
+        for (let k = i - 1; k >= (unaligned?.end ?? 0); k--) {
           const prevPt = points[k];
           if (!prevPt || prevPt.isGap) break;
           prevPt.yawRad = gpsYaw;
         }
+        unaligned = null;
       } else {
         yaw = normalizeAngle(yawPred + ALPHA_GPS * shortestAngleDelta(yawPred, gpsYaw));
       }
     }
 
     points.push({
-      sampleIndex: s.sampleIndex ?? i,
-      elapsedSec: s.elapsedSec,
-      dtSec: dt,
-      isGap: false,
+      ...base,
       x: enu.x,
       y: enu.y,
-      lat: s.lat!,
-      lon: s.lon!,
+      lat: s.lat,
+      lon: s.lon,
       yawRad: yaw,
-      speedMs: s.speedMs,
-      distM: cumDistM,
       isTunnelDr: false,
       gpsValid: true,
     });
@@ -295,8 +340,44 @@ export function reconstructKinematics(
     prevX = enu.x;
     prevY = enu.y;
     prevYaw = yaw;
-    hasInitialPosition = true;
+    positionKnown = true;
   }
 
+  // One rule for distance: nothing across a recording gap, at a standstill, or for an unknown speed
+  let distM = 0;
+  points.forEach((pt, i) => {
+    const s = samples[i];
+    const prev = points[i - 1];
+    if (prev && s && !pt.isGap && !s.speedOneSided && s.speedMs * 3.6 >= MIN_DISTANCE_SPEED_KMH) {
+      distM += Math.hypot(pt.x - prev.x, pt.y - prev.y);
+    }
+    pt.distM = distM;
+    if (!pt.gpsValid) {
+      const wgs = enuToWgs84(pt.x, pt.y, origin);
+      pt.lat = wgs.lat;
+      pt.lon = wgs.lon;
+    }
+  });
+
   return { origin, points };
+}
+
+/** Turns a path around the fix it ends at, so that its last heading becomes `yawRad`. */
+function alignPath(
+  points: KinematicPoint[],
+  path: { start: number; end: number; pivot: EnuCoord },
+  yawRad: number,
+): void {
+  const delta = shortestAngleDelta(points[path.end - 1]?.yawRad ?? yawRad, yawRad);
+  const cos = Math.cos(delta);
+  const sin = Math.sin(delta);
+  for (let k = path.start; k < path.end; k++) {
+    const pt = points[k];
+    if (!pt) continue;
+    const dx = pt.x - path.pivot.x;
+    const dy = pt.y - path.pivot.y;
+    pt.x = path.pivot.x + dx * cos - dy * sin;
+    pt.y = path.pivot.y + dx * sin + dy * cos;
+    pt.yawRad = normalizeAngle(pt.yawRad + delta);
+  }
 }

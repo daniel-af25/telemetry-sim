@@ -19,7 +19,7 @@ const DEFAULT_MAX_STEER_RAD = (35 * Math.PI) / 180; // ~0.6109 rad
  * kinematic steering angle, body roll/pitch angles, per-wheel horizontal tire
  * forces (Fx, Fy), and net yaw moment (N·m).
  *
- * ISO 8855 / `view3d.py` sign conventions:
+ * ISO 8855 sign conventions:
  * - `+ax`: forward acceleration | `-ax`: braking
  * - `+ay`: left turn | `-ay`: right turn
  * - `+omegaZ`: counter-clockwise (left) yaw rate in rad/s
@@ -71,7 +71,7 @@ export function computeLoadTransfer(
   const steerRad =
     wu === 0 ? 0.0 : clamp(Math.atan((specs.wheelbaseL * (omegaZ * wu)) / denom), -maxSteer, maxSteer);
 
-  // ISO 8855 / view3d.py body attitude:
+  // ISO 8855 body attitude:
   // rollRad > 0 = right side down (+ay left turn); pitchRad > 0 = nose down (-ax braking)
   const rollRad = (ay / GRAVITY) * 0.05;
   const pitchRad = -(ax / GRAVITY) * 0.03;

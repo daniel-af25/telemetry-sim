@@ -6,11 +6,6 @@
  */
 import './style.css';
 import { createInterpolator, type SampleFrame } from './core/interpolator.ts';
-import {
-  computeSchema6ClipWindow,
-  exportSchema6Csv,
-  extractSchema6FramesFromSoA,
-} from './core/schema6Export.ts';
 import type { TelemetryTrackSoA } from './core/soa.ts';
 import { resolveVehicleSpecs, type ResolvedVehicleSpecs } from './core/vehicleSpecs.ts';
 import { createAppStore } from './state/appStore.ts';
@@ -161,31 +156,6 @@ function processTrip(errorMessage: string | null = null): void {
       },
     },
   });
-}
-
-function downloadSchema6Clip(centerSec: number, label: string): void {
-  const state = store.getState();
-  if (!currentTrack || !state.vehicleSpecs || !state.kammLimits) return;
-
-  const win = computeSchema6ClipWindow(centerSec, clock.getDurationSec(), 16.0);
-  const frames = extractSchema6FramesFromSoA(currentTrack, win);
-  if (frames.length === 0) return;
-
-  const csv = exportSchema6Csv(frames, state.vehicleSpecs, state.kammLimits, win);
-  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const safeSession = (state.sessionId ?? 'telemetry')
-    .replace(/[^a-zA-Z0-9_-]+/g, '_')
-    .slice(0, 48);
-  const safeLabel = label.replace(/[^a-zA-Z0-9_-]+/g, '_').slice(0, 32);
-
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `${safeSession}_${safeLabel}_schema6.csv`;
-  document.body.append(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 // 4. Native WebM Video Recorder (2D & 3D)
@@ -353,11 +323,6 @@ const controls = createControlsBar(appRoot, store.getState(), {
       controls.setRecordingState(false, 0);
     }
   },
-
-  onExportSchema6() {
-    const tSec = clock.getTimeSec();
-    downloadSchema6Clip(tSec, `t${Math.round(tSec)}s`);
-  },
 });
 
 // Sync cold UI state whenever AppStore changes
@@ -380,9 +345,6 @@ blackboxPanel = createBlackboxPanel({
   },
   onSelectionRegraded: (win) => {
     controls.setBlackBoxWindow(win);
-  },
-  onExportSchema6: (incident, rank) => {
-    downloadSchema6Clip(incident.elapsedSec, `inc${rank}_${incident.category}`);
   },
 });
 

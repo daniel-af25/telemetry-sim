@@ -1,6 +1,6 @@
 /**
  * Live 3D Isometric / Perspective Lab (`src/ui/view3dLab.ts` — Three.js 60 FPS).
- * Interactive Dark Motorsport replica of `rallysim-master`'s `tools/view3d.py`:
+ * Interactive Dark Motorsport view:
  * - Lazy-initialized `THREE.WebGLRenderer` (creates WebGL context only when shown).
  * - Native ISO 8855 frame (`camera.up.set(0, 0, 1)`), car at local origin `(0, 0, z)`
  *   to eliminate Float32 jitter, moving 2 m grid, and pre-allocated 4.0 s trail.
@@ -11,7 +11,7 @@
  *   translucent chassis (`Rz·Ry·Rx`), 4 `coolwarm` struts, 4 `RdYlGn_r` wheels with
  *   spinning spoke `π/2 - spin`, grip discs, outboard blue `Fz` arrows, white tire
  *   force arrows, green velocity, and orange net force.
- * - Side HUD panel faithful to `write_hud` + `input_bars.py` (100% sanitized via `textContent`).
+ * - Side HUD panel with driver input bars (100% sanitized via `textContent`).
  */
 import * as THREE from 'three';
 import type { SampleFrame } from '../core/interpolator.ts';
@@ -206,7 +206,7 @@ function buildWheelRingGeometry(radius: number): THREE.BufferGeometry {
 }
 
 /**
- * Creates the live 60 FPS 3D Isometric / Perspective Lab (`view3d.py` Three.js replica).
+ * Creates the live 60 FPS 3D Isometric / Perspective Lab (Three.js).
  */
 export function createView3dLab(options: View3dLabOptions): View3dLabController {
   let session: View3dLabSessionData | null = null;
@@ -284,7 +284,7 @@ export function createView3dLab(options: View3dLabOptions): View3dLabController 
     createLegendLine('#94a3b8', 'molas: azul aliviada ↔ verm. carregada'),
   );
 
-  // Driver inputs (input_bars.py style at bottom of HUD)
+  // Driver inputs (bars at the bottom of the HUD)
   const hudInputs = el('div', 'view3d-hud__inputs');
   const pedalsWrap = el('div', 'lab-pedals');
   const throttleBar = createVerticalInputBar('Acel.', 'lab-bar-fill--throttle');
@@ -788,7 +788,7 @@ export function createView3dLab(options: View3dLabOptions): View3dLabController 
       );
     }
 
-    // 6. Camera positioning (Isometric Ortho vs Perspective + Chase lock from view3d.py L323)
+    // 6. Camera positioning (Isometric Ortho vs Perspective + Chase lock)
     if (chase) {
       azimRad = isometric
         ? frame.yaw + Math.PI + ISO_AZIM_RAD + Math.PI / 4

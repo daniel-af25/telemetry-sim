@@ -1,6 +1,6 @@
 /**
  * RFC 4180 utilities for safe CSV line parsing and serialization.
- * Reused in `parser.ts`, `vehicleCatalog.ts`, and `schema6Export.ts`.
+ * Reused in `parser.ts` and `vehicleCatalog.ts`.
  *
  * Related tests:
  *   npx vitest run test/parser.test.ts test/vehicleCatalog.test.ts

@@ -1,11 +1,11 @@
 /**
  * 100% pure math, physical scales, and colormaps for the Live Dynamic Lab
- * (2D Top-Down `topdown.py` and 3D Isometric `view3d.py`).
+ * (2D Top-Down and 3D Isometric).
  *
  * - Zero DOM, zero WebGL, 100% testable in Vitest/Node.js.
  * - Strict ISO 8855 convention (`+ax` forward, `+ay` left, `+omegaZ` CCW,
  *   `+roll` right side down, `+pitch` nose down).
- * - Unified metric scale `forceScale = FORCE_ARROW_M / maxFz` (m/N) matching `view3d.py`.
+ * - Unified metric scale `forceScale = FORCE_ARROW_M / maxFz` (m/N).
  *
  * Tests:
  *   npx vitest run test/ui/labTelemetryMath.test.ts
@@ -21,7 +21,7 @@ const GRAVITY_MS2 = 9.80665;
 const RAD_TO_DEG = 180 / Math.PI;
 const DEFAULT_MAX_STEER_RAD = (35 * Math.PI) / 180;
 
-// Visualization constants faithful to rallysim-master tools/view3d.py and tools/topdown.py
+// Visualization constants of the 2D and 3D labs
 export const OVERHANG_M = 0.8;
 export const BODY_WIDTH_MARGIN_M = 0.25;
 export const BODY_TOP_M = 0.75;
@@ -151,7 +151,7 @@ const COOLWARM_MID: readonly [number, number, number] = [226, 232, 240]; // #e2e
 const COOLWARM_HIGH: readonly [number, number, number] = [239, 68, 68]; // #ef4444
 
 /**
- * Piecewise linear coolwarm colormap faithful to `view3d.py`'s `cm.coolwarm`:
+ * Piecewise linear coolwarm colormap:
  * `0` -> `#3b82f6` (unloaded), `0.5` -> `#e2e8f0` (static), `1` -> `#ef4444` (loaded).
  */
 export function coolwarmColorHex(t: number): string {

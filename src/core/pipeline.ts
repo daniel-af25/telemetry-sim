@@ -16,6 +16,11 @@ import {
   computeDynamicKammLimits,
   type DynamicKammLimitsResult,
 } from './kamm.ts';
+import {
+  dropImpossibleFixes,
+  reconstructKinematics,
+  type KinematicSample,
+} from './kinematics.ts';
 import { computeLoadTransfer } from './loadTransfer.ts';
 import {
   parseCsv,
@@ -50,8 +55,6 @@ import {
 } from './vehicleSpecs.ts';
 
 const GRAVITY_MS2 = 9.80665;
-const EARTH_RADIUS_KM = 6371.0;
-const MAX_PLAUSIBLE_GPS_KMH = 260;
 /** Share of rows that may lack a trustworthy IMU reading before the grade is withheld. */
 const MAX_IMU_FAULT_SHARE = 0.01;
 /** Columns of the LABSIS v2.2 export that the physics cannot do without. */
@@ -186,9 +189,16 @@ export function runTelemetryPipeline(
     profile: parsed.profile,
     mode: calibrationMode,
   });
-  const samplesIso: ScoredSample[] = calibration.samples.map((s, i) =>
-    parsed.speedEstimated[i] ? { ...s, speedEstimated: true } : s,
+  // Impossible GPS jumps lose their position here, so incidents are never pinned on one
+  const samplesIso = dropImpossibleFixes(
+    calibration.samples.map((s, i): ScoredSample & KinematicSample =>
+      parsed.speedEstimated[i]
+        ? { ...s, speedEstimated: true, speedOneSided: parsed.speedOneSided[i] === true }
+        : s,
+    ),
   );
+  const lastPoint = reconstructKinematics(samplesIso).points.at(-1);
+  const totalDistanceKm = (lastPoint?.distM ?? 0) / 1000;
 
   // 4. Compute dynamic Kamm v2.2 limits
   const kammLimits = computeDynamicKammLimits(vehicleSpecs, tripMode);
@@ -200,15 +210,10 @@ export function runTelemetryPipeline(
   let movingDurationSec = 0;
   /** Part of the moving time with a speed reading; only this counts towards a grade. */
   let measuredMovingSec = 0;
-  let totalDistanceKm = 0;
   let peakSpeedKmh = 0;
   let peakLatG = 0;
   let peakAccelG = 0;
   let peakBrakeG = 0;
-
-  let lastGpsLat: number | null = null;
-  let lastGpsLon: number | null = null;
-  let lastGpsElapsedSec = 0;
 
   for (let i = 0; i < samplesIso.length; i++) {
     const s = samplesIso[i];
@@ -226,8 +231,7 @@ export function runTelemetryPipeline(
     const speedKmh = s.speedMs * 3.6;
     if (speedKmh > peakSpeedKmh) peakSpeedKmh = speedKmh;
     // A stale speed (frozen GPS time) or one held from a single side proves no movement
-    const provesMovement = !parsed.speedOneSided[i];
-    if (!s.isGap && !parsed.gpsTimeFrozen[i] && provesMovement && speedKmh > 2.0) {
+    if (!s.isGap && !parsed.gpsTimeFrozen[i] && !parsed.speedOneSided[i] && speedKmh > 2.0) {
       const stepSec = s.dtSec > 0 ? s.dtSec : 0.2;
       movingDurationSec += stepSec;
       if (!s.speedEstimated) measuredMovingSec += stepSec;
@@ -239,20 +243,6 @@ export function runTelemetryPipeline(
       if (ayG > peakLatG) peakLatG = ayG;
       if (axG > peakAccelG) peakAccelG = axG;
       if (axG < 0 && Math.abs(axG) > peakBrakeG) peakBrakeG = Math.abs(axG);
-    }
-
-    if (s.gpsValid && s.lat !== null && s.lon !== null) {
-      if (lastGpsLat !== null && lastGpsLon !== null && speedKmh >= 2.0) {
-        const dKm = haversineKm(lastGpsLat, lastGpsLon, s.lat, s.lon);
-        const dtGps = s.elapsedSec - lastGpsElapsedSec;
-        const impliedKmh = dtGps > 0 ? dKm / (dtGps / 3600) : 0;
-        if (provesMovement && impliedKmh <= MAX_PLAUSIBLE_GPS_KMH) {
-          totalDistanceKm += dKm;
-        }
-      }
-      lastGpsLat = s.lat;
-      lastGpsLon = s.lon;
-      lastGpsElapsedSec = s.elapsedSec;
     }
   }
 
@@ -386,17 +376,4 @@ function medianIntervalSec(data: ParseCsvResult['data']): number | null {
   const gapFree = all.filter((dt) => dt <= DEFAULT_GAP_THRESHOLD_SEC);
   const intervals = (gapFree.length > 0 ? gapFree : all).sort((a, b) => a - b);
   return intervals[intervals.length >> 1] ?? null;
-}
-
-function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
-  const toRad = Math.PI / 180;
-  const dLat = (lat2 - lat1) * toRad;
-  const dLon = (lon2 - lon1) * toRad;
-  const a =
-    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-    Math.cos(lat1 * toRad) *
-      Math.cos(lat2 * toRad) *
-      Math.sin(dLon / 2) *
-      Math.sin(dLon / 2);
-  return 2 * EARTH_RADIUS_KM * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
