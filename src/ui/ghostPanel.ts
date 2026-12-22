@@ -18,6 +18,7 @@ import {
   describeTotal,
   formatSeconds,
   GPS_ERROR_NOTE,
+  NO_KNOWN_LIMIT,
   NO_SHARED_ROAD,
 } from './ghostLabels.ts';
 import { GHOST_COLOR } from './ghostRoute.ts';
@@ -184,13 +185,15 @@ export function createGhostPanel(callbacks: GhostPanelCallbacks): GhostPanel {
   let comparison: GhostComparison | null = null;
   let shownState: Readonly<AppState> | null = null;
   let shownSec = 0;
+  /** The ghost car is the simulated one. */
+  const isSimulation = (): boolean => shownState?.simulationPlaying ?? false;
 
   // Section of the side panel
   const section = el('section', 'panel-section ghost-section');
   const fileInput = el('input', 'is-hidden');
   fileInput.type = 'file';
   fileInput.accept = '.csv,text/csv';
-  const hint = el('div', 'field-hint', 'Compara esta viagem com outra no mesmo percurso.');
+  const hint = el('div', 'field-hint');
   const fileName = el('div', 'drop-zone__file ghost-section__file');
   const gradeList = el('dl', 'ghost-grades');
   const quality = el('div', 'field-hint');
@@ -268,7 +271,6 @@ export function createGhostPanel(callbacks: GhostPanelCallbacks): GhostPanel {
   readout.append(timeText, movingText, speedText);
 
   const chart = el('div', 'ghost-chart');
-  chart.title = `Diferença de tempo ao longo do troço comum. Clicar salta para esse ponto. ${GPS_ERROR_NOTE}`;
   chart.tabIndex = 0;
   chart.setAttribute('role', 'slider');
   chart.setAttribute('aria-label', 'Posição no troço comum com a viagem fantasma');
@@ -287,12 +289,16 @@ export function createGhostPanel(callbacks: GhostPanelCallbacks): GhostPanel {
     return item;
   };
   const pointed = el('span', 'ghost-chart__pointed tabular-nums');
+  const allKey = legendItem(GHOST_COLOR, 'com paragens');
+  const movingKey = legendItem(MOVING_COLOR, 'sem paragens');
+  const note = el('span', 'ghost-chart__note');
   legend.append(
-    legendItem(GHOST_COLOR, 'com paragens'),
-    legendItem(MOVING_COLOR, 'sem paragens'),
-    el('span', 'ghost-chart__note', 'erro do GPS: cerca de 1 s'),
+    allKey,
+    movingKey,
+    note,
     pointed,
   );
+  const upName = (): string => (isSimulation() ? 'simulação' : 'fantasma');
   const plot = el('div', 'ghost-row__plot');
   plot.append(chart, legend);
   hudRow.append(readout, plot);
@@ -326,10 +332,11 @@ export function createGhostPanel(callbacks: GhostPanelCallbacks): GhostPanel {
     const distM = profile.distM[i] ?? 0;
     crosshair.style.left = `${(distM / (profile.distM[profile.distM.length - 1] || 1)) * 100}%`;
     crosshair.classList.remove('is-hidden');
-    pointed.textContent =
-      `${(distM / 1000).toFixed(1).replace('.', ',')} km: ` +
-      `${describeTimeDifference(profile.timeSec[i] ?? 0)} ` +
-      `(sem paragens: ${describeTimeDifference(profile.movingTimeSec[i] ?? 0)})`;
+    const place = `${(distM / 1000).toFixed(1).replace('.', ',')} km: `;
+    pointed.textContent = isSimulation()
+      ? place + describeTimeDifference(profile.timeSec[i] ?? 0, 'Simulação')
+      : `${place}${describeTimeDifference(profile.timeSec[i] ?? 0)} ` +
+        `(sem paragens: ${describeTimeDifference(profile.movingTimeSec[i] ?? 0)})`;
     chart.setAttribute('aria-valuetext', pointed.textContent);
   }
 
@@ -352,6 +359,10 @@ export function createGhostPanel(callbacks: GhostPanelCallbacks): GhostPanel {
     const { ghostCar, summary, vehicleSpecs, dataQuality } = state;
     const { trip, isLoading } = ghostCar;
     visible = ghostCar.visible;
+    const { simulationPlaying } = state;
+    hint.textContent = simulationPlaying
+      ? 'O carro fantasma é agora a simulação do limite. Uma segunda viagem toma o lugar dela.'
+      : 'Compara esta viagem com outra no mesmo percurso.';
     hint.classList.toggle('is-hidden', trip !== null);
     fileName.textContent = trip?.fileName ?? '';
     fileName.classList.toggle('is-hidden', !trip);
@@ -370,7 +381,31 @@ export function createGhostPanel(callbacks: GhostPanelCallbacks): GhostPanel {
     removeBtn.textContent = trip && !reading ? 'Remover' : 'Cancelar';
     message.textContent = reading ? '' : (readError ?? ghostCar.message ?? '');
     message.classList.toggle('is-hidden', message.textContent === '');
-    hudRow.classList.toggle('is-hidden', !trip || !visible || !comparison);
+    hudRow.classList.toggle(
+      'is-hidden',
+      !comparison || !(simulationPlaying || (trip !== null && visible)),
+    );
+    hudRow.setAttribute(
+      'aria-label',
+      simulationPlaying ? 'Comparação com a simulação do limite' : 'Comparação com a viagem fantasma',
+    );
+    chart.title = simulationPlaying
+      ? 'Diferença de tempo para a simulação do limite, desde a última paragem ou troço desconhecido. Clicar salta para esse ponto.'
+      : `Diferença de tempo ao longo do troço comum. Clicar salta para esse ponto. ${GPS_ERROR_NOTE}`;
+    chart.setAttribute(
+      'aria-label',
+      simulationPlaying
+        ? 'Posição no percurso com a simulação do limite'
+        : 'Posição no troço comum com a viagem fantasma',
+    );
+    allKey.textContent = simulationPlaying ? 'recomeça em cada paragem' : 'com paragens';
+    movingKey.classList.toggle('is-hidden', simulationPlaying);
+    note.textContent = simulationPlaying
+      ? 'margem de segurança, não uma velocidade recomendada'
+      : 'erro do GPS: cerca de 1 s';
+
+    // The comparison may have arrived while the row was hidden, and nothing resized it since
+    if (drawnWidth === 0) redraw();
 
     quality.textContent = trip ? `Fantasma. ${describeQuality(trip.dataQuality)}` : '';
     quality.classList.toggle('is-hidden', !trip);
@@ -406,7 +441,7 @@ export function createGhostPanel(callbacks: GhostPanelCallbacks): GhostPanel {
     comparison = next;
     pointed.textContent = '';
     crosshair.classList.add('is-hidden');
-    total.classList.toggle('is-hidden', !next);
+    total.classList.toggle('is-hidden', !next || isSimulation());
     if (!next) return;
     total.textContent =
       `${describeSharedRoad(next.sharedDistM, next.profile.starts.length)}: ` +
@@ -414,8 +449,8 @@ export function createGhostPanel(callbacks: GhostPanelCallbacks): GhostPanel {
       `${describeTotal(next.totalMovingTimeSec)}. ${GPS_ERROR_NOTE} ` +
       'As notas são das viagens completas.';
     const range = profileRangeSec(next.profile);
-    upLabel.textContent = `▲ fantasma à frente (${formatSeconds(range.up)})`;
-    downLabel.textContent = `▼ fantasma atrás (${formatSeconds(range.down)})`;
+    upLabel.textContent = `▲ ${upName()} à frente (${formatSeconds(range.up)})`;
+    downLabel.textContent = `▼ ${upName()} atrás (${formatSeconds(range.down)})`;
     redraw();
   }
 
@@ -425,14 +460,18 @@ export function createGhostPanel(callbacks: GhostPanelCallbacks): GhostPanel {
     hudRow.classList.toggle('is-apart', !shared);
     playhead.classList.toggle('is-hidden', !shared);
     if (!shared || !comparison) {
-      setText(timeText, NO_SHARED_ROAD);
+      setText(timeText, isSimulation() ? NO_KNOWN_LIMIT : NO_SHARED_ROAD);
       setText(movingText, '');
       setText(speedText, '');
       return;
     }
-    setText(timeText, describeTimeDifference(difference.timeSec));
-    setText(movingText, `Sem paragens: ${describeTimeDifference(difference.movingTimeSec)}`);
-    setText(speedText, describeSpeedDifference(difference.speedMs));
+    const name = isSimulation() ? 'Simulação' : 'Fantasma';
+    setText(timeText, describeTimeDifference(difference.timeSec, name));
+    setText(
+      movingText,
+      isSimulation() ? '' : `Sem paragens: ${describeTimeDifference(difference.movingTimeSec)}`,
+    );
+    setText(speedText, describeSpeedDifference(difference.speedMs, name));
     const share = profileShareAt(comparison.profile, mainSec);
     playhead.style.left = `${share * 100}%`;
     const percent = String(Math.round(share * 100));

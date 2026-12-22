@@ -79,6 +79,7 @@ const RIBBON_METRIC_META: Record<RibbonMetric, RibbonMetricMeta> = {
   ay: { key: 'ay', label: 'Lateral |ay|', unit: 'G', min: 0, max: 0.8 },
   ax: { key: 'ax', label: 'Longitudinal |ax|', unit: 'G', min: 0, max: 0.8 },
   roadGradePct: { key: 'roadGradePct', label: 'Road Grade', unit: '%', min: 0, max: 12 },
+  limitUse: { key: 'limitUse', label: 'Speed / limit speed', unit: '%', min: 0, max: 100 },
 };
 
 const RDYLGN_R_ANCHORS: ReadonlyArray<readonly [number, number, number]> = [
@@ -120,6 +121,9 @@ export function getRibbonMetricMeta(metricKey: RibbonMetric): RibbonMetricMeta {
   return RIBBON_METRIC_META[metricKey];
 }
 
+/** A track with the recorded speed as a share of the limit, for the metric `limitUse`. */
+export type RibbonTrack = TelemetryTrackSoA & { limitUsePct?: Float32Array };
+
 export interface RibbonSegmentProperties {
   color: string;
   bin: number;
@@ -137,7 +141,7 @@ export interface TelemetryRibbonGeoJson {
 }
 
 function sampleMetricValue(
-  soa: TelemetryTrackSoA,
+  soa: RibbonTrack,
   idx: number,
   metricKey: RibbonMetric,
 ): number {
@@ -152,6 +156,8 @@ function sampleMetricValue(
       return Math.abs(soa.ax[idx] ?? 0) / GRAVITY_MS2;
     case 'roadGradePct':
       return Math.abs(soa.roadGradePct[idx] ?? 0);
+    case 'limitUse':
+      return soa.limitUsePct?.[idx] ?? Number.NaN;
   }
 }
 
@@ -182,7 +188,7 @@ function isValidLatLon(lat: number, lon: number): boolean {
  * and splitting strictly across temporal gaps (`TRACK_FLAG.IS_GAP`).
  */
 export function buildTelemetryRibbonGeoJson(
-  soa: TelemetryTrackSoA,
+  soa: RibbonTrack,
   metricKey: RibbonMetric,
 ): TelemetryRibbonGeoJson {
   const ribbonFeatures: Array<Feature<LineString, RibbonSegmentProperties>> = [];
@@ -546,7 +552,7 @@ export interface MapViewOptions {
 export interface MapViewController {
   getMap(): maplibregl.Map;
   renderTelemetryRibbon(
-    soa: TelemetryTrackSoA,
+    soa: RibbonTrack,
     metricKey: RibbonMetric,
     fitToTrack?: boolean,
   ): void;
@@ -1001,7 +1007,7 @@ export function createMapView(
   }
 
   function renderTelemetryRibbon(
-    soa: TelemetryTrackSoA,
+    soa: RibbonTrack,
     metricKey: RibbonMetric,
     fitToTrack: boolean = false,
   ): void {

@@ -47,6 +47,7 @@ const RIBBON_OPTIONS: ReadonlyArray<{ value: RibbonMetric; label: string }> = [
   { value: 'ay', label: 'Lateral |ay| (G)' },
   { value: 'ax', label: 'Longitudinal |ax| (G)' },
   { value: 'roadGradePct', label: 'Declive (%)' },
+  { value: 'limitUse', label: 'Uso do limite (%)' },
 ];
 const CAMERA_OPTIONS: ReadonlyArray<{ value: CameraMode; label: string }> = [
   { value: 'chase', label: 'Chase' },
@@ -96,6 +97,8 @@ export interface ControlsBarController {
   /** Adds a section to the side panel, below the upload. */
   addSection(section: HTMLElement): void;
   setSearchResults(results: readonly VehicleSummary[], elapsedMs: number): void;
+  /** Shows a colour of the route that was chosen elsewhere. */
+  setRibbonMetric(metric: RibbonMetric): void;
   setSearchError(message: string): void;
   setProgress(stage: WorkerProgressStage | null, progress: number, message?: string): void;
   setPlaybackState(isPlaying: boolean, rate: PlaybackRate, durationSec: number): void;
@@ -875,7 +878,12 @@ export function createControlsBar(
     pillGrade.label.textContent = slopeTitle(slope);
     pillGrade.root.title = description;
     pillGrade.root.classList.toggle('is-warn', untrusted);
-    legendWrap.title = ribbonMetric === 'roadGradePct' ? description : '';
+    legendWrap.title =
+      ribbonMetric === 'roadGradePct'
+        ? description
+        : ribbonMetric === 'limitUse'
+          ? 'Velocidade gravada em % da velocidade limite. Verde: muita margem. Vermelho: no limite ou acima. Cinzento: limite desconhecido.'
+          : '';
     slopeWarning.textContent = untrusted ? description : '';
     slopeWarning.classList.toggle('is-hidden', !untrusted);
   }
@@ -1200,6 +1208,10 @@ export function createControlsBar(
     syncState,
     addSection: (section) => uploadSection.after(section),
     setSearchResults,
+    setRibbonMetric(metric) {
+      ribbonSelect.value = metric;
+      updateLegend(metric);
+    },
     setSearchError,
     setProgress,
     setPlaybackState,

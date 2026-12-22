@@ -2,6 +2,9 @@
  * Runs the ghost: asks the worker for the second trip, keeps it compared with the main one, and
  * moves its car, route and panel. It never touches the main trip, its playback or a recording.
  *
+ * The simulated car of the speed limit can take the place of the second trip, but never replaces one
+ * that is loaded or loading.
+ *
  * On a shared stretch the ghost car is where the second trip was after the same time since the
  * stretch began. Elsewhere there is nothing to compare, and the car is hidden.
  *
@@ -21,10 +24,11 @@ import {
   type TelemetryInterpolator,
 } from '../core/interpolator.ts';
 import type { TelemetryTrackSoA } from '../core/soa.ts';
+import type { ResolvedVehicleSpecs } from '../core/vehicleSpecs.ts';
 import type { AppStore, GhostCarState } from '../state/appStore.ts';
 import { createGhostRequests, type TripChoices } from '../state/tripRequests.ts';
 import type { ProcessGhostCsvRequest, WorkerResponse } from '../workers/protocol.ts';
-import { describeTimeDifference, NO_SHARED_ROAD } from './ghostLabels.ts';
+import { describeTimeDifference, NO_KNOWN_LIMIT, NO_SHARED_ROAD } from './ghostLabels.ts';
 import type { GhostPanel } from './ghostPanel.ts';
 import type { GhostRoute } from './ghostRoute.ts';
 import type { ThreeVehicleLayerController } from './threeLayer.ts';
@@ -40,11 +44,20 @@ export interface GhostCarOptions {
   panel: Pick<GhostPanel, 'syncState' | 'setComparison' | 'update'>;
 }
 
+/** The recorded trip driven at the limit. */
+export interface SimulatedGhost {
+  track: TelemetryTrackSoA;
+  comparison: GhostComparison;
+  vehicleSpecs: ResolvedVehicleSpecs;
+}
+
 export interface GhostCar {
   /** `choices` are the car and payload of a saved trip. */
   openFile(csvText: string, fileName: string, choices?: TripChoices): void;
   remove(): void;
   setVisible(visible: boolean): void;
+  /** `false` when a second trip is loaded or loading, which stays. `null` removes the simulation. */
+  showSimulation(simulation: SimulatedGhost | null): boolean;
   /** After the worker's answer for the main trip was put on screen. */
   mainTripShown(
     track: TelemetryTrackSoA,
@@ -69,6 +82,9 @@ export function createGhostCar(options: GhostCarOptions): GhostCar {
     comparison: GhostComparison;
     interpolator: TelemetryInterpolator;
   } | null = null;
+  /** The car of the simulation, while that is the ghost. */
+  let simulatedSpecs: ResolvedVehicleSpecs | null = null;
+  let lastGhostSec = Number.NaN;
   let carVisible = false;
   let frame: SampleFrame | undefined;
   const difference: GhostDifference = {
@@ -112,6 +128,8 @@ export function createGhostCar(options: GhostCarOptions): GhostCar {
 
   function clearComparison(): void {
     shown = null;
+    simulatedSpecs = null;
+    if (store.getState().simulationPlaying) store.setState({ simulationPlaying: false });
     hideCar();
     route.show(null);
     panel.setComparison(null);
@@ -119,7 +137,8 @@ export function createGhostCar(options: GhostCarOptions): GhostCar {
 
   function update(mainSec: number, dtSec: number): void {
     const { ghostCar, exaggerate } = store.getState();
-    if (!shown || !ghostCar.trip || !ghostCar.visible) return;
+    const specs = simulatedSpecs ?? (ghostCar.visible ? ghostCar.trip?.vehicleSpecs : undefined);
+    if (!shown || !specs) return;
     const { comparison, interpolator } = shown;
     comparison.at(mainSec, difference);
     panel.update(mainSec, difference);
@@ -130,8 +149,13 @@ export function createGhostCar(options: GhostCarOptions): GhostCar {
 
     frame = interpolator.sampleAt(difference.ghostSec, frame);
     const { startSec, endSec } = interpolator;
-    const isDriving = difference.ghostSec >= startSec && difference.ghostSec < endSec;
-    car.updateFrame(frame, ghostCar.trip.vehicleSpecs, {
+    const isDriving =
+      difference.ghostSec >= startSec &&
+      difference.ghostSec < endSec &&
+      // The simulated car waits at the end of a stretch
+      !(simulatedSpecs && difference.ghostSec === lastGhostSec);
+    lastGhostSec = difference.ghostSec;
+    car.updateFrame(frame, specs, {
       dtSec: isDriving ? dtSec : 0,
       exaggerate,
       showForceVectors: false,
@@ -159,7 +183,8 @@ export function createGhostCar(options: GhostCarOptions): GhostCar {
 
     remove() {
       requests.remove();
-      clearComparison();
+      // Without a trip on screen this only cancels one that is loading
+      if (!simulatedSpecs) clearComparison();
       setState({ trip: null, visible: true, isLoading: false, message: null });
     },
 
@@ -168,6 +193,24 @@ export function createGhostCar(options: GhostCarOptions): GhostCar {
       if (!visible) hideCar();
       route.show(visible && shown ? shown.track : null);
       redraw();
+    },
+
+    showSimulation(simulation) {
+      if (!simulation) {
+        if (simulatedSpecs) clearComparison();
+        return true;
+      }
+      const { trip, isLoading } = store.getState().ghostCar;
+      if (trip || (isLoading && !simulatedSpecs)) return false;
+      const { track, comparison, vehicleSpecs } = simulation;
+      shown = { track, comparison, interpolator: createInterpolator(track) };
+      simulatedSpecs = vehicleSpecs;
+      car.setSpecs(vehicleSpecs);
+      store.setState({ simulationPlaying: true });
+      panel.setComparison(comparison);
+      panel.syncState(store.getState());
+      redraw();
+      return true;
     },
 
     mainTripShown(track, { isNew, calibrationMode }) {
@@ -189,6 +232,7 @@ export function createGhostCar(options: GhostCarOptions): GhostCar {
         const { track, alignment, vehicleSpecs, summary, dataQuality, sessionVehicleMeta } =
           message.payload;
         const comparison = createGhostComparison(mainTrack, track, alignment);
+        if (simulatedSpecs) clearComparison();
         shown = { track, comparison, interpolator: createInterpolator(track) };
         const visible = accepted.isNew || store.getState().ghostCar.visible;
         car.setSpecs(vehicleSpecs);
@@ -239,6 +283,11 @@ export function createGhostCar(options: GhostCarOptions): GhostCar {
     update,
 
     overlayLine() {
+      if (shown && simulatedSpecs) {
+        return difference.stretch < 0
+          ? `SIMULAÇÃO: ${NO_KNOWN_LIMIT.toLowerCase()}`
+          : describeTimeDifference(difference.timeSec, 'Simulação');
+      }
       if (!shown || !store.getState().ghostCar.visible) return '';
       return difference.stretch < 0
         ? `FANTASMA: ${NO_SHARED_ROAD.toLowerCase()}`

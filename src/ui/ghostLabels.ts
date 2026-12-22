@@ -11,6 +11,8 @@ import type { TelemetryPipelineSummary } from '../core/pipeline.ts';
 import { gradeVersionTag } from './gradeLabel.ts';
 
 export const NO_SHARED_ROAD = 'Sem troço comum';
+/** The same for the simulated car, which drives the same road. */
+export const NO_KNOWN_LIMIT = 'Limite desconhecido aqui';
 /** A shorter time without a measured speed hides no stop worth a warning. */
 const MIN_UNVERIFIED_SEC = 2;
 
@@ -22,16 +24,22 @@ export function formatSeconds(sec: number): string {
   return `${Math.floor(whole / 60)} min ${String(whole % 60).padStart(2, '0')} s`;
 }
 
-export function describeTimeDifference(timeSec: number): string {
+/** `name` is the simulated car when it takes the place of the second trip. */
+export type GhostName = 'Fantasma' | 'Simulação';
+
+export function describeTimeDifference(timeSec: number, name: GhostName = 'Fantasma'): string {
   if (Math.abs(timeSec) < 0.05) return 'Lado a lado';
-  return `Fantasma ${formatSeconds(timeSec)} ${timeSec > 0 ? 'à frente' : 'atrás'}`;
+  return `${name} ${formatSeconds(timeSec)} ${timeSec > 0 ? 'à frente' : 'atrás'}`;
 }
 
 /** The speeds at the same place, not at the same time. */
-export function describeSpeedDifference(speedMs: number): string {
+export function describeSpeedDifference(speedMs: number, name: GhostName = 'Fantasma'): string {
   const kmh = Math.round(Math.abs(speedMs) * 3.6);
   if (kmh === 0) return 'Mesma velocidade neste ponto';
-  return `Fantasma ${kmh} km/h mais ${speedMs < 0 ? 'rápido' : 'lento'} neste ponto`;
+  if (name === 'Simulação') {
+    return `${name} ${kmh} km/h mais ${speedMs < 0 ? 'rápida' : 'lenta'} neste ponto`;
+  }
+  return `${name} ${kmh} km/h mais ${speedMs < 0 ? 'rápido' : 'lento'} neste ponto`;
 }
 
 /** The result over the whole shared road. */

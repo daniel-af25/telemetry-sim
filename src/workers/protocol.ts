@@ -12,6 +12,7 @@ import type { DataQualityReport } from '../core/dataQuality.ts';
 import type { GhostAlignment, RouteTrack } from '../core/ghostSync.ts';
 import type { DynamicKammLimitsResult } from '../core/kamm.ts';
 import type { Wgs84Coord } from '../core/kinematics.ts';
+import type { LimitSpeedInput, LimitSpeedResult } from '../core/limitSpeed.ts';
 import type { CsvProfile, ParsedSessionVehicleMeta } from '../core/parser.ts';
 import type { PipelineOptions, TelemetryPipelineSummary } from '../core/pipeline.ts';
 import type { DrivingSkillPillar, Incident } from '../core/scoring.ts';
@@ -88,13 +89,21 @@ export interface CompareTripsRequest {
   settings: ComparisonSettings;
 }
 
+/** The highest speed the car could hold along the trip on screen. It grades nothing. */
+export interface SimulateLimitRequest {
+  type: 'SIMULATE_LIMIT';
+  requestId: string;
+  input: LimitSpeedInput;
+}
+
 export type WorkerRequest =
   | LoadCatalogRequest
   | SearchVehiclesRequest
   | ProcessPrimaryCsvRequest
   | ProcessGhostCsvRequest
   | ProcessComparisonCsvRequest
-  | CompareTripsRequest;
+  | CompareTripsRequest
+  | SimulateLimitRequest;
 
 // ---------------------------------------------------------------------------
 // Responses (Worker -> Main Thread)
@@ -175,6 +184,12 @@ export interface TripsComparedResponse {
   comparison: TripComparison;
 }
 
+export interface LimitSimulatedResponse {
+  type: 'LIMIT_SIMULATED';
+  requestId: string;
+  result: LimitSpeedResult;
+}
+
 export interface ErrorResponse {
   type: 'ERROR';
   requestId: string;
@@ -190,4 +205,5 @@ export type WorkerResponse =
   | ProcessedGhostResponse
   | ProcessedComparisonResponse
   | TripsComparedResponse
+  | LimitSimulatedResponse
   | ErrorResponse;
