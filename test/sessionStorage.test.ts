@@ -1,6 +1,6 @@
 /**
- * Issue #77: trips saved in the browser (`src/state/sessionStorage.ts`). IndexedDB itself is
- * replaced by maps, because Node does not have it.
+ * Issue #77: trips saved in the browser (`src/state/sessionStorage.ts`). Node has no IndexedDB, so
+ * most tests use maps, and those of the IndexedDB code a small fake.
  *
  * Run:
  *   npx vitest run test/sessionStorage.test.ts
@@ -22,6 +22,7 @@ import {
 } from '../src/state/sessionStorage.ts';
 import { processCsvToTrack } from '../src/workers/telemetry.worker.ts';
 import { labsisCsv } from './audit/helpers.ts';
+import { createFakeIndexedDb, type FakeIndexedDb } from './fixtures/fakeIndexedDb.ts';
 import { createMemoryRecords, type MemoryRecords } from './fixtures/tripRecords.ts';
 
 const TRIP: TripToSave = {
@@ -226,6 +227,63 @@ describe('a browser that cannot save', () => {
     expect(describeName('VersionError')).toContain('Recarrega');
     expect(describeName('UnknownError')).not.toContain('raw text');
     expect(describeStorageError(new TripStorageError('Motivo.'))).toBe('Motivo.');
+  });
+});
+
+describe('in IndexedDB', () => {
+  let fake: FakeIndexedDb;
+  const open = () => createBrowserTripStorage()!;
+  const rows = () => [...fake.tables.values()].map((table) => table.rows.size);
+
+  beforeEach(() => {
+    fake = createFakeIndexedDb();
+    vi.stubGlobal('indexedDB', fake.factory);
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('saves, lists, renames and loads, also after a reload', async () => {
+    const { id } = await open().save(TRIP);
+    const reloaded = open();
+    expect((await reloaded.list()).map(({ info }) => info?.name)).toEqual(['Viagem A']);
+    await reloaded.rename(id, 'Casa');
+    expect(await open().load(id)).toMatchObject({ csvText: TRIP.csvText, name: 'Casa' });
+    expect(await open().save(TRIP)).toEqual({ id, isNew: false });
+    expect(rows()).toEqual([1, 1]);
+  });
+
+  it('deletes from both tables, and only that trip', async () => {
+    const trips = open();
+    const { id } = await trips.save(TRIP);
+    await trips.save({ ...TRIP, csvText: 'other' });
+    await trips.remove(id);
+    expect(rows()).toEqual([1, 1]);
+    await expect(trips.load(id)).rejects.toThrow('já não está guardada');
+    await expect(trips.rename(id, 'X')).rejects.toThrow('já não está guardada');
+    expect(rows()).toEqual([1, 1]);
+  });
+
+  it.each(['trips', 'files'])('a disk that is full for %s leaves nothing half saved', async (table) => {
+    const trips = open();
+    await trips.list();
+    fake.fullTable = table;
+    const error = await trips.save(TRIP).catch((reason: unknown) => reason);
+    expect(describeStorageError(error)).toContain('Não há espaço');
+    expect(rows()).toEqual([0, 0]);
+    fake.fullTable = null;
+    expect(await trips.save(TRIP)).toMatchObject({ isNew: true });
+  });
+
+  it('tells the other tabs about a change', async () => {
+    const changed = vi.fn();
+    open().onOtherTabChange(changed);
+    await open().save(TRIP);
+    await vi.waitFor(() => expect(changed).toHaveBeenCalled());
+  });
+
+  it('leaves a newer database alone', async () => {
+    vi.stubGlobal('indexedDB', createFakeIndexedDb(2).factory);
+    const error = await open().list().catch((reason: unknown) => reason);
+    expect(describeStorageError(error)).toContain('Recarrega');
   });
 });
 
