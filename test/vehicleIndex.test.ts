@@ -191,6 +191,7 @@ describe('the worker and the catalog that is still loading', () => {
   afterEach(() => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
     vi.resetModules();
   });
 
@@ -205,10 +206,14 @@ describe('the worker and the catalog that is still loading', () => {
       },
     });
     let finishDownload!: () => void;
+    let requestedUrl = '';
     const body = readFileSync(resolve('public/data/vehicles.index.json'), 'utf-8');
     vi.stubGlobal(
       'fetch',
-      () => new Promise<Response>((done) => (finishDownload = () => done(download(body)))),
+      (url: string) => {
+        requestedUrl = url;
+        return new Promise<Response>((done) => (finishDownload = () => done(download(body))));
+      },
     );
     vi.resetModules();
     await import('../src/workers/telemetry.worker.ts');
@@ -220,8 +225,9 @@ describe('the worker and the catalog that is still loading', () => {
       finishDownload: () => finishDownload(),
       sendTrip: (requestId: string, csvText = trip) =>
         send({ type: 'PROCESS_PRIMARY_CSV', requestId, csvText }),
-      cancel: (targetRequestId: string) =>
-        send({ type: 'CANCEL', requestId: 'cancel', targetRequestId }),
+      search: (requestId: string, query: string) =>
+        send({ type: 'SEARCH_VEHICLES', requestId, query, limit: 5 }),
+      requestedUrl: () => requestedUrl,
       tracks: () => replies.filter((r) => r.type === 'PROCESSED_TRACK'),
     };
   }
@@ -286,16 +292,49 @@ describe('the worker and the catalog that is still loading', () => {
     vi.useFakeTimers();
     worker.sendTrip('first');
     await vi.advanceTimersByTimeAsync(5_000);
-    worker.cancel('first');
     worker.sendTrip('changed'); // a What-If change while waiting
     await vi.advanceTimersByTimeAsync(3_100);
     expect(worker.tracks().map((r) => r.requestId)).toEqual(['changed']);
 
     worker.sendTrip('replaced', labsisCsv(6));
-    worker.cancel('replaced');
     worker.sendTrip('second', labsisCsv(7));
     await vi.advanceTimersByTimeAsync(8_100);
     expect(worker.tracks().map((r) => r.requestId)).toEqual(['changed', 'second']);
+  });
+
+  it('answers a search made while the catalog loads once it is there', async () => {
+    const worker = await startWorker((body) => new Response(body));
+    worker.search('search', 'audi a3');
+    expect(worker.replies).toEqual([]);
+    worker.finishDownload();
+    await vi.waitFor(() =>
+      expect(worker.replies.find((r) => r.type === 'SEARCH_RESULTS')).toMatchObject({
+        requestId: 'search',
+        results: expect.arrayContaining([expect.objectContaining({ make: 'AUDI' })]),
+      }),
+    );
+    expect(worker.replies.some((r) => r.type === 'ERROR')).toBe(false);
+  });
+
+  it('answers a search in Portuguese when the catalog cannot be loaded', async () => {
+    const worker = await startWorker(() => new Response('', { status: 404 }));
+    worker.search('search', 'audi');
+    worker.finishDownload();
+    await vi.waitFor(() =>
+      expect(worker.replies).toContainEqual(
+        expect.objectContaining({
+          type: 'ERROR',
+          requestId: 'search',
+          message: expect.stringContaining('Catálogo de veículos indisponível'),
+        }),
+      ),
+    );
+  });
+
+  it('is loaded from the folder the app is published in', async () => {
+    vi.stubEnv('BASE_URL', '/telemetry-sim/');
+    const worker = await startWorker((body) => new Response(body));
+    expect(worker.requestedUrl()).toBe('/telemetry-sim/data/vehicles.index.json');
   });
 
   it('reports an index in another format and goes on without it', async () => {

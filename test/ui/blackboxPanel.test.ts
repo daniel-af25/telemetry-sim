@@ -11,7 +11,11 @@
 import { describe, expect, it } from 'vitest';
 import { createAppStore } from '../../src/state/appStore.ts';
 import { createPlaybackClock } from '../../src/state/playbackClock.ts';
-import { filterIncidents, triggerBlackBoxJump } from '../../src/ui/blackboxPanel.ts';
+import {
+  filterIncidents,
+  findRegradedIncident,
+  triggerBlackBoxJump,
+} from '../../src/ui/blackboxPanel.ts';
 import type { Incident } from '../../src/core/types.ts';
 
 const sampleIncidents: Incident[] = [
@@ -61,5 +65,28 @@ describe('blackboxPanel — filtragem & salto Black Box (t - 3.0 s a 0.25x em Ch
     // Incident at 1.5 s must clamp to 0.0 s (never negative time!)
     triggerBlackBoxJump(sampleIncidents[1]!, clock, store);
     expect(clock.getTimeSec()).toBe(0);
+  });
+});
+
+describe('findRegradedIncident: the selection after a re-grade', () => {
+  const at = (elapsedSec: number, category: Incident['category'] = 'braking'): Incident => ({
+    ...sampleIncidents[0]!,
+    elapsedSec,
+    category,
+  });
+
+  it('finds the event even if its worst moment or its category changed', () => {
+    const moved = at(43.1, 'combined_brake');
+    expect(findRegradedIncident(at(42.5), [at(10), moved, at(60)])).toBe(moved);
+  });
+
+  it('takes the closest event', () => {
+    const same = at(42.5);
+    expect(findRegradedIncident(at(42.5), [at(41.6), same, at(43.4)])).toBe(same);
+  });
+
+  it('finds nothing when the event is gone', () => {
+    expect(findRegradedIncident(at(42.5), [at(10), at(44)])).toBeNull();
+    expect(findRegradedIncident(at(42.5), [])).toBeNull();
   });
 });

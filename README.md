@@ -31,9 +31,9 @@ https://github.com/user-attachments/assets/06fbfd61-6547-4625-a162-fbc65d86253c
 | Area | Capabilities |
 | :--- | :--- |
 | **Physics Core (ISO 8855 / SI)** | LABSIS v2.2 (`labsis_v22_export`, 33 columns, 5 Hz) CSV parser with timeline repair and sensor checks, anti-ramp MPU6050 calibration with road-grade estimation, dynamic Kamm v2.2 friction circle, 4-wheel load transfer (`Fz`, `Fx`, `Fy`, `yawMoment`) with strict mass conservation (`∑Fz = m·g`), Block C low-speed steering, 7-category incident clustering, and 5 Driving Skill Pillars (`A+`–`D`). |
-| **Off-Main-Thread Processing** | Dedicated Web Worker with lazy-loaded 25,374-vehicle catalog (`< 5 ms` token search), cooperative cancellation, zero-copy `TypedArray` SoA transfers (`TelemetryTrackSoA`), and 60+ FPS Fritsch-Carlson monotone Hermite + shortest-angle interpolation. |
+| **Off-Main-Thread Processing** | Dedicated Web Worker with lazy-loaded 25,374-vehicle catalog (`< 5 ms` token search), a new request replacing the previous one, zero-copy `TypedArray` SoA transfers (`TelemetryTrackSoA`), and 60+ FPS Fritsch-Carlson monotone Hermite + shortest-angle interpolation. |
 | **Interactive 2D/3D Map & 3D Car** | 3 free zero-key basemaps (**Dark 3D** CARTO Dark Matter, **Satellite 3D** Esri World Imagery, **Vector 3D** OpenFreeMap Liberty) + offline dark fallback, AWS Terrarium 3D DEM + hillshade, OpenFreeMap 3D extruded buildings, 24-bin `RdYlGn_r` Telemetry Ribbon, dashed tunnel dead-reckoning (`C0` loop-closed), and a Three.js articulated 3D car model (see [3D Car Models](#3d-car-models)) aligned to the 4-wheel DEM terrain slope (steering, wheel spin `∫(u/R)dt`, `1×–6×` suspension roll/pitch, `Fz` arrows, grip discs, and dynamic acceleration vectors). |
-| **Live What-If Simulation** | Re-runs the full physics pipeline in real time when changing **surface grip (`μ`)** (Dry / Wet / Ice presets), **payload mass (kg)**, **Kamm envelope mode** (Road vs. Competition), or the **car** (25k catalog autocomplete), which replaces the CSV car. |
+| **Re-grade with Other Limits** | Judges the same recorded drive again (nothing is simulated) when changing **surface grip (`μ`)** (Dry / Wet / Ice presets), **payload mass (kg)**, **Kamm envelope mode** (Road vs. Competition), or the **car** (25k catalog autocomplete), which replaces the CSV car. Playback, recording, camera, chart and incident selection stay as they are. The calibration method (LABSIS compensation or raw recalibration) is chosen below the session summary, and the active one is shown. |
 | **Black Box Incident Replay (`0.25×`)** | Collapsible incident list ordered by severity (`points DESC, excessRatio DESC`), unified Pillar/Category filter, numbered Canvas pins on the map, and 1-click **Black Box Jump** (`t - 3.0 s`, `0.25×` slow-motion, Chase camera, `[t - 3 s, t + 2 s]` timeline highlight). |
 | **60 FPS HiDPI Telemetry HUD** | Collapsible bottom deck featuring a **Dual Asymmetric G-G Diagram** (dashed safety envelope + physical `μ` circle + 2.0 s trail + edge clamp), **4-wheel `Fz` load bars** (`kN`, `%` grip, `LIFT!` alert), **5 Driving Skill Pillars** (with data sufficiency guard), live KPIs, and dynamic **extra-channel sparklines**. |
 | **Live Engineering Lab (`Lab 2D/3D`)** | Full-viewport 60 FPS engineering mode toggled from the top bar — switches live between a **2D Top-Down Lab** (Canvas HiDPI scaled car, tire force vectors, grip discs, yaw-moment arc, clickable time-series scrub, mini ENU map, G-G, `Fz` bars, input bars) and a **3D Isometric/Perspective Lab** (Three.js true orthographic isometric default, `coolwarm` suspension struts, spinning wheels, orbit/zoom, Chase lock, and HUD). |
@@ -61,7 +61,7 @@ Grades compare drivers and cars, so the values of two cars are never mixed.
 
 - **Order:** each value comes from the first of: a manual value, the car selected in the search, the CSV, the catalog entry of the CSV car, a default. The payload comes from the CSV unless you edit it.
 - **A selected car replaces the CSV car completely**, including its name. Values it lacks take a default, not the CSV value. Loading another CSV clears the selection once the new trip is accepted.
-- **The CSV car is looked up in the catalog**, by its `catalog_id` column if there is one (LABSIS ids are those of `data/vehicles.csv`), otherwise by the `vehicle` text, which in LABSIS exports equals `model // spec_summary`. If both are present and point to different cars, none is used and the panel says so. A trip uploaded while the catalog is still loading waits for it at most 8 s, then is processed without a match and says so; the match applies from the next upload or What-If change. The match only fills what the CSV lacks: drivetrain, tyres, body style, torque, 0–100 km/h time and geometry. A text shared by several cars is used only if their physics values are identical.
+- **The CSV car is looked up in the catalog**, by its `catalog_id` column if there is one (LABSIS ids are those of `data/vehicles.csv`), otherwise by the `vehicle` text, which in LABSIS exports equals `model // spec_summary`. If both are present and point to different cars, none is used and the panel says so. A trip uploaded while the catalog is still loading waits for it at most 8 s, then is processed without a match and says so; the match applies from the next upload or re-grade. The match only fills what the CSV lacks: drivetrain, tyres, body style, torque, 0–100 km/h time and geometry. A text shared by several cars is used only if their physics values are identical.
 - **Impossible values are ignored:** a curb mass under 300 kg or over 7,000 kg, and power over 2,500 hp. `npm run build:catalog` lists them, together with doubtful values that are still used (curb mass above 6,000 kg or above gross mass, power under 10 hp). Gross mass is never used as running mass.
 - The side panel shows where the mass, power, payload, tyres and geometry came from, and which of them are defaults.
 
@@ -147,7 +147,7 @@ npm run dev
 
 Open **http://localhost:5173** and:
 1. **Load a CSV:** click **Carregar Ficheiro CSV** (or drag and drop a LABSIS v2.2 CSV recorded at 5 Hz).
-2. **Explore in 2D / 3D:** switch basemaps (**Escuro 3D**, **Satélite**, **Vetorial**), camera modes (**Chase**, **Top**, **Livre**), toggle **Fz 3D** force/acceleration vectors, or experiment with **What-If** grip/load/vehicle overrides.
+2. **Explore in 2D / 3D:** switch basemaps (**Escuro 3D**, **Satélite**, **Vetorial**), camera modes (**Chase**, **Top**, **Livre**), toggle **Fz 3D** force/acceleration vectors, or judge the drive again with another grip, load or vehicle (**Reavaliar com outros limites**).
 3. **Inspect Deep Telemetry:** expand the bottom **Telemetry HUD**, click any incident in **Black Box** for `0.25×` slow-motion replay, or click **`Lab 2D/3D`** for the live 2D Top-Down / 3D Isometric engineering lab.
 4. **Export:** record a `.webm` clip (**Gravar Vídeo**) or download a 16 s **`# schema=6`** CSV clip for `rallysim-master`.
 
@@ -168,6 +168,7 @@ npm run test:watch       # vitest watch mode
 npm run test:coverage    # vitest run --coverage
 npm run build:catalog    # Compile data/vehicles.csv -> public/data/vehicles.index.json
 npm run check            # typecheck + test + vite build
+npx vite build --base=/telemetry-sim/   # Build for a subfolder, for example GitHub Pages
 ```
 
 ### Headless CLI Trip Analysis
@@ -220,6 +221,7 @@ src/
 │   └── telemetry.worker.ts      # Lazy 25k catalog search (< 5 ms) & zero-copy CSV processing
 ├── state/
 │   ├── appStore.ts              # Lightweight typed pub/sub store for cold UI/session state
+│   ├── tripRequests.ts          # Which trip is shown, which file is pending and which answer counts
 │   └── playbackClock.ts         # Single master 60 FPS requestAnimationFrame clock (0.25x..4x)
 ├── ui/
 │   ├── sanitize.ts              # XSS-safe escapeHtml() for CSV/catalog metadata
@@ -237,7 +239,7 @@ src/
 │   ├── videoRecorder.ts         # Native 30 FPS WebM video recorder with HUD watermark
 │   ├── vehicleSources.ts        # Where each vehicle value came from, for the side panel
 │   ├── gradeLabel.ts            # Scoring version and provisional mark shown next to a grade
-│   └── controlsBar.ts           # Top HUD bar, What-If panel, 25k autocomplete, timeline & 3D legend
+│   └── controlsBar.ts           # Top HUD bar, re-grading panel, 25k autocomplete, timeline & 3D legend
 ├── main.ts                      # Application bootstrap wiring Worker, Store, Clock, Map, 3D, HUD & Lab
 └── style.css                    # Dark Motorsport Telemetry glassmorphic UI theme
 
@@ -267,7 +269,7 @@ All modules downstream of `src/core/calibration.ts` operate strictly in SI (`m`,
 
 - [x] **Phase 1 & 1.5:** Headless physics core (v2.2), 25k vehicle catalog index, Vitest suite, and CLI runner.
 - [x] **Phase 2:** Ellipsoidal WGS84 ↔ ENU kinematics, complementary yaw filter, C0 tunnel dead-reckoning, zero-copy SoA, and 60+ FPS Hermite interpolator.
-- [x] **Phase 3:** Web Worker pipeline, `AppStore`, `PlaybackClock`, MapLibre 3D DEM + 3D buildings + 3 free basemaps, `RdYlGn_r` Telemetry Ribbon, What-If controls, and native WebM recorder.
+- [x] **Phase 3:** Web Worker pipeline, `AppStore`, `PlaybackClock`, MapLibre 3D DEM + 3D buildings + 3 free basemaps, `RdYlGn_r` Telemetry Ribbon, re-grading controls, and native WebM recorder.
 - [x] **Phase 4:** Three.js 3D articulated vehicle (`VehicleRig`) with 4-wheel DEM slope alignment, 3D force/acceleration vectors, and `0.25×` Black Box incident replay.
 - [x] **Phase 5:** 60 FPS HiDPI Telemetry HUD (Dual Asymmetric G-G, 4-wheel `Fz` bars, 5 Pillars, dynamic extra-channel sparklines) with XSS hardening.
 - [x] **Phase 6 (Core):** Scientific `# schema=6` exporter (40 SI columns) and live 60 FPS **Engineering Lab (`Lab 2D/3D`)** replicating `topdown.py` and `view3d.py`.

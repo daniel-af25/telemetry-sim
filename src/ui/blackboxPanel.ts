@@ -21,6 +21,8 @@ import { escapeHtml } from './sanitize.ts';
 const BLACKBOX_PREROLL_SEC = 3.0;
 const BLACKBOX_POSTROLL_SEC = 2.0;
 const BLACKBOX_REPLAY_RATE = 0.25 as const;
+/** Incidents closer than this belong to one event (the debounce window of the scoring). */
+const REGRADE_MATCH_SEC = 1.0;
 
 const INCIDENTS_SOURCE_ID = 'blackbox-incidents-src';
 const INCIDENTS_LAYER_ID = 'blackbox-incidents-pins';
@@ -137,6 +139,26 @@ export function filterIncidents(
   });
 
   return filtered;
+}
+
+/**
+ * Finds an incident again after the same trip was graded with other limits. The worst moment of an
+ * event, and even its category, can change, so the closest one within `REGRADE_MATCH_SEC` counts.
+ */
+export function findRegradedIncident(
+  previous: Pick<Incident, 'elapsedSec'>,
+  incidents: readonly Incident[],
+): Incident | null {
+  let closest: Incident | null = null;
+  let closestSec = REGRADE_MATCH_SEC;
+  for (const incident of incidents) {
+    const distanceSec = Math.abs(incident.elapsedSec - previous.elapsedSec);
+    if (distanceSec <= closestSec && (!closest || distanceSec < closestSec)) {
+      closest = incident;
+      closestSec = distanceSec;
+    }
+  }
+  return closest;
 }
 
 /**
@@ -291,10 +313,13 @@ export interface BlackboxPanelOptions {
   map?: maplibregl.Map;
   onBlackBoxJump?: (incident: Incident, window: BlackBoxWindow, rank: number) => void;
   onExportSchema6?: (incident: Incident, rank: number) => void;
+  /** The selected incident after a re-grade: its window, or `null` when it no longer exists. */
+  onSelectionRegraded?: (window: BlackBoxWindow | null) => void;
 }
 
 export interface BlackboxPanelController {
-  setIncidents(incidents: readonly Incident[]): void;
+  /** `regraded`: the same trip with other limits, so the panel stays as it is. */
+  setIncidents(incidents: readonly Incident[], options?: { regraded?: boolean }): void;
   setFilter(filter: IncidentFilter): void;
   syncMapLayers(map?: maplibregl.Map): void;
   clearSelection(): void;
@@ -584,7 +609,31 @@ export function createBlackboxPanel(
     syncMapLayers();
   }
 
-  function setIncidents(incidents: readonly Incident[]): void {
+  function regradeIncidents(incidents: readonly Incident[]): void {
+    const selected = filteredIncidents[activeFilteredIndex];
+    const scrollTop = listEl.scrollTop;
+    allIncidents = [...incidents];
+    const found = selected ? findRegradedIncident(selected, allIncidents) : null;
+    // An incident that the filter now hides has left the list too
+    activeFilteredIndex = found ? filterIncidents(allIncidents, activeFilter).indexOf(found) : -1;
+    applyFilterAndRender();
+    listEl.scrollTop = scrollTop;
+
+    if (!selected) return;
+    const shown = filteredIncidents[activeFilteredIndex];
+    options.onSelectionRegraded?.(
+      shown ? computeBlackBoxWindow(shown.elapsedSec, clock.getDurationSec()) : null,
+    );
+  }
+
+  function setIncidents(
+    incidents: readonly Incident[],
+    { regraded = false }: { regraded?: boolean } = {},
+  ): void {
+    if (regraded) {
+      regradeIncidents(incidents);
+      return;
+    }
     allIncidents = [...incidents];
     activeFilteredIndex = -1;
     applyFilterAndRender();

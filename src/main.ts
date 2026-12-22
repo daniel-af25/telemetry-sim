@@ -15,6 +15,7 @@ import type { TelemetryTrackSoA } from './core/soa.ts';
 import { resolveVehicleSpecs, type ResolvedVehicleSpecs } from './core/vehicleSpecs.ts';
 import { createAppStore } from './state/appStore.ts';
 import { createPlaybackClock } from './state/playbackClock.ts';
+import { createTripRequests, type AcceptedTrip } from './state/tripRequests.ts';
 import {
   createBlackboxPanel,
   type BlackboxPanelController,
@@ -116,49 +117,14 @@ function postWorker(req: WorkerRequest): void {
 
 const catalogRequestId = nextRequestId('catalog');
 
-// Active session working state (kept in memory for live What-If reprocessing)
-let lastCsvText: string | null = null;
-/** A file still being processed. It replaces the current trip only if that succeeds. */
-let pendingFile: {
-  csvText: string;
-  fileName: string;
-  previousPayloadKg: number | null;
-  previousVehicleId: number | undefined;
-} | null = null;
-let selectedVehicleId: number | undefined;
-let payloadOverrideKg: number | null = null;
-/** Settings of the latest request, and of the request that produced the trip on screen. */
-let requestedSettings = '';
-let shownSettings = '';
-/** Why an upload was refused, kept on screen while the loaded trip is processed again. */
-let refusedFileMessage: string | null = null;
-let activeProcessRequestId: string | null = null;
-let pendingFitToTrack = false;
+let searchRequestId: string | null = null;
+/** The trip on screen, a file being checked and the user's car and payload. */
+const trips = createTripRequests(() => {
+  const { tripMode, surfaceGrip, calibrationMode } = store.getState();
+  return { tripMode, surfaceGrip, calibrationMode };
+});
 let currentTrack: TelemetryTrackSoA | null = null;
 let latestFrame: SampleFrame | null = null;
-
-function cancelActiveProcessing(): void {
-  if (!activeProcessRequestId) return;
-  postWorker({
-    type: 'CANCEL',
-    requestId: nextRequestId('cancel'),
-    targetRequestId: activeProcessRequestId,
-  });
-  activeProcessRequestId = null;
-}
-
-function currentSettings(): string {
-  const { tripMode, surfaceGrip } = store.getState();
-  return JSON.stringify([tripMode, surfaceGrip, selectedVehicleId ?? null, payloadOverrideKg]);
-}
-
-function discardPendingFile(): void {
-  if (!pendingFile) return;
-  payloadOverrideKg = pendingFile.previousPayloadKg;
-  selectedVehicleId = pendingFile.previousVehicleId;
-  pendingFile = null;
-  pendingFitToTrack = false;
-}
 
 function stopRecording(): void {
   if (videoRecorder.isRecording()) {
@@ -166,46 +132,32 @@ function stopRecording(): void {
   }
 }
 
-function pausePlayback(): void {
-  clock.pause();
-  controls.setPlaybackState(false, clock.getRate(), clock.getDurationSec());
-}
-
-function triggerCsvReprocess(fitToTrack: boolean, keptErrorMessage: string | null = null): void {
-  const csvText = pendingFile?.csvText ?? lastCsvText;
-  if (!csvText) return;
-
-  // A new file may still be refused, so a recording of the trip on screen keeps running
-  if (!pendingFile) stopRecording();
-
-  cancelActiveProcessing();
-  if (!videoRecorder.isRecording()) pausePlayback();
-  refusedFileMessage = keptErrorMessage;
-  requestedSettings = currentSettings();
-
-  const state = store.getState();
-  const reqId = nextRequestId('primary');
-  activeProcessRequestId = reqId;
-  // A What-If change while a new file is loading must still frame that file
-  pendingFitToTrack = fitToTrack || pendingFile !== null;
+/**
+ * Processes the file being loaded, or else grades the trip on screen again. Playback and a recording
+ * go on meanwhile. A request that is still running is replaced, and its answer ignored.
+ */
+function processTrip(errorMessage: string | null = null): void {
+  const requestId = nextRequestId('primary');
+  const request = trips.start(requestId);
+  if (!request) return;
 
   store.setState({
     isLoading: true,
     loadingMessage: 'A processar CSV...',
-    errorMessage: keptErrorMessage,
+    errorMessage,
   });
 
   postWorker({
     type: 'PROCESS_PRIMARY_CSV',
-    requestId: reqId,
-    csvText,
-    ...(selectedVehicleId !== undefined ? { vehicleId: selectedVehicleId } : {}),
+    requestId,
+    csvText: request.csvText,
+    ...(request.vehicleId !== undefined ? { vehicleId: request.vehicleId } : {}),
     options: {
-      tripMode: state.tripMode,
-      calibrationMode: 'auto',
+      tripMode: request.tripMode,
+      calibrationMode: request.calibrationMode,
       vehicleOverrides: {
-        surfaceGrip: state.surfaceGrip,
-        ...(payloadOverrideKg !== null ? { payloadKg: payloadOverrideKg } : {}),
+        surfaceGrip: request.surfaceGrip,
+        ...(request.payloadKg !== null ? { payloadKg: request.payloadKg } : {}),
       },
     },
   });
@@ -267,49 +219,46 @@ const videoRecorder = createTripVideoRecorder({
 // 5. UI Controls Bar & Event Wiring
 const controls = createControlsBar(appRoot, store.getState(), {
   onCsvFileLoaded(csvText, fileName) {
-    const previousPayloadKg = pendingFile ? pendingFile.previousPayloadKg : payloadOverrideKg;
-    const previousVehicleId = pendingFile ? pendingFile.previousVehicleId : selectedVehicleId;
-    pendingFile = { csvText, fileName, previousPayloadKg, previousVehicleId };
-    // Reset explicit payload override so new CSV's own payload is picked up first
-    payloadOverrideKg = null;
-    // A car selected for the trip on screen does not carry over to another one
-    if (lastCsvText !== null) selectedVehicleId = undefined;
-    triggerCsvReprocess(true);
+    trips.openFile(csvText, fileName);
+    processTrip();
   },
 
   onSearchVehicles(query) {
+    searchRequestId = nextRequestId('search');
     postWorker({
       type: 'SEARCH_VEHICLES',
-      requestId: nextRequestId('search'),
+      requestId: searchRequestId,
       query,
       limit: 25,
     });
   },
 
   onSelectVehicle(vehicle: VehicleSummary | null) {
-    selectedVehicleId = vehicle ? vehicle.id : undefined;
-    // As with the payload, a selection made while a file loads also stands if it is refused
-    if (pendingFile) pendingFile.previousVehicleId = selectedVehicleId;
-    triggerCsvReprocess(false);
+    trips.selectVehicle(vehicle?.id);
+    processTrip();
   },
 
   onTripModeChange(mode) {
     if (store.getState().tripMode === mode) return;
     store.setState({ tripMode: mode });
-    triggerCsvReprocess(false);
+    processTrip();
   },
 
   onSurfaceGripChange(grip) {
     if (Math.abs(store.getState().surfaceGrip - grip) < 1e-4) return;
     store.setState({ surfaceGrip: grip });
-    triggerCsvReprocess(false);
+    processTrip();
   },
 
   onPayloadChange(payloadKg) {
-    payloadOverrideKg = payloadKg;
-    // An edit made while a file loads also stands if that file is refused
-    if (pendingFile) pendingFile.previousPayloadKg = payloadKg;
-    triggerCsvReprocess(false);
+    trips.setPayload(payloadKg);
+    processTrip();
+  },
+
+  onCalibrationModeChange(mode) {
+    if (store.getState().calibrationMode === mode) return;
+    store.setState({ calibrationMode: mode });
+    processTrip();
   },
 
   onExaggerateChange(exaggerate) {
@@ -429,6 +378,9 @@ blackboxPanel = createBlackboxPanel({
     controls.setPlaybackState(clock.isPlaying(), clock.getRate(), clock.getDurationSec());
     controls.setBlackBoxWindow(win);
   },
+  onSelectionRegraded: (win) => {
+    controls.setBlackBoxWindow(win);
+  },
   onExportSchema6: (incident, rank) => {
     downloadSchema6Clip(incident.elapsedSec, `inc${rank}_${incident.category}`);
   },
@@ -497,22 +449,18 @@ clock.onTick((tSec, frame) => {
 });
 
 // 6. Handle Worker responses
-function applyPrimaryTrack(payload: ProcessedTrackPayload): void {
-  const previousTimeSec = clock.getTimeSec();
-  const shouldFit = pendingFitToTrack;
-  pendingFitToTrack = false;
-  shownSettings = requestedSettings;
+function applyPrimaryTrack(
+  payload: ProcessedTrackPayload,
+  { newTrip, payloadKg }: AcceptedTrip,
+): void {
+  // The same trip graded again leaves playback, a recording and the panels as they are
+  const regraded = newTrip === null;
 
-  if (pendingFile) {
+  if (newTrip) {
     stopRecording();
-    pausePlayback();
-    lastCsvText = pendingFile.csvText;
-    controls.setLoadedFileName(pendingFile.fileName);
-    // The new trip was accepted: now the search box can drop the car of the previous one
-    if (pendingFile.previousVehicleId !== undefined && selectedVehicleId === undefined) {
-      controls.setSelectedVehicleLabel(null);
-    }
-    pendingFile = null;
+    clock.pause();
+    controls.setLoadedFileName(newTrip.fileName);
+    if (newTrip.vehicleDropped) controls.setSelectedVehicleLabel(null);
   }
   currentTrack = payload.track;
 
@@ -529,17 +477,17 @@ function applyPrimaryTrack(payload: ProcessedTrackPayload): void {
     incidents: payload.incidents,
     pillars: payload.pillars,
     summary: payload.summary,
+    calibrationMethod: payload.calibrationStats.method,
     calibrationWarning: payload.calibrationStats.warning ?? null,
     isLoading: false,
     loadingMessage: null,
-    errorMessage: refusedFileMessage,
   });
 
-  if (payloadOverrideKg === null) {
+  if (payloadKg === null) {
     controls.setPayloadInputValue(payload.vehicleSpecs.payloadKg);
   }
 
-  if (shouldFit) {
+  if (newTrip) {
     store.setState({ cameraMode: 'free' });
     threeLayer.setCameraMode('free');
   }
@@ -547,11 +495,13 @@ function applyPrimaryTrack(payload: ProcessedTrackPayload): void {
   mapView.renderTelemetryRibbon(
     payload.track,
     store.getState().ribbonMetric,
-    shouldFit,
+    !regraded,
   );
 
-  blackboxPanel?.setIncidents(payload.incidents);
-  controls.setBlackBoxWindow(null);
+  // Before the first frame, which shows the duration
+  controls.setPlaybackState(clock.isPlaying(), clock.getRate(), clock.getDurationSec());
+  blackboxPanel?.setIncidents(payload.incidents, { regraded });
+  if (newTrip) controls.setBlackBoxWindow(null);
   hudCanvas.setSessionData({
     sessionId: payload.sessionVehicleMeta?.sessionId ?? null,
     driverName: payload.sessionVehicleMeta?.driver ?? null,
@@ -564,7 +514,7 @@ function applyPrimaryTrack(payload: ProcessedTrackPayload): void {
     track: payload.track,
     extraChannels: payload.extraChannels,
     ...(payload.extraChannelSeries ? { extraChannelSeries: payload.extraChannelSeries } : {}),
-  });
+  }, { regraded });
 
   labOverlay.setSessionData({
     sessionLabel: payload.sessionVehicleMeta?.sessionId ?? 'Sessão',
@@ -573,11 +523,7 @@ function applyPrimaryTrack(payload: ProcessedTrackPayload): void {
     track: payload.track,
   });
 
-  const resumeTime = shouldFit
-    ? 0
-    : Math.min(previousTimeSec, interpolator.durationSec);
-  clock.seek(resumeTime);
-  controls.setPlaybackState(clock.isPlaying(), clock.getRate(), clock.getDurationSec());
+  clock.seek(newTrip ? 0 : clock.getTimeSec());
 }
 
 worker.addEventListener('message', (event: MessageEvent<WorkerResponse>) => {
@@ -590,49 +536,40 @@ worker.addEventListener('message', (event: MessageEvent<WorkerResponse>) => {
       break;
 
     case 'SEARCH_RESULTS':
-      controls.setSearchResults(msg.results, msg.elapsedMs);
+      if (msg.requestId === searchRequestId) controls.setSearchResults(msg.results, msg.elapsedMs);
       break;
 
     case 'PROGRESS':
-      if (msg.requestId === activeProcessRequestId) {
+      if (trips.isActive(msg.requestId)) {
         controls.setProgress(msg.stage, msg.progress, msg.message);
       }
       break;
 
-    case 'PROCESSED_TRACK':
-      if (msg.role === 'primary' && msg.requestId === activeProcessRequestId) {
-        activeProcessRequestId = null;
+    case 'PROCESSED_TRACK': {
+      const accepted = msg.role === 'primary' ? trips.accept(msg.requestId) : null;
+      if (accepted) {
         controls.setProgress(null, 1);
-        applyPrimaryTrack(msg.payload);
+        applyPrimaryTrack(msg.payload, accepted);
       }
       break;
+    }
 
-    case 'CANCELLED':
-      if (msg.targetRequestId === activeProcessRequestId) {
-        activeProcessRequestId = null;
-        discardPendingFile();
-        controls.setProgress(null, 0);
-        store.setState({ isLoading: false, loadingMessage: null });
-      }
-      break;
-
-    case 'ERROR':
-      // The catalog loads on its own: a trip being processed carries on without it
+    // An error changes only the state of the request that caused it
+    case 'ERROR': {
       if (msg.requestId === catalogRequestId) {
         controls.setCatalogError(msg.message);
-        store.setState({ errorMessage: msg.message });
         break;
       }
-      if (msg.requestId === activeProcessRequestId) {
-        activeProcessRequestId = null;
-        const refusedFile = pendingFile !== null;
-        discardPendingFile();
-        controls.setProgress(null, 0);
-        // A What-If change made around the upload never reached the trip on screen
-        if (refusedFile && lastCsvText && currentSettings() !== shownSettings) {
-          triggerCsvReprocess(false, msg.message);
-          break;
-        }
+      if (msg.requestId === searchRequestId) {
+        controls.setSearchError(msg.message);
+        break;
+      }
+      const refused = trips.refuse(msg.requestId);
+      if (!refused) break;
+      controls.setProgress(null, 0);
+      if (refused.regrade) {
+        processTrip(msg.message);
+        break;
       }
       store.setState({
         isLoading: false,
@@ -640,12 +577,12 @@ worker.addEventListener('message', (event: MessageEvent<WorkerResponse>) => {
         errorMessage: msg.message,
       });
       break;
+    }
   }
 });
 
 worker.addEventListener('error', (err) => {
-  activeProcessRequestId = null;
-  discardPendingFile();
+  trips.abort();
   controls.setProgress(null, 0);
   store.setState({
     isLoading: false,
