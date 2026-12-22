@@ -15,6 +15,7 @@ import type { Wgs84Coord } from '../core/kinematics.ts';
 import type { CsvProfile, ParsedSessionVehicleMeta } from '../core/parser.ts';
 import type { PipelineOptions, TelemetryPipelineSummary } from '../core/pipeline.ts';
 import type { DrivingSkillPillar, Incident } from '../core/scoring.ts';
+import type { ComparableTrip, ComparisonSettings, TripComparison } from '../core/sessionComparison.ts';
 import type { TelemetryTrackSoA } from '../core/soa.ts';
 import type {
   VehicleIndexFile,
@@ -70,11 +71,30 @@ export interface ProcessGhostCsvRequest {
   options?: WorkerPipelineOptions;
 }
 
+/** One of the trips of a comparison. They are sent one after the other. */
+export interface ProcessComparisonCsvRequest {
+  type: 'PROCESS_COMPARISON_CSV';
+  requestId: string;
+  csvText: string;
+  vehicleId?: number;
+  options?: WorkerPipelineOptions;
+}
+
+/** Compares trips that were graded before. Many long ones would freeze the page. */
+export interface CompareTripsRequest {
+  type: 'COMPARE_TRIPS';
+  requestId: string;
+  trips: ComparableTrip[];
+  settings: ComparisonSettings;
+}
+
 export type WorkerRequest =
   | LoadCatalogRequest
   | SearchVehiclesRequest
   | ProcessPrimaryCsvRequest
-  | ProcessGhostCsvRequest;
+  | ProcessGhostCsvRequest
+  | ProcessComparisonCsvRequest
+  | CompareTripsRequest;
 
 // ---------------------------------------------------------------------------
 // Responses (Worker -> Main Thread)
@@ -138,6 +158,23 @@ export interface ProcessedGhostResponse {
   payload: ProcessedGhostPayload;
 }
 
+export type ProcessedComparisonPayload = Omit<
+  ProcessedTrackPayload,
+  'extraChannels' | 'extraChannelSeries' | 'metadata' | 'origin' | 'profile' | 'scalingFactor'
+>;
+
+export interface ProcessedComparisonResponse {
+  type: 'PROCESSED_COMPARISON';
+  requestId: string;
+  payload: ProcessedComparisonPayload;
+}
+
+export interface TripsComparedResponse {
+  type: 'TRIPS_COMPARED';
+  requestId: string;
+  comparison: TripComparison;
+}
+
 export interface ErrorResponse {
   type: 'ERROR';
   requestId: string;
@@ -151,4 +188,6 @@ export type WorkerResponse =
   | ProgressResponse
   | ProcessedTrackResponse
   | ProcessedGhostResponse
+  | ProcessedComparisonResponse
+  | TripsComparedResponse
   | ErrorResponse;

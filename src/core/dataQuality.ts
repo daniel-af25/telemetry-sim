@@ -23,7 +23,7 @@ import type { VehicleSources } from './vehicleSpecs.ts';
 
 /** Share of the trip that may be estimated, repaired or missing before the conclusion drops. */
 export const MAX_DOUBTFUL_SHARE = 0.05;
-/** One stretch without GPS or without recording may last this long. */
+/** One stretch without GPS, without recording or with both in a row may last this long. */
 export const MAX_DOUBTFUL_STRETCH_SEC = 30;
 export const MAX_REJECTED_SHARE = 0.01;
 /** Fewer rows than this (5 s) without a trustworthy IMU reading are tolerated. */
@@ -92,6 +92,8 @@ export interface DataQualityReport {
   };
   speed: { estimatedRows: number; estimated: StretchTotal };
   gaps: StretchTotal;
+  /** Outages and recording gaps that follow each other count as one. */
+  unmeasured: StretchTotal;
   imu: { rows: ImuRowCounts; faults: StretchTotal };
   /** What a grade needs, and what there is. */
   needs: {
@@ -232,6 +234,7 @@ export function assessDataQuality(
       estimated: total(findStretches(isSpeedEstimated)),
     },
     gaps: total(gaps),
+    unmeasured: total(findStretches((row) => isGap(row) || isBlind(row), true)),
     imu: { rows: imuRows, faults: total(findStretches(isImuFault)) },
     needs: {
       samples: summary.sampleCount,
@@ -264,7 +267,16 @@ export function assessDataQuality(
 
 /** First what changes the grade itself, then what is missing from the trip. */
 function findReservations(
-  { rows, gps, speed, gaps, imu, calibration, vehicle }: Omit<DataQualityReport, 'level' | 'reasons'>,
+  {
+    rows,
+    gps,
+    speed,
+    gaps,
+    unmeasured,
+    imu,
+    calibration,
+    vehicle,
+  }: Omit<DataQualityReport, 'level' | 'reasons'>,
   tripSec: number,
   blockers: readonly GradeBlocker[],
 ): QualityReason[] {
@@ -285,7 +297,10 @@ function findReservations(
   const lowCoverage = 1 - gps.coverage > MAX_DOUBTFUL_SHARE;
   if (gps.firstFixSec !== null) {
     if (lowCoverage) reasons.push('low_gps_coverage');
-    if (isLong(gps.outages)) reasons.push('long_gps_outage');
+    // A gap within an outage hides how long it was. A gap that is long by itself has its own reason.
+    if (isLong(gps.outages) || (isLong(unmeasured) && !isLong(gaps))) {
+      reasons.push('long_gps_outage');
+    }
   }
   if (gaps.totalSec > tripSec * MAX_DOUBTFUL_SHARE || isLong(gaps)) reasons.push('recording_gaps');
   // Without a position there is no speed either: that is one problem, not two

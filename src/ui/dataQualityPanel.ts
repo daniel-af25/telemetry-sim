@@ -8,6 +8,7 @@
  */
 import {
   longestStretch,
+  MAX_DOUBTFUL_STRETCH_SEC,
   stretchSec,
   type DataQualityReport,
   type QualityLevel,
@@ -67,7 +68,7 @@ function describeStretches(total: StretchTotal, singular: string, plural: string
 }
 
 export function describeReason(reason: QualityReason, report: DataQualityReport): string {
-  const { rows, gps, speed, gaps, imu, needs, vehicle } = report;
+  const { rows, gps, speed, gaps, unmeasured, imu, needs, vehicle } = report;
   switch (reason) {
     case 'some_imu_faults': {
       const { missing, dead, frozen, invalid } = imu.rows;
@@ -81,8 +82,13 @@ export function describeReason(reason: QualityReason, report: DataQualityReport)
       return 'Nenhuma posição de GPS medida.';
     case 'low_gps_coverage':
       return `Só ${formatShare(gps.coverage)} das linhas têm posição de GPS medida.`;
-    case 'long_gps_outage':
-      return `Falha de GPS de ${formatSeconds(gps.outages.longest ? stretchSec(gps.outages.longest) : 0)} seguidos.`;
+    case 'long_gps_outage': {
+      const outageSec = gps.outages.longest ? stretchSec(gps.outages.longest) : 0;
+      const unmeasuredSec = unmeasured.longest ? stretchSec(unmeasured.longest) : 0;
+      return outageSec > MAX_DOUBTFUL_STRETCH_SEC
+        ? `Falha de GPS de ${formatSeconds(outageSec)} seguidos.`
+        : `Sem GPS ou sem gravação durante ${formatSeconds(unmeasuredSec)} seguidos.`;
+    }
     case 'recording_gaps':
       return `Faltam ${formatSeconds(gaps.totalSec)} de gravação.`;
     case 'estimated_speed':

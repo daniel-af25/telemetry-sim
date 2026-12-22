@@ -48,10 +48,15 @@ export type RouteTrack = Pick<
   'length' | 't' | 'lat' | 'lon' | 'speedMs' | 'flags'
 >;
 
+/** A time difference below this is within the error of the GPS: 4 m per axis at town speed. */
+export const GPS_TIME_ERROR_SEC = 1;
+
 /** Per row of a track: how far it had driven, and for how long it had been moving. */
 export interface RouteProgress {
   distM: Float64Array;
   movingSec: Float64Array;
+  /** The part of `movingSec` without a measured speed. A stop there counts as driving. */
+  unverifiedSec: Float64Array;
 }
 
 /** When both trips waited at the same place. */
@@ -109,7 +114,7 @@ interface RoutePath extends RouteProgress {
 }
 
 /** Index of the last value at or below `target`, or 0. */
-function lastAtOrBelow(values: Float64Array, target: number): number {
+export function lastAtOrBelow(values: Float64Array, target: number): number {
   let lo = 0;
   let hi = values.length - 1;
   while (lo < hi) {
@@ -121,7 +126,7 @@ function lastAtOrBelow(values: Float64Array, target: number): number {
 }
 
 /** Linear interpolation of `ys` over the non-decreasing `xs`, held at both ends. */
-function interpolate(xs: Float64Array, ys: ArrayLike<number>, x: number): number {
+export function interpolate(xs: Float64Array, ys: ArrayLike<number>, x: number): number {
   const i = lastAtOrBelow(xs, x);
   const x0 = xs[i] ?? 0;
   const y0 = ys[i] ?? 0;
@@ -130,7 +135,7 @@ function interpolate(xs: Float64Array, ys: ArrayLike<number>, x: number): number
 }
 
 /** When a trip first reached a distance: at a stop, the moment of arrival. */
-function arrivalSec(t: Float64Array, distM: Float64Array, target: number): number {
+export function arrivalSec(t: Float64Array, distM: Float64Array, target: number): number {
   let lo = 0;
   let hi = distM.length - 1;
   while (lo < hi) {
@@ -147,7 +152,7 @@ function arrivalSec(t: Float64Array, distM: Float64Array, target: number): numbe
 }
 
 /** When a trip left a distance: at a stop, the moment of departure. */
-function departureSec(t: Float64Array, distM: Float64Array, target: number): number {
+export function departureSec(t: Float64Array, distM: Float64Array, target: number): number {
   return interpolate(distM, t, target);
 }
 
@@ -157,6 +162,7 @@ function buildPath(track: RouteTrack, origin: Wgs84Coord): RoutePath {
   const y = new Float64Array(n);
   const distM = new Float64Array(n);
   const movingSec = new Float64Array(n);
+  const unverifiedSec = new Float64Array(n);
   const blindM = new Float64Array(n);
   // Integrals of the position over the distance, which give its average over any range at once
   const sumX = new Float64Array(n);
@@ -181,6 +187,7 @@ function buildPath(track: RouteTrack, origin: Wgs84Coord): RoutePath {
       parts.push({ startM, endM: startM });
       distM[i] = startM;
       movingSec[i] = movingSec[i - 1] ?? 0;
+      unverifiedSec[i] = unverifiedSec[i - 1] ?? 0;
       blindM[i] = blindM[i - 1] ?? 0;
       sumX[i] = sumX[i - 1] ?? 0;
       sumY[i] = sumY[i - 1] ?? 0;
@@ -200,7 +207,9 @@ function buildPath(track: RouteTrack, origin: Wgs84Coord): RoutePath {
 
     const dist = prevDist + step;
     distM[i] = dist;
-    movingSec[i] = (movingSec[i - 1] ?? 0) + (moving ? Math.max(0, dt) : 0);
+    const movedSec = moving ? Math.max(0, dt) : 0;
+    movingSec[i] = (movingSec[i - 1] ?? 0) + movedSec;
+    unverifiedSec[i] = (unverifiedSec[i - 1] ?? 0) + (isEstimated ? movedSec : 0);
     blindM[i] = (blindM[i - 1] ?? 0) + (isBlind ? step : 0);
     sumX[i] = (sumX[i - 1] ?? 0) + (step * (prevX + enu.x)) / 2;
     sumY[i] = (sumY[i - 1] ?? 0) + (step * (prevY + enu.y)) / 2;
@@ -272,6 +281,7 @@ function buildPath(track: RouteTrack, origin: Wgs84Coord): RoutePath {
   return {
     distM,
     movingSec,
+    unverifiedSec,
     blindM,
     parts,
     nodeCount,
@@ -732,6 +742,10 @@ function toStretch(
   };
 }
 
+function progressOf({ distM, movingSec, unverifiedSec }: RoutePath): RouteProgress {
+  return { distM, movingSec, unverifiedSec };
+}
+
 /** Finds the stretches of road that two trips share. */
 export function alignTrips(mainTrack: RouteTrack, ghostTrack: RouteTrack): GhostAlignment {
   const originRow = mainTrack.flags.findIndex((flags) => (flags & TRACK_FLAG.GPS_VALID) !== 0);
@@ -763,8 +777,8 @@ export function alignTrips(mainTrack: RouteTrack, ghostTrack: RouteTrack): Ghost
   }
 
   return {
-    main: { distM: main.distM, movingSec: main.movingSec },
-    ghost: { distM: ghost.distM, movingSec: ghost.movingSec },
+    main: progressOf(main),
+    ghost: progressOf(ghost),
     stretches,
   };
 }
@@ -804,6 +818,8 @@ export interface GhostComparison {
   /** The differences at the end of each stretch, added up. */
   totalTimeSec: number;
   totalMovingTimeSec: number;
+  /** Time on the shared road without a measured speed, where a stop would count as driving. */
+  unverifiedSec: { main: number; ghost: number };
 }
 
 export function createGhostComparison(
@@ -892,5 +908,13 @@ export function createGhostComparison(
     totalMovingTimeSec += difference.movingTimeSec;
   }
 
-  return { at, profile, sharedDistM, totalTimeSec, totalMovingTimeSec };
+  const unverified = ({ distM, unverifiedSec }: RouteProgress, places: Float64Array): number =>
+    interpolate(distM, unverifiedSec, places[places.length - 1] ?? 0) -
+    interpolate(distM, unverifiedSec, places[0] ?? 0);
+  const unverifiedSec = {
+    main: stretches.reduce((sum, s) => sum + unverified(main, s.mainDistM), 0),
+    ghost: stretches.reduce((sum, s) => sum + unverified(ghost, s.ghostDistM), 0),
+  };
+
+  return { at, profile, sharedDistM, totalTimeSec, totalMovingTimeSec, unverifiedSec };
 }
