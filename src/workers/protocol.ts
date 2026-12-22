@@ -8,6 +8,7 @@
  *   npm run typecheck
  */
 import type { CalibrationStats } from '../core/calibration.ts';
+import type { DataQualityReport } from '../core/dataQuality.ts';
 import type { GhostAlignment, RouteTrack } from '../core/ghostSync.ts';
 import type { DynamicKammLimitsResult } from '../core/kamm.ts';
 import type { Wgs84Coord } from '../core/kinematics.ts';
@@ -117,6 +118,7 @@ export interface ProcessedTrackPayload {
   incidents: Incident[];
   pillars: DrivingSkillPillar[];
   summary: TelemetryPipelineSummary;
+  dataQuality: DataQualityReport;
 }
 
 export interface ProcessedTrackResponse {
@@ -127,7 +129,7 @@ export interface ProcessedTrackResponse {
 
 export type ProcessedGhostPayload = Pick<
   ProcessedTrackPayload,
-  'track' | 'sessionVehicleMeta' | 'vehicleSpecs' | 'summary'
+  'track' | 'sessionVehicleMeta' | 'vehicleSpecs' | 'summary' | 'dataQuality'
 > & { alignment: GhostAlignment };
 
 export interface ProcessedGhostResponse {

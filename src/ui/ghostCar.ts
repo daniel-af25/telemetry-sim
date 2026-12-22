@@ -186,7 +186,8 @@ export function createGhostCar(options: GhostCarOptions): GhostCar {
       if (message.type === 'PROCESSED_GHOST') {
         const accepted = requests.accept(message.requestId);
         if (!accepted || !mainTrack) return true;
-        const { track, alignment, vehicleSpecs, summary, sessionVehicleMeta } = message.payload;
+        const { track, alignment, vehicleSpecs, summary, dataQuality, sessionVehicleMeta } =
+          message.payload;
         const comparison = createGhostComparison(mainTrack, track, alignment);
         shown = { track, comparison, interpolator: createInterpolator(track) };
         const visible = accepted.isNew || store.getState().ghostCar.visible;
@@ -199,6 +200,7 @@ export function createGhostCar(options: GhostCarOptions): GhostCar {
             driverName: sessionVehicleMeta?.driver ?? null,
             vehicleSpecs,
             summary,
+            dataQuality,
           },
           visible,
           isLoading: false,

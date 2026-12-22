@@ -7,6 +7,7 @@
  *   npx vitest run test/ui/appStore.test.ts
  */
 import type { CalibrationMethod, CalibrationMode } from '../core/calibration.ts';
+import type { DataQualityReport } from '../core/dataQuality.ts';
 import type { DynamicKammLimitsResult } from '../core/kamm.ts';
 import type { TelemetryPipelineSummary } from '../core/pipeline.ts';
 import type { DrivingSkillPillar, Incident } from '../core/scoring.ts';
@@ -25,6 +26,7 @@ export interface GhostCarState {
     driverName: string | null;
     vehicleSpecs: ResolvedVehicleSpecs;
     summary: TelemetryPipelineSummary;
+    dataQuality: DataQualityReport;
   } | null;
   visible: boolean;
   isLoading: boolean;
@@ -47,6 +49,10 @@ export interface AppState {
   incidents: Incident[];
   pillars: DrivingSkillPillar[];
   summary: TelemetryPipelineSummary | null;
+  /** How far the trip on screen can be trusted. */
+  dataQuality: DataQualityReport | null;
+  /** The stretches with estimated or missing data are marked on the map. */
+  showDoubtful: boolean;
   /** The method the user chose, for the loaded trip and the next ones. */
   calibrationMode: CalibrationMode;
   /** The choice and the method that produced the trip on screen. */
@@ -89,6 +95,8 @@ function createDefaultState(): AppState {
     incidents: [],
     pillars: [],
     summary: null,
+    dataQuality: null,
+    showDoubtful: false,
     calibrationMode: 'auto',
     shownCalibrationMode: 'auto',
     calibrationMethod: null,
