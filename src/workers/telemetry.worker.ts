@@ -5,6 +5,7 @@
  * - `SEARCH_VEHICLES`: instant token search (< 5 ms across 25k entries), once the catalog is there.
  * - `PROCESS_PRIMARY_CSV` / `PROCESS_GHOST_CSV`: runs `pipeline.ts` + `kinematics.ts` + `packToSoA()`
  *   and returns `TelemetryTrackSoA` via `postMessage(msg, getTransferables(track))` (zero-copy).
+ * - `PROCESS_COMPARISON_CSV`: the same for one trip of a comparison, on requests of its own.
  *   A ghost also needs the route of the main trip, and is refused when they share no road.
  *   A trip that was replaced while it waited for the catalog is skipped.
  *
@@ -32,6 +33,8 @@ import {
 import type {
   ProcessedGhostPayload,
   ProcessedTrackPayload,
+  ProcessComparisonCsvRequest,
+  ProcessedComparisonPayload,
   ProcessGhostCsvRequest,
   ProcessPrimaryCsvRequest,
   VehicleIndexFile,
@@ -275,7 +278,10 @@ interface WorkerScopeLike {
 let cachedCatalog: IndexedCatalog | null = null;
 /** Settles, successfully or not, when the catalog that is loading is done. */
 let catalogLoad: Promise<unknown> | null = null;
-type CsvRequest = ProcessPrimaryCsvRequest | ProcessGhostCsvRequest;
+type CsvRequest =
+  | ProcessPrimaryCsvRequest
+  | ProcessGhostCsvRequest
+  | ProcessComparisonCsvRequest;
 
 /** The wait of the latest CSV that needed one. Sending that CSV again does not start it over. */
 const catalogWaits = new Map<CsvRequest['type'], { csvText: string; timeout: Promise<void> }>();
@@ -395,6 +401,16 @@ function handleProcessGhost(request: ProcessGhostCsvRequest): void {
   send({ type: 'PROCESSED_GHOST', requestId, payload }, getTransferables(payload.track));
 }
 
+function handleProcessComparison(request: ProcessComparisonCsvRequest): void {
+  const { requestId, csvText, vehicleId, options } = request;
+  const { extraChannels, extraChannelSeries, metadata, origin, profile, scalingFactor, ...payload } =
+    processCsvToTrack(csvText, withCatalog(options), selectedEntry(vehicleId));
+  send(
+    { type: 'PROCESSED_COMPARISON', requestId, payload: payload satisfies ProcessedComparisonPayload },
+    getTransferables(payload.track),
+  );
+}
+
 function handleProcessPrimary({
   requestId,
   csvText,
@@ -441,7 +457,8 @@ if (workerScope) {
             await handleSearchVehicles(req.requestId, req.query, req.limit);
             break;
           case 'PROCESS_PRIMARY_CSV':
-          case 'PROCESS_GHOST_CSV': {
+          case 'PROCESS_GHOST_CSV':
+          case 'PROCESS_COMPARISON_CSV': {
             latestRequestIds.set(req.type, req.requestId);
             // A trip sent before the catalog arrives still gets its car; if loading fails or takes
             // too long it goes on without one
@@ -457,6 +474,7 @@ if (workerScope) {
               if (req.requestId !== latestRequestIds.get(req.type)) return;
             }
             if (req.type === 'PROCESS_GHOST_CSV') handleProcessGhost(req);
+            else if (req.type === 'PROCESS_COMPARISON_CSV') handleProcessComparison(req);
             else handleProcessPrimary(req);
             break;
           }

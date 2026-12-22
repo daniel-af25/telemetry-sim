@@ -70,11 +70,21 @@ export interface ProcessGhostCsvRequest {
   options?: WorkerPipelineOptions;
 }
 
+/** One of the trips of a comparison. They are sent one after the other. */
+export interface ProcessComparisonCsvRequest {
+  type: 'PROCESS_COMPARISON_CSV';
+  requestId: string;
+  csvText: string;
+  vehicleId?: number;
+  options?: WorkerPipelineOptions;
+}
+
 export type WorkerRequest =
   | LoadCatalogRequest
   | SearchVehiclesRequest
   | ProcessPrimaryCsvRequest
-  | ProcessGhostCsvRequest;
+  | ProcessGhostCsvRequest
+  | ProcessComparisonCsvRequest;
 
 // ---------------------------------------------------------------------------
 // Responses (Worker -> Main Thread)
@@ -138,6 +148,17 @@ export interface ProcessedGhostResponse {
   payload: ProcessedGhostPayload;
 }
 
+export type ProcessedComparisonPayload = Omit<
+  ProcessedTrackPayload,
+  'extraChannels' | 'extraChannelSeries' | 'metadata' | 'origin' | 'profile' | 'scalingFactor'
+>;
+
+export interface ProcessedComparisonResponse {
+  type: 'PROCESSED_COMPARISON';
+  requestId: string;
+  payload: ProcessedComparisonPayload;
+}
+
 export interface ErrorResponse {
   type: 'ERROR';
   requestId: string;
@@ -151,4 +172,5 @@ export type WorkerResponse =
   | ProgressResponse
   | ProcessedTrackResponse
   | ProcessedGhostResponse
+  | ProcessedComparisonResponse
   | ErrorResponse;
