@@ -67,6 +67,16 @@ Grades compare drivers and cars, so the values of two cars are never mixed.
 
 ---
 
+## Incidents and Grades
+
+- **Scoring version:** every grade carries the version of the rules behind it, **v2.3**, shown in the summary card, the HUD, the video overlay and the command line. Grades of different versions are never compared, including LABSIS v2.2 grades.
+- **Provisional:** grades are marked *provisória* until the thresholds are validated with labelled drives.
+- **Bumps:** a vertical deviation over 0.80 g with a pitch rate over 18 °/s above 35 km/h. Pitch is the `gyro_x` channel and roll is `gyro_y`; their bias is removed only when raw recalibration has a stationary tare. A sample that also exceeds the friction envelope counts as that manoeuvre, not as a bump. Current firmware averages 40 readings per row, which hides most bumps.
+- **One incident per event:** an event that starts at most 1.0 s after the last one joins it, keeping the most severe; a recording gap always separates them. Times keep the fraction of a second, and only the label is rounded.
+- **On the map:** an incident without a GPS fix is pinned on the reconstructed trajectory. A trip without any fix has no pins.
+
+---
+
 ## 3D Car Models
 
 The car on the map is a `.glb` model, chosen in this order:
@@ -226,6 +236,7 @@ src/
 │   ├── labOverlay.ts            # Full-viewport Lab 2D/3D orchestrator synced with AppStore & Clock
 │   ├── videoRecorder.ts         # Native 30 FPS WebM video recorder with HUD watermark
 │   ├── vehicleSources.ts        # Where each vehicle value came from, for the side panel
+│   ├── gradeLabel.ts            # Scoring version and provisional mark shown next to a grade
 │   └── controlsBar.ts           # Top HUD bar, What-If panel, 25k autocomplete, timeline & 3D legend
 ├── main.ts                      # Application bootstrap wiring Worker, Store, Clock, Map, 3D, HUD & Lab
 └── style.css                    # Dark Motorsport Telemetry glassmorphic UI theme
@@ -234,7 +245,7 @@ test/
 ├── fixtures/                    # 5 Hz synthetic trip generator & catalog fixture
 ├── integration/pipeline.test.ts # End-to-end & 5 Hz regression tests
 ├── unit/schema6Export.test.ts   # # schema=6 40-column SI & origin translation tests
-├── ui/                          # 9 UI & lab math test suites
+├── ui/                          # 12 UI & lab math test suites
 └── *.test.ts                    # 11 core physics, kinematics & SoA test suites
 ```
 

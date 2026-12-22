@@ -757,6 +757,11 @@ body,
   color: var(--text-primary);
 }
 
+.summary-card__note {
+  font-size: 9px;
+  color: var(--text-muted);
+}
+
 .alert-banner {
   padding: 7px 9px;
   border-radius: var(--radius-sm);
@@ -1446,6 +1451,25 @@ body,
   color: var(--accent-emerald);
   font-size: 10px;
   font-weight: 800;
+  white-space: nowrap;
+}
+
+/* The grade and its scoring version wrap together, under the title, in a narrow column */
+.hud-col--pillars .hud-col__header {
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
+
+.hud-score {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: auto;
+}
+
+.hud-score-version {
+  font-size: 9px;
+  color: var(--text-muted);
   white-space: nowrap;
 }
 
