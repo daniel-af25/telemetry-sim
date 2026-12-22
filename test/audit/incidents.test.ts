@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest';
 import type { CalibrationMode } from '../../src/core/calibration.ts';
 import { runTelemetryPipeline } from '../../src/core/pipeline.ts';
 import { processCsvToTrack } from '../../src/workers/telemetry.worker.ts';
-import { BASE_MS, knownDefect, labsisCsv, type LabsisRow } from './helpers.ts';
+import { BASE_MS, labsisCsv, type LabsisRow } from './helpers.ts';
 
 const MODES: readonly CalibrationMode[] = ['use_csv_compensated', 'recalibrate_raw'];
 const HARD_BRAKING: LabsisRow = { accel_y_raw_g: -0.8, accel_lon_comp_g: -0.8 };
@@ -106,7 +106,7 @@ describe('A-15 incident time and clustering', () => {
 });
 
 describe('A-21 incidents inside a tunnel can be shown on the map', () => {
-  knownDefect('gives the incident the reconstructed position', () => {
+  it('gives the incident the reconstructed position', () => {
     const csv = labsisCsv(60, (i) => ({
       lat: i >= 20 && i < 40 ? '' : (41.17 + i * 0.000025).toFixed(7),
       lon: i >= 20 && i < 40 ? '' : -8.55,
@@ -116,6 +116,45 @@ describe('A-21 incidents inside a tunnel can be shown on the map', () => {
     expect(incidents).toHaveLength(1);
     expect(incidents[0]!.lat).not.toBeNull();
     expect(incidents[0]!.lat!).toBeCloseTo(41.17 + 30 * 0.000025, 4);
+  });
+
+  /** A northbound trip that has a fix only where `hasFix` says so, braking hard on one row. */
+  const tripWithBraking = (brakingRow: number, hasFix: (i: number) => boolean) =>
+    processCsvToTrack(
+      labsisCsv(60, (i) => ({
+        lat: hasFix(i) ? (41.17 + i * 0.000025).toFixed(7) : '',
+        lon: hasFix(i) ? -8.55 : '',
+        ...(i === brakingRow ? HARD_BRAKING : {}),
+      })),
+      undefined,
+      undefined,
+    )!.incidents[0]!;
+
+  const outsideTunnel = (i: number) => i < 20 || i >= 40;
+
+  for (const [where, row] of [['first', 20], ['last', 39]] as const) {
+    it(`places an incident on the ${where} row of a tunnel`, () => {
+      const incident = tripWithBraking(row, outsideTunnel);
+      expect(incident.lat!).toBeCloseTo(41.17 + row * 0.000025, 4);
+      expect(incident.lon!).toBeCloseTo(-8.55, 4);
+    });
+  }
+
+  it('places an incident in a tunnel the trip ends in', () => {
+    const incident = tripWithBraking(50, (i) => i < 40);
+    expect(incident.lat!).toBeCloseTo(41.17 + 50 * 0.000025, 4);
+  });
+
+  it('keeps the measured position of an incident with a fix', () => {
+    const incident = tripWithBraking(40, outsideTunnel);
+    expect(incident.lat).toBe(Number((41.17 + 40 * 0.000025).toFixed(7)));
+    expect(incident.lon).toBe(-8.55);
+  });
+
+  it('gives no position to an incident of a trip without any fix', () => {
+    const incident = tripWithBraking(30, () => false);
+    expect(incident.lat).toBeNull();
+    expect(incident.lon).toBeNull();
   });
 });
 

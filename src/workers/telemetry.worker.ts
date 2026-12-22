@@ -11,9 +11,9 @@
  *   npm run typecheck && npm run build
  */
 import { computeKammIndex } from '../core/kamm.ts';
-import { reconstructKinematics } from '../core/kinematics.ts';
+import { reconstructKinematics, type KinematicPoint } from '../core/kinematics.ts';
 import { runTelemetryPipeline, type PipelineOptions } from '../core/pipeline.ts';
-import { evaluateIncidentSlip } from '../core/scoring.ts';
+import { evaluateIncidentSlip, type Incident } from '../core/scoring.ts';
 import {
   getTransferables,
   packToSoA,
@@ -122,6 +122,21 @@ export function searchCatalogIndex(
 }
 
 /**
+ * Gives an incident without a GPS fix the reconstructed position of its sample. A measured
+ * position is kept, and a trip without a single fix has no place on the map to give.
+ */
+function placeIncidents(incidents: Incident[], points: readonly KinematicPoint[]): Incident[] {
+  if (!points.some((p) => p.gpsValid)) return incidents;
+
+  const reconstructed = new Map(points.filter((p) => !p.gpsValid).map((p) => [p.elapsedSec, p]));
+  return incidents.map((inc) => {
+    if (inc.lat !== null && inc.lon !== null) return inc;
+    const point = reconstructed.get(inc.elapsedSec);
+    return point ? { ...inc, lat: point.lat, lon: point.lon } : inc;
+  });
+}
+
+/**
  * Runs the full headless pipeline (`pipeline.ts` + `kinematics.ts` + `packToSoA`),
  * reporting progress stages and checking cancellation cooperatively.
  */
@@ -212,7 +227,7 @@ export function processCsvToTrack(
     vehicleSpecs: pipeline.vehicleSpecs,
     kammLimits: pipeline.kammLimits,
     calibrationStats: pipeline.calibrationStats,
-    incidents: pipeline.incidents,
+    incidents: placeIncidents(pipeline.incidents, kinematics.points),
     pillars: pipeline.pillars,
     summary: pipeline.summary,
   };
