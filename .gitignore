@@ -62,3 +62,8 @@ ehthumbs.db
 !README.md
 !GUIA_GIT_WORKFLOW.md
 
+
+# ==============================================================================
+# MODELOS 3D PRIVADOS (com marcas): só neste computador, nunca no repositório
+# ==============================================================================
+local-models/
