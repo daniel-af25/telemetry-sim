@@ -15,9 +15,17 @@
  *   - Braking (-ax): front > static; pitchRad > 0 (+ nose down)
  *   - Block C: w_u = clamp((u - 0.3) / 1.2, 0, 1); steerRad = clamp(atan(L * omegaZ * w_u / max(u, 1.0)), -maxSteerRad, +maxSteerRad)
  */
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { computeLoadTransfer } from '../src/core/loadTransfer.ts';
 import type { VehicleSpecs } from '../src/core/types.ts';
+import {
+  decodeVehicleIndex,
+  vehicleSummaryToEntry,
+  type VehicleIndexFile,
+} from '../src/core/vehicleIndex.ts';
+import { resolveVehicleSpecs, type VehicleSpecsOverrides } from '../src/core/vehicleSpecs.ts';
 
 const G = 9.80665;
 
@@ -128,5 +136,62 @@ describe('loadTransfer — direção cinemática Bloco C (rampa w_u, max(u,1), c
     expect(sumFx).toBeCloseTo(mockCar.grossMassKg * ax, 1);
     expect(sumFy).toBeCloseTo(mockCar.grossMassKg * ay, 1);
     expect(Number.isFinite(res.yawMoment)).toBe(true);
+  });
+});
+
+describe('body lean by type of car (issue #80)', () => {
+  /** Degrees of roll and pitch at 1 g. */
+  const lean = (bodyStyle: string, overrides?: VehicleSpecsOverrides) => {
+    const specs = resolveVehicleSpecs({ body_style: bodyStyle }, null, overrides);
+    const { rollRad, pitchRad } = computeLoadTransfer(-G, G, 20, 0, specs);
+    return { roll: (rollRad * 180) / Math.PI, pitch: (pitchRad * 180) / Math.PI };
+  };
+  const suv = lean('SUV (Sports Utility Vehicle)');
+  const coupe = lean('Coupé (two-door)');
+
+  it('leans an SUV or a van more than a hatchback, and that more than a coupé', () => {
+    const hatchback = lean('Hatchback');
+    const van = lean('Van');
+    for (const angle of ['roll', 'pitch'] as const) {
+      expect(suv[angle]).toBeGreaterThan(hatchback[angle]);
+      expect(van[angle]).toBeGreaterThan(hatchback[angle]);
+      expect(hatchback[angle]).toBeGreaterThan(coupe[angle]);
+    }
+  });
+
+  it('stays within published roll values, with less pitch than roll', () => {
+    expect(coupe.roll).toBeGreaterThanOrEqual(3);
+    expect(coupe.roll).toBeLessThanOrEqual(4);
+    expect(suv.roll).toBeGreaterThanOrEqual(7);
+    expect(suv.roll).toBeLessThanOrEqual(8);
+    for (const car of [suv, coupe]) expect(car.pitch).toBeLessThan(car.roll / 2);
+  });
+
+  it('follows the dimensions of the car', () => {
+    const style = 'Hatchback';
+    expect(lean(style, { cgHeight: 0.6 }).roll).toBeGreaterThan(lean(style).roll);
+    expect(lean(style, { trackF: 1.7, trackR: 1.7 }).roll).toBeLessThan(lean(style).roll);
+    expect(lean(style, { wheelbaseL: 3 }).pitch).toBeLessThan(lean(style).pitch);
+    expect(lean(style, { wheelbaseL: 3 }).roll).toBeCloseTo(lean(style).roll);
+  });
+
+  it('leaves the wheel loads of the whole catalog as they were before it', () => {
+    const file = readFileSync(resolve('public/data/vehicles.index.json'), 'utf-8');
+    const cars = decodeVehicleIndex(JSON.parse(file) as VehicleIndexFile);
+    const total = { fzFL: 0, fzFR: 0, fzRL: 0, fzRR: 0 };
+    for (const car of cars) {
+      const specs = resolveVehicleSpecs(vehicleSummaryToEntry(car));
+      for (const [ax, ay] of [[-6, 3], [2, -7]] as const) {
+        const loads = computeLoadTransfer(ax, ay, 15, 0.2, specs);
+        for (const id of ['fzFL', 'fzFR', 'fzRL', 'fzRR'] as const) total[id] += loads[id];
+      }
+    }
+
+    // Sums over the catalog of the code before issue #80. A new catalog changes them too
+    expect(cars).toHaveLength(25374);
+    expect(total.fzFL).toBeCloseTo(271273484.863, 2);
+    expect(total.fzFR).toBeCloseTo(206169524.311, 2);
+    expect(total.fzRL).toBeCloseTo(175849700.789, 2);
+    expect(total.fzRR).toBeCloseTo(126791385.862, 2);
   });
 });

@@ -88,6 +88,8 @@ interface EstimatedGeometry {
   frontWeightRatio: number;
   frontRollShare: number;
   maxSteerRad: number;
+  /** Degrees of body roll per g of lateral acceleration. */
+  rollDegPerG: number;
 }
 
 interface PickupClass {
@@ -119,6 +121,15 @@ const OTHER_PICKUP: PickupClass = {
   trackR: 1.66,
   frontWeightRatio: 0.58,
 };
+
+/**
+ * Typical roll of the body in degrees per g. Published ranges are 2 to 4 for sports cars, 3 to 6 for
+ * most passenger cars and 4 to 8 for SUVs (OptimumG, "Bar Talk", table 1), and 3.0 for a Corvette,
+ * 4.2 for a Camaro Z-28, 5 to 7 for sedans and 7.5 to 8.5 for soft family cars (Milliken & Milliken,
+ * "Race Car Vehicle Dynamics", as quoted in IJERT 14(4), 2021, table 2). No source was found for
+ * vans and pickups: they are taken as at least as soft as an SUV.
+ */
+const ROLL_DEG_PER_G = { sports: 3.5, passenger: 5, small: 5.5, suv: 7, pickup: 7, van: 7.5 };
 
 const DEFAULT_CURB_MASS_KG = 1400;
 const DEFAULT_PAYLOAD_KG = 75;
@@ -174,6 +185,7 @@ export function estimateVehicleGeometry(
   let trackR = 1.55;
   let cgHeight = 0.54;
   let maxSteerRad = 0.60;
+  let rollDegPerG = ROLL_DEG_PER_G.passenger;
 
   // Before every other rule: pickup segments also say "small" or "compact", and some trucks
   // carry an SUV segment
@@ -186,6 +198,7 @@ export function estimateVehicleGeometry(
     ({ wheelbaseL, trackF, trackR } = pickup);
     cgHeight = 0.72;
     maxSteerRad = 0.62;
+    rollDegPerG = ROLL_DEG_PER_G.pickup;
   } else if (
     body.includes('suv') ||
     seg.includes('suv') ||
@@ -198,12 +211,14 @@ export function estimateVehicleGeometry(
     trackR = 1.62;
     cgHeight = 0.66;
     maxSteerRad = 0.60;
+    rollDegPerG = ROLL_DEG_PER_G.suv;
   } else if (body.includes('van') || body.includes('mpv') || seg.includes('van')) {
     wheelbaseL = 3.05;
     trackF = 1.66;
     trackR = 1.66;
     cgHeight = 0.72;
     maxSteerRad = 0.62;
+    rollDegPerG = ROLL_DEG_PER_G.van;
   } else if (
     body.includes('coup') ||
     body.includes('roadster') ||
@@ -217,6 +232,7 @@ export function estimateVehicleGeometry(
     trackR = 1.58;
     cgHeight = 0.46;
     maxSteerRad = 0.56;
+    rollDegPerG = ROLL_DEG_PER_G.sports;
   } else if (
     seg.includes('small') ||
     seg.includes('mini') ||
@@ -228,6 +244,7 @@ export function estimateVehicleGeometry(
     trackR = 1.47;
     cgHeight = 0.52;
     maxSteerRad = 0.62;
+    rollDegPerG = ROLL_DEG_PER_G.small;
   } else if (
     body.includes('sedan') ||
     body.includes('saloon') ||
@@ -276,7 +293,29 @@ export function estimateVehicleGeometry(
     frontWeightRatio,
     frontRollShare,
     maxSteerRad,
+    rollDegPerG,
   };
+}
+
+/**
+ * Estimates how much the body leans per g, only for display.
+ *
+ * Roll starts from the typical value of the body type and follows the car's own dimensions: the
+ * moment grows with the height of the center of gravity, and the springs resist with the square of
+ * their distance. Pitch is the same body on the same springs over the wheelbase instead of the
+ * track, taking anti-dive geometry to help as much as anti-roll bars do in a corner.
+ */
+export function estimateBodyLean(
+  geometry: Pick<VehicleSpecs, 'wheelbaseL' | 'trackF' | 'trackR' | 'cgHeight'>,
+  typical: EstimatedGeometry,
+): { rollRadPerG: number; pitchRadPerG: number } {
+  const track = (geometry.trackF + geometry.trackR) / 2;
+  const typicalTrack = (typical.trackF + typical.trackR) / 2;
+  const rollRadPerG =
+    ((typical.rollDegPerG * Math.PI) / 180) *
+    (geometry.cgHeight / typical.cgHeight) *
+    (typicalTrack / track) ** 2;
+  return { rollRadPerG, pitchRadPerG: rollRadPerG * (track / geometry.wheelbaseL) ** 2 };
 }
 
 /**
@@ -347,6 +386,13 @@ export function resolveVehicleSpecs(
 
   const estimated = estimateVehicleGeometry(car?.segment, car?.body_style, car?.drivetrain);
 
+  const geometry = {
+    wheelbaseL: toPositiveNumber(overrides?.wheelbaseL) ?? estimated.wheelbaseL,
+    trackF: toPositiveNumber(overrides?.trackF) ?? estimated.trackF,
+    trackR: toPositiveNumber(overrides?.trackR) ?? estimated.trackR,
+    cgHeight: toPositiveNumber(overrides?.cgHeight) ?? estimated.cgHeight,
+  };
+
   const hasMeasuredGeometry =
     toPositiveNumber(overrides?.wheelbaseL) !== undefined ||
     toPositiveNumber(overrides?.trackF) !== undefined ||
@@ -412,10 +458,8 @@ export function resolveVehicleSpecs(
     curbMassKg,
     payloadKg,
     powerHp: power.value,
-    wheelbaseL: toPositiveNumber(overrides?.wheelbaseL) ?? estimated.wheelbaseL,
-    trackF: toPositiveNumber(overrides?.trackF) ?? estimated.trackF,
-    trackR: toPositiveNumber(overrides?.trackR) ?? estimated.trackR,
-    cgHeight: toPositiveNumber(overrides?.cgHeight) ?? estimated.cgHeight,
+    ...geometry,
+    ...estimateBodyLean(geometry, estimated),
     frontWeightRatio:
       toPositiveNumber(overrides?.frontWeightRatio) ?? estimated.frontWeightRatio,
     frontRollShare:
