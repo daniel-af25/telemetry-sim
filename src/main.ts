@@ -33,7 +33,8 @@ import { createHudCanvas } from './ui/hudCanvas.ts';
 import { createLabOverlay } from './ui/labOverlay.ts';
 import { createMapView, type BasemapMode } from './ui/mapView.ts';
 import { buildHighlight, createQualityHighlight, stretchBounds } from './ui/qualityHighlight.ts';
-import { createSavedTrips } from './ui/savedTrips.ts';
+import { createReportView } from './ui/reportView.ts';
+import { createSavedTrips, findRecordedAtMs } from './ui/savedTrips.ts';
 import { createSessionsPanel } from './ui/sessionsPanel.ts';
 import { createTerrainHeights, mayRequestTerrain } from './ui/terrainHeights.ts';
 import { createThreeVehicleLayer, placeCarOnTop } from './ui/threeLayer.ts';
@@ -541,6 +542,10 @@ const dataQualityPanel = createDataQualityPanel({
 controls.addSection(dataQualityPanel.section);
 store.subscribe((state) => dataQualityPanel.syncState(state));
 
+// 5h. Report of the trip on screen, to print or share
+const reportView = createReportView(appRoot);
+controls.addSection(reportView.section);
+
 // Single 60 FPS hot path driven by master PlaybackClock
 clock.onTick((tSec, frame) => {
   const rawDt = tSec - lastTickSec;
@@ -656,6 +661,22 @@ function applyPrimaryTrack(
 
   ghostCar.mainTripShown(payload.track, { isNew: newTrip !== null, calibrationMode });
   savedTrips.mainTripShown(payload, accepted);
+  reportView.mainTripShown(
+    {
+      track,
+      incidents: payload.incidents,
+      pillars: payload.pillars,
+      summary: payload.summary,
+      dataQuality: payload.dataQuality,
+      kammLimits: payload.kammLimits,
+      vehicleSpecs: payload.vehicleSpecs,
+      driverName: payload.sessionVehicleMeta?.driver ?? null,
+      // Every change of it starts another request, so it is the one of this answer
+      tripMode: store.getState().tripMode,
+      recordedAtMs: findRecordedAtMs(accepted.csvText),
+    },
+    { isNew: newTrip !== null },
+  );
   clock.seek(newTrip ? 0 : clock.getTimeSec());
 }
 
