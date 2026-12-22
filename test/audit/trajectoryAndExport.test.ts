@@ -9,7 +9,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { processCsvToTrack } from '../../src/workers/telemetry.worker.ts';
-import { BASE_MS, knownDefect, labsisCsv, type LabsisRow } from './helpers.ts';
+import { BASE_MS, labsisCsv, type LabsisRow } from './helpers.ts';
 
 const METERS_PER_DEG_LAT = 111_057; // WGS84 meridian at 41°N
 
@@ -25,12 +25,12 @@ describe('A-16 one definition of distance', () => {
     expect(Math.abs(trackM - summaryM)).toBeLessThan(2);
   });
 
-  knownDefect('summary and track agree across a 10 s recording gap', () => {
+  it('summary and track agree across a 10 s recording gap', () => {
     const { trackM, summaryM } = distances(2, (i) => ({ lat: 41.17 + i * 0.001, timestamp_ms: BASE_MS + i * 10_000 }));
     expect(Math.abs(trackM - summaryM)).toBeLessThan(2);
   });
 
-  knownDefect('summary and track both reject an impossible GPS jump', () => {
+  it('summary and track both reject an impossible GPS jump', () => {
     // One fix 4.2 km away, then back on the route
     const { trackM, summaryM } = distances(20, (i) => ({
       lat: 41.17 + (i * 2) / METERS_PER_DEG_LAT + (i === 10 ? 0.038 : 0),
@@ -39,7 +39,7 @@ describe('A-16 one definition of distance', () => {
     expect(Math.abs(trackM - summaryM)).toBeLessThan(10);
   });
 
-  knownDefect('keeps the distance driven before the first GPS fix', () => {
+  it('keeps the distance driven before the first GPS fix', () => {
     // 20 s at 36 km/h without a fix (200 m), then a fix heading north
     const { track } = distances(200, (i) => ({
       lat: i < 100 ? '' : 41.17 + ((i - 100) * 2) / METERS_PER_DEG_LAT,
@@ -48,6 +48,99 @@ describe('A-16 one definition of distance', () => {
     }));
     expect(track.distM[100]!).toBeGreaterThan(180);
     expect(track.distM[100]!).toBeLessThan(220);
+  });
+});
+
+describe('A-16 jumps, gaps and unobserved distance', () => {
+  /** A drive due north at 36 km/h: 2 m per row. */
+  const north = (i: number) => 41.17 + (i * 2) / METERS_PER_DEG_LAT;
+  const drive = (i: number): LabsisRow => ({ lat: north(i), speed_kmh: 36 });
+  const FAR = 0.038; // 4.2 km of latitude
+
+  function run(count: number, rowAt: (i: number) => LabsisRow) {
+    const { trackM, summaryM, track } = distances(count, rowAt);
+    expect(Math.abs(trackM - summaryM)).toBeLessThan(0.01);
+    const lat = Array.from(track.lat);
+    return { distanceM: summaryM, track, minLat: Math.min(...lat), maxLat: Math.max(...lat) };
+  }
+
+  it('rejects a wrong first fix instead of the route after it', () => {
+    const r = run(20, (i) => ({ ...drive(i), ...(i === 0 ? { lat: north(i) + FAR } : {}) }));
+    expect(r.distanceM).toBeCloseTo(38, 0);
+    expect(r.maxLat).toBeLessThan(north(20));
+    expect(r.minLat).toBeGreaterThan(north(-1));
+  });
+
+  it('rejects two impossible fixes in a row', () => {
+    const r = run(20, (i) => ({ ...drive(i), ...(i === 10 || i === 11 ? { lat: north(i) + FAR } : {}) }));
+    expect(r.distanceM).toBeCloseTo(38, 0);
+    expect(r.maxLat).toBeLessThan(north(20));
+  });
+
+  it.each([
+    ['after', 10],
+    ['before', 9],
+  ])('rejects a jump just %s a recording gap, although the gap alone could explain it', (_, bad) => {
+    const r = run(20, (i) => ({
+      ...drive(i),
+      timestamp_ms: BASE_MS + i * 200 + (i >= 10 ? 10_000 : 0),
+      ...(i === bad ? { lat: north(i) + 0.0045 } : {}), // 500 m
+    }));
+    expect(r.distanceM).toBeCloseTo(36, 0); // 19 steps, one of them across the gap
+    expect(r.maxLat).toBeLessThan(north(20));
+  });
+
+  it('keeps the heading through an impossible jump', () => {
+    const { track } = run(20, (i) => ({ ...drive(i), ...(i === 10 ? { lon: -8.5 } : {}) }));
+    for (const yaw of track.yaw) expect(yaw).toBeCloseTo(Math.PI / 2, 2);
+  });
+
+  it('pins an incident on a rejected fix to the route', () => {
+    const csv = labsisCsv(20, (i) => ({
+      ...drive(i),
+      ...(i === 10 ? { lat: north(i) + FAR, accel_lon_comp_g: -0.9 } : {}),
+    }));
+    const [incident] = processCsvToTrack(csv, undefined, undefined)!.incidents;
+    expect(incident!.lat).toBeCloseTo(north(10), 5);
+  });
+
+  it('counts a measured tunnel at the end of a trip in both', () => {
+    const r = run(100, (i) => (i < 50 ? drive(i) : { lat: '', lon: '', speed_kmh: 36 }));
+    expect(r.distanceM).toBeCloseTo(198, 0);
+  });
+
+  it('neither moves nor adds distance on a speed held after the last fix', () => {
+    const r = run(100, (i) => (i < 50 ? drive(i) : { lat: '', lon: '', speed_kmh: 0 }));
+    expect(r.distanceM).toBeCloseTo(98, 0);
+    expect(r.maxLat).toBeCloseTo(north(49), 5);
+  });
+
+  /** 20 s without a fix (200 m), then a drive north from a first fix. */
+  const coldStart = (i: number): LabsisRow =>
+    i < 100 ? { lat: '', lon: '', speed_kmh: 36 } : drive(i - 100);
+
+  it('anchors the path before the first fix and turns it to the first GPS heading', () => {
+    const { track } = run(200, coldStart);
+    expect(track.lat[0]!).toBeCloseTo(north(-100), 5);
+    expect(track.lat[50]!).toBeCloseTo(north(-50), 5);
+    expect(track.lon[0]!).toBeCloseTo(-8.55, 5);
+    expect(track.yaw[0]!).toBeCloseTo(Math.PI / 2, 2);
+  });
+
+  it('takes the position of an incident before the first fix from that path', () => {
+    const csv = labsisCsv(200, (i) => ({ ...coldStart(i), ...(i === 50 ? { accel_lon_comp_g: -0.9 } : {}) }));
+    const [incident] = processCsvToTrack(csv, undefined, undefined)!.incidents;
+    expect(incident!.lat).toBeCloseTo(north(-50), 5);
+    expect(incident!.lon).toBeCloseTo(-8.55, 5);
+  });
+
+  it('adds nothing across a recording gap inside a tunnel', () => {
+    // 1 km further on after the gap, still without a fix
+    const r = run(60, (i) => ({
+      ...(i < 20 ? drive(i) : i < 40 ? { lat: '', lon: '', speed_kmh: 36 } : drive(i + 500)),
+      timestamp_ms: BASE_MS + i * 200 + (i >= 30 ? 60_000 : 0),
+    }));
+    expect(r.distanceM).toBeCloseTo(116, 0); // 59 steps, one of them across the gap
   });
 });
 
