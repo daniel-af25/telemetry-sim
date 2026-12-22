@@ -124,6 +124,32 @@ describe('grade eligibility needs measured speed', () => {
     expect(trailing.totalDistanceKm).toBeCloseTo(measured.totalDistanceKm, 9);
   });
 
+  /** 36 km/h due north with 30 s without a fix, during which the reports pause once. */
+  const outageWithPause = (pauseMs: number) =>
+    runTelemetryPipeline(
+      labsisCsv(400, (i) => ({
+        lat: 41.17 + (i * 2) / 111_057,
+        speed_kmh: 36,
+        ...(i >= 100 && i < 250 ? NO_FIX : {}),
+        timestamp_ms: BASE_MS + i * 200 + (i >= 110 ? pauseMs : 0),
+      })),
+    ).summary;
+
+  it('keeps the distance of an outage with a short report pause in it', () => {
+    const summary = outageWithPause(900); // 1.1 s between two rows, as when only the GPS restarts
+
+    expect(summary.totalDistanceKm * 1000).toBeGreaterThan(785);
+    expect(summary.movingDurationSec).toBeGreaterThan(78);
+  });
+
+  it('control: does not estimate across a real recording gap inside an outage', () => {
+    const summary = outageWithPause(60_000);
+
+    // Only the 250 rows with a speed count
+    expect(summary.totalDistanceKm * 1000).toBeCloseTo(498, 0);
+    expect(summary.movingDurationSec).toBeCloseTo(50, 0);
+  });
+
   it('still grades a trip with many short tunnels', () => {
     const { summary } = runTelemetryPipeline(
       labsisCsv(LONG_TRIP, (i) => (i % 50 >= 30 ? NO_FIX : {})),
