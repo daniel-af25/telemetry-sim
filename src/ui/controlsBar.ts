@@ -81,6 +81,8 @@ export interface ControlsBarCallbacks {
 
 export interface ControlsBarController {
   syncState(state: Readonly<AppState>): void;
+  /** Adds a section to the side panel, below the upload. */
+  addSection(section: HTMLElement): void;
   setSearchResults(results: readonly VehicleSummary[], elapsedMs: number): void;
   setSearchError(message: string): void;
   setProgress(stage: WorkerProgressStage | null, progress: number, message?: string): void;
@@ -1099,6 +1101,7 @@ export function createControlsBar(
 
   return {
     syncState,
+    addSection: (section) => uploadSection.after(section),
     setSearchResults,
     setSearchError,
     setProgress,

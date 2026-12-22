@@ -86,6 +86,43 @@ export interface VehicleRig {
   dispose(): void;
 }
 
+const GHOST_COLOR = new THREE.Color(0xa855f7);
+const GHOST_OPACITY = 0.6;
+
+/**
+ * Makes a car translucent and violet, with copies of its materials: the originals may be shared with
+ * another car. Returns a function that frees the copies.
+ */
+export function applyGhostLook(car: THREE.Object3D): () => void {
+  const copies = new Map<THREE.Material, THREE.Material>();
+  const toGhost = (material: THREE.Material): THREE.Material => {
+    let copy = copies.get(material);
+    if (!copy) {
+      copy = material.clone();
+      copy.transparent = true;
+      copy.opacity = GHOST_OPACITY;
+      // Side by side in the same place, the main car wins instead of flickering
+      copy.polygonOffset = true;
+      copy.polygonOffsetFactor = 2;
+      copy.polygonOffsetUnits = 8;
+      const { color, emissive } = copy as THREE.MeshStandardMaterial;
+      if (color instanceof THREE.Color) color.lerp(GHOST_COLOR, 0.8);
+      // Dark parts would disappear on the dark map
+      if (emissive instanceof THREE.Color) emissive.copy(GHOST_COLOR).multiplyScalar(0.45);
+      copies.set(material, copy);
+    }
+    return copy;
+  };
+  car.traverse((obj) => {
+    if (!(obj instanceof THREE.Mesh)) return;
+    const material = obj.material as THREE.Material | THREE.Material[];
+    obj.material = Array.isArray(material) ? material.map(toGhost) : toGhost(material);
+  });
+  return () => {
+    for (const copy of copies.values()) copy.dispose();
+  };
+}
+
 export const WHEEL_IDS = ['FL', 'FR', 'RL', 'RR'] as const;
 export type WheelId = (typeof WHEEL_IDS)[number];
 

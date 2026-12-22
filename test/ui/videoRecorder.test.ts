@@ -302,3 +302,41 @@ describe('videoRecorder — failures never leave the recorder stuck', () => {
     expect(trackStop).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('videoRecorder — overlay', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('writes the difference to the ghost below the grade, and nothing without a ghost', () => {
+    const fillText = vi.fn();
+    const context = new Proxy({ fillText }, {
+      get: (target, key) => (key === 'fillText' ? target.fillText : () => {}),
+      set: () => true,
+    });
+    const canvas = {
+      getContext: () => context,
+      captureStream: () => ({ getTracks: () => [] }),
+    };
+    vi.stubGlobal('document', { createElement: () => canvas });
+    const record = (overlay: Partial<VideoOverlaySnapshot>): unknown[][] => {
+      fillText.mockClear();
+      const recorder = createTripVideoRecorder({
+        getSourceCanvas: () => ({ width: 1280, height: 720 }) as HTMLCanvasElement,
+        getOverlayData: () => ({ ...makeOverlay(true), ...overlay }),
+        isTypeSupported: () => true,
+        createMediaRecorder: () =>
+          ({ state: 'inactive', start() {}, stop() {} }) as unknown as MediaRecorderLike,
+      });
+      expect(recorder.start()).toBe(true);
+      const calls = [...fillText.mock.calls];
+      recorder.dispose();
+      return calls;
+    };
+
+    const plain = record({ gradeLine: '', ghostLine: '' });
+    const calls = record({ gradeLine: 'NOTA', ghostLine: 'Fantasma 2,3 s à frente' });
+    expect(calls).toHaveLength(plain.length + 2);
+    const [grade, ghost] = calls.slice(-2);
+    expect([grade![0], ghost![0]]).toEqual(['NOTA', 'Fantasma 2,3 s à frente']);
+    expect(ghost![2]).toBe((grade![2] as number) + 20);
+  });
+});

@@ -215,3 +215,59 @@ describe('createVehicleRigFactory', () => {
     expect(freed).toHaveBeenCalledOnce();
   });
 });
+
+describe('ghost look', () => {
+  const materialsOf = (rig: VehicleRig): THREE.Material[] => {
+    const materials: THREE.Material[] = [];
+    rig.getObject3D().traverse((obj) => {
+      if (obj instanceof THREE.Mesh) materials.push(...[obj.material].flat());
+    });
+    return materials;
+  };
+
+  it('makes the ghost translucent and leaves the main car as it was', async () => {
+    const scene = makeModelScene();
+    const shared = (scene.getObjectByName('chassis') as THREE.Mesh)
+      .material as THREE.MeshStandardMaterial;
+    const color = shared.color.getHex();
+    const { factory } = makeFactory({ loadScene: async () => scene });
+
+    const main = show(factory).rig;
+    const ghost = factory(car('Van'), undefined, { ghost: true });
+    for (const material of materialsOf(ghost)) expect(material.transparent).toBe(true);
+    ghost.updatePose(makeFrame(), car('Van'));
+    await settle();
+
+    expect(hasModel(ghost)).toBe(true);
+    for (const material of materialsOf(ghost)) {
+      expect(material.transparent).toBe(true);
+      expect(material.opacity).toBeLessThan(0.9);
+    }
+    expect(materialsOf(main)).toContain(shared);
+    expect(materialsOf(ghost)).not.toContain(shared);
+    expect(shared).toMatchObject({ transparent: false, opacity: 1 });
+    expect(shared.color.getHex()).toBe(color);
+  });
+
+  it('frees only what is its own', async () => {
+    const scene = makeModelScene();
+    const chassis = scene.getObjectByName('chassis') as THREE.Mesh;
+    const freedShared = vi.fn();
+    chassis.geometry.addEventListener('dispose', freedShared);
+    (chassis.material as THREE.Material).addEventListener('dispose', freedShared);
+    const { factory } = makeFactory({ loadScene: async () => scene });
+
+    const main = show(factory).rig;
+    const ghost = factory(car('Van'), undefined, { ghost: true });
+    ghost.updatePose(makeFrame(), car('Van'));
+    await settle();
+
+    const own = materialsOf(ghost).find((m) => m instanceof THREE.MeshStandardMaterial)!;
+    const freedOwn = vi.fn();
+    own.addEventListener('dispose', freedOwn);
+    ghost.dispose();
+    expect(freedOwn).toHaveBeenCalledOnce();
+    main.dispose();
+    expect(freedShared).not.toHaveBeenCalled();
+  });
+});

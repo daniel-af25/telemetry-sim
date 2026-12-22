@@ -1,6 +1,7 @@
 /**
  * Keeps track of which trip is on screen, which file is still being checked, and which request the
  * worker is answering, so that a late or unrelated answer never changes the state of another one.
+ * The ghost, a second trip compared with the main one, has requests of its own under the same rules.
  *
  * Tests:
  *   npx vitest run test/ui/tripRequests.test.ts
@@ -138,6 +139,105 @@ export function createTripRequests(getSettings: () => GradingSettings): TripRequ
       return {
         regrade: refusedFile && shownCsvText !== null && settingsKey() !== shownSettings,
       };
+    },
+
+    abort,
+  };
+}
+
+export interface GhostRequest extends GradingSettings {
+  csvText: string;
+}
+
+export interface GhostRequests {
+  /** A file replaces the ghost on screen only once the worker accepts it. */
+  openFile(csvText: string, fileName: string): void;
+  /** The main trip has other positions now, so the ghost must be compared with it again. */
+  mainTripChanged(): void;
+  /**
+   * What to send to the worker, which replaces the previous request, or `null` when there is no
+   * ghost, no main trip, or nothing that the ghost on screen or the active request lacks.
+   */
+  start(requestId: string): GhostRequest | null;
+  isActive(requestId: string): boolean;
+  /** `null` when the answer is not for the active request. */
+  accept(requestId: string): { fileName: string; isNew: boolean } | null;
+  /**
+   * `null` when the error is not from the active request. `removed`: it was about the ghost on
+   * screen, which is gone. Otherwise a new file was refused, and the ghost on screen stays.
+   */
+  refuse(requestId: string): { removed: boolean } | null;
+  remove(): void;
+  /** Gives up on the active request and its file. */
+  abort(): void;
+}
+
+interface GhostFile {
+  csvText: string;
+  fileName: string;
+}
+
+export function createGhostRequests(getSettings: () => GradingSettings): GhostRequests {
+  let shown: GhostFile | null = null;
+  let pending: GhostFile | null = null;
+  /** Counts the main trips. 0: none yet. */
+  let mainTrip = 0;
+  let active: { requestId: string; key: string } | null = null;
+  /** What the ghost on screen was graded and compared with. */
+  let shownKey = '';
+
+  function currentKey(): string {
+    const { tripMode, surfaceGrip, calibrationMode } = getSettings();
+    return JSON.stringify([mainTrip, tripMode, surfaceGrip, calibrationMode]);
+  }
+
+  function abort(): void {
+    active = null;
+    pending = null;
+  }
+
+  return {
+    openFile(csvText, fileName) {
+      pending = { csvText, fileName };
+      active = null;
+    },
+
+    mainTripChanged() {
+      mainTrip += 1;
+    },
+
+    start(requestId) {
+      const file = pending ?? shown;
+      if (!file || mainTrip === 0) return null;
+      const key = currentKey();
+      if (active ? active.key === key : !pending && shownKey === key) return null;
+      active = { requestId, key };
+      const { tripMode, surfaceGrip, calibrationMode } = getSettings();
+      return { csvText: file.csvText, tripMode, surfaceGrip, calibrationMode };
+    },
+
+    isActive: (requestId) => requestId === active?.requestId,
+
+    accept(requestId) {
+      if (!active || requestId !== active.requestId) return null;
+      const isNew = pending !== null;
+      shown = pending ?? shown;
+      shownKey = active.key;
+      abort();
+      return shown && { fileName: shown.fileName, isNew };
+    },
+
+    refuse(requestId) {
+      if (!active || requestId !== active.requestId) return null;
+      const removed = pending === null;
+      if (removed) shown = null;
+      abort();
+      return { removed };
+    },
+
+    remove() {
+      shown = null;
+      abort();
     },
 
     abort,
