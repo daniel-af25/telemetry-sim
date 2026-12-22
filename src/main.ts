@@ -24,6 +24,7 @@ import {
   createBlackboxPanel,
   type BlackboxPanelController,
 } from './ui/blackboxPanel.ts';
+import { createCarLookPanel, loadCarLook, saveCarLook } from './ui/carLookPanel.ts';
 import { createComparisonPanel } from './ui/comparisonPanel.ts';
 import { createControlsBar } from './ui/controlsBar.ts';
 import { createDataQualityPanel } from './ui/dataQualityPanel.ts';
@@ -86,8 +87,10 @@ const rigFactory = createVehicleRigFactory({
     ? { localModelsUrl: `${import.meta.env.BASE_URL}local-models/` }
     : {}),
 });
+const initialLook = loadCarLook(() => localStorage);
 const threeLayer = createThreeVehicleLayer({
   initialSpecs: defaultVehicleSpecs,
+  initialLook,
   rigFactory,
   initialCameraMode: store.getState().cameraMode,
   initial3D: store.getState().is3D,
@@ -481,6 +484,16 @@ const labOverlay = createLabOverlay({
   },
 });
 
+// Paint color, shadow and reflections of the main car
+const carLookPanel = createCarLookPanel({
+  initial: initialLook,
+  onChange(look) {
+    saveCarLook(() => localStorage, look);
+    threeLayer.setLook(look);
+  },
+});
+controls.addSection(carLookPanel.section);
+
 // 5e. Ghost: a second trip on the same road
 const ghostPanel = createGhostPanel({
   onFile: (csvText, fileName) => {
@@ -591,7 +604,7 @@ const dataQualityPanel = createDataQualityPanel({
 controls.addSection(dataQualityPanel.section);
 store.subscribe((state) => dataQualityPanel.syncState(state));
 
-// 5h. Report of the trip on screen, to print or share
+// 5i. Report of the trip on screen, to print or share
 const reportView = createReportView(appRoot);
 controls.addSection(reportView.section);
 

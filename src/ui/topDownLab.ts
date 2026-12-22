@@ -13,6 +13,7 @@ import type { SampleFrame } from '../core/interpolator.ts';
 import { TRACK_FLAG, type TelemetryTrackSoA } from '../core/soa.ts';
 import type { KammLimits } from '../core/types.ts';
 import type { ResolvedVehicleSpecs } from '../core/vehicleSpecs.ts';
+import { formatLean } from './bodyLean.ts';
 import {
   BODY_WIDTH_MARGIN_M,
   computeLabFrameDynamics,
@@ -484,7 +485,7 @@ export function createTopDownLab(options: TopDownLabOptions): TopDownLabControll
 
     const speedKmh = frame.speedMs * 3.6;
     const ayG = frame.ay / GRAVITY_MS2;
-    mainMeta.textContent = `t=${tSec.toFixed(2)}s · ${speedKmh.toFixed(1)} km/h · ay ${ayG >= 0 ? '+' : ''}${ayG.toFixed(2)}G`;
+    mainMeta.textContent = `t=${tSec.toFixed(2)}s · ${speedKmh.toFixed(1)} km/h · ay ${ayG >= 0 ? '+' : ''}${ayG.toFixed(2)}G · ${formatLean(frame)}`;
 
     // World-to-screen mapping (+X right, +Y up)
     let centerX = frame.x;

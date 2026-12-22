@@ -19,8 +19,8 @@
  *     (each wheel center at z == tireRadiusM).
  *   - Longitudinal axle distance == wheelbaseL; front track == trackF; rear track == trackR.
  *   - steerRad > 0 (left turn) => knuckle_FL/FR.rotation.z == +steerRad (CCW around +Z).
- *   - rollRad > 0 (+ right side down) => chassis.rotation.x == +rollRad * exaggerate.
- *   - pitchRad > 0 (+ nose down) => chassis.rotation.y == +pitchRad * exaggerate.
+ *   - rollRad > 0 (+ right side down) => chassis.rotation.x == +rollRad * exaggerate (limited when large, see bodyLean.test.ts).
+ *   - pitchRad > 0 (+ nose down) => chassis.rotation.y == +pitchRad * exaggerate (same limit).
  *   - Wheel spin integrates Δθ = (speedMs / tireRadiusM) * dtSec.
  */
 import * as THREE from 'three';
@@ -127,8 +127,8 @@ describe('vehicleRig — assentamento z=0, dimensões reais e sinais ISO 8855', 
     const frame = makeFrame({
       speedMs: 10.0,
       steerRad: 0.25, // left turn (+Z CCW)
-      rollRad: 0.04, // + right side down
-      pitchRad: 0.03, // + nose down (braking)
+      rollRad: 0.008, // + right side down
+      pitchRad: 0.003, // + nose down (braking)
     });
 
     rig.updatePose(frame, SPECS, { dtSec: 0.5, exaggerate: 4.0 });
@@ -139,8 +139,8 @@ describe('vehicleRig — assentamento z=0, dimensões reais e sinais ISO 8855', 
 
     expect(knuckleFL?.rotation.z).toBeCloseTo(0.25, 4);
     expect(knuckleFR?.rotation.z).toBeCloseTo(0.25, 4);
-    expect(chassis?.rotation.x).toBeCloseTo(0.04 * 4.0, 4);
-    expect(chassis?.rotation.y).toBeCloseTo(0.03 * 4.0, 4);
+    expect(chassis?.rotation.x).toBeCloseTo(0.008 * 4.0, 4);
+    expect(chassis?.rotation.y).toBeCloseTo(0.003 * 4.0, 4);
 
     // Accumulated wheel spin: (10.0 / 0.316) * 0.5 ≈ 15.8228 rad
     const expectedSpin = (10.0 / SPECS.tireRadiusM) * 0.5;

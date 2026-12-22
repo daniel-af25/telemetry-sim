@@ -18,6 +18,7 @@ import type { SampleFrame } from '../core/interpolator.ts';
 import { TRACK_FLAG, type TelemetryTrackSoA } from '../core/soa.ts';
 import type { KammLimits } from '../core/types.ts';
 import type { ResolvedVehicleSpecs } from '../core/vehicleSpecs.ts';
+import { shownLean } from './bodyLean.ts';
 import {
   BODY_TOP_M,
   BODY_WIDTH_MARGIN_M,
@@ -261,7 +262,7 @@ export function createView3dLab(options: View3dLabOptions): View3dLabController 
   const statSpeed = el('div', 'view3d-hud__line', 'vel 0.0 m/s (0 km/h)');
   const statRoll = el('div', 'view3d-hud__line', 'roll +0.00° (+ dir. em baixo)');
   const statPitch = el('div', 'view3d-hud__line', 'pitch +0.00° (+ nariz em baixo)');
-  const statExag = el('div', 'view3d-hud__note', `movimento carroceria ×${exaggerate}`);
+  const statExag = el('div', 'view3d-hud__note', `inclinação estimada, ×${exaggerate}`);
   hudStats.append(statTime, statSpeed, statRoll, statPitch, statExag);
 
   const wheelTable = el('div', 'view3d-hud__wheels tabular-nums');
@@ -672,12 +673,13 @@ export function createView3dLab(options: View3dLabOptions): View3dLabController 
       (trailLine.geometry.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true;
     }
 
-    // 3. Chassis pose: exact ISO 8855 Rz(yaw) * Ry(exaggerate * pitch) * Rx(exaggerate * roll)
+    // 3. Chassis pose: ISO 8855 Rz(yaw) * Ry(pitch) * Rx(roll), leaning like the car on the map
+    const lean = shownLean(frame, exaggerate);
     if (chassisGroup) {
       chassisGroup.position.set(0, 0, cgZ);
       chassisGroup.rotation.set(
-        frame.rollRad * exaggerate,
-        frame.pitchRad * exaggerate,
+        lean.rollRad,
+        lean.pitchRad,
         frame.yaw,
         'ZYX',
       );
@@ -816,7 +818,7 @@ export function createView3dLab(options: View3dLabOptions): View3dLabController 
     const pitchDeg = frame.pitchRad * RAD_TO_DEG;
     statRoll.textContent = `roll ${rollDeg >= 0 ? '+' : ''}${rollDeg.toFixed(2)}° (+ dir. em baixo)`;
     statPitch.textContent = `pitch ${pitchDeg >= 0 ? '+' : ''}${pitchDeg.toFixed(2)}° (+ nariz em baixo)`;
-    statExag.textContent = `movimento carroceria ×${exaggerate.toFixed(1).replace(/\.0$/, '')}`;
+    statExag.textContent = `inclinação estimada, ×${exaggerate.toFixed(1).replace(/\.0$/, '')}${lean.limited ? ' (limitada)' : ''}`;
     legendScaleLine.textContent = `forças: 1 m = ${(1 / (k * 1000)).toFixed(1)} kN`;
 
     for (const id of LAB_WHEEL_IDS) {

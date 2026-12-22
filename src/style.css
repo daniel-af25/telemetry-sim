@@ -760,6 +760,26 @@ button:focus-visible,
   color: var(--accent-cyan);
 }
 
+.paint-colors {
+  display: flex;
+  gap: 6px;
+}
+
+.paint-color {
+  flex: 1;
+  height: 22px;
+  border-radius: 4px;
+  border: 1px solid var(--panel-border-strong);
+  /* The model's own color, half light and half dark */
+  background: linear-gradient(135deg, #cbd5e1 50%, #64748b 50%);
+  cursor: pointer;
+}
+
+.paint-color.is-active {
+  outline: 2px solid var(--accent-cyan);
+  outline-offset: 1px;
+}
+
 /* Summary Cards & Alerts */
 .summary-grid {
   display: grid;

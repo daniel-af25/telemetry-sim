@@ -13,6 +13,9 @@ const STEER_DEADZONE_MS = 0.3;
 const STEER_RAMP_SPAN_MS = 1.2;
 const STEER_MIN_DENOM_MS = 1.0;
 const DEFAULT_MAX_STEER_RAD = (35 * Math.PI) / 180; // ~0.6109 rad
+/** Lean of an average passenger car, for specs without their own. */
+const DEFAULT_ROLL_RAD_PER_G = (5 * Math.PI) / 180;
+const DEFAULT_PITCH_RAD_PER_G = (1.7 * Math.PI) / 180;
 
 /**
  * Computes quasi-static 4-wheel vertical tire loads (Fz), Block C low-speed
@@ -72,9 +75,10 @@ export function computeLoadTransfer(
     wu === 0 ? 0.0 : clamp(Math.atan((specs.wheelbaseL * (omegaZ * wu)) / denom), -maxSteer, maxSteer);
 
   // ISO 8855 body attitude:
-  // rollRad > 0 = right side down (+ay left turn); pitchRad > 0 = nose down (-ax braking)
-  const rollRad = (ay / GRAVITY) * 0.05;
-  const pitchRad = -(ax / GRAVITY) * 0.03;
+  // rollRad > 0 = right side down (+ay left turn); pitchRad > 0 = nose down (-ax braking).
+  // Only for display: the loads above do not depend on it
+  const rollRad = (ay / GRAVITY) * (specs.rollRadPerG ?? DEFAULT_ROLL_RAD_PER_G);
+  const pitchRad = -(ax / GRAVITY) * (specs.pitchRadPerG ?? DEFAULT_PITCH_RAD_PER_G);
 
   // Per-wheel horizontal forces distributed proportionally to normal load Fz
   const totalFx = specs.grossMassKg * ax;

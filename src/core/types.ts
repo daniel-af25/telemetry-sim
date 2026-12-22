@@ -76,6 +76,9 @@ export interface VehicleSpecs {
   tireSize: string;
   tireRadiusM: number;
   surfaceGrip: number;
+  /** Estimated body lean, only for display. See `estimateBodyLean`. */
+  rollRadPerG?: number;
+  pitchRadPerG?: number;
 }
 
 export interface LoadTransferResult {
