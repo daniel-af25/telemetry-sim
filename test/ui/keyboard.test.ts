@@ -9,6 +9,7 @@ import {
   isControl,
   isTextEntry,
   nextOptionIndex,
+  tabKeyIndex,
   timelineKeyTarget,
 } from '../../src/ui/keyboard.ts';
 
@@ -70,4 +71,13 @@ describe('timeline', () => {
     expect(timelineKeyTarget('End', 20, 100)).toBe(100);
     expect(timelineKeyTarget('Tab', 20, 100)).toBeNull();
   });
+});
+
+it('moves between tabs with the arrows, around both ends', () => {
+  expect(tabKeyIndex('ArrowRight', 2, 3)).toBe(0);
+  expect(tabKeyIndex('ArrowLeft', 0, 3)).toBe(2);
+  expect(tabKeyIndex('Home', 2, 3)).toBe(0);
+  expect(tabKeyIndex('End', 0, 3)).toBe(2);
+  expect(tabKeyIndex('ArrowDown', 0, 3)).toBeNull();
+  expect(tabKeyIndex('ArrowRight', -1, 3)).toBeNull();
 });

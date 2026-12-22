@@ -287,7 +287,7 @@ function createNumberedPinImage(
   ctx.stroke();
 
   ctx.fillStyle = '#ffffff';
-  ctx.font = `800 ${rank >= 100 ? 13 : rank >= 10 ? 15 : 17}px ui-monospace, SFMono-Regular, monospace`;
+  ctx.font = `800 ${rank >= 100 ? 13 : rank >= 10 ? 15 : 17}px Inter, "Segoe UI", sans-serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(String(rank), cx, cy + 1);

@@ -48,6 +48,15 @@ export function nextOptionIndex(key: string, active: number, count: number): num
   return null;
 }
 
+/** The tab a key moves to, going around at both ends. */
+export function tabKeyIndex(key: string, active: number, count: number): number | null {
+  if (active < 0 || count <= 0) return null;
+  if (key === 'ArrowRight') return (active + 1) % count;
+  if (key === 'ArrowLeft') return (active + count - 1) % count;
+  if (key === 'Home') return 0;
+  return key === 'End' ? count - 1 : null;
+}
+
 /** The time a key moves the timeline to. The slider's own step, 0.01 s, is too small to notice. */
 export function timelineKeyTarget(key: string, tSec: number, durationSec: number): number | null {
   const target = {

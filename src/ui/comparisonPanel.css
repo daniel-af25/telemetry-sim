@@ -35,7 +35,7 @@
   display: flex;
   gap: 8px;
   padding: 6px 4px;
-  border-top: 1px solid rgba(148, 163, 184, 0.12);
+  border-top: 1px solid color-mix(in srgb, var(--neutral) 12%, transparent);
   cursor: pointer;
 }
 
@@ -58,7 +58,7 @@
 }
 
 .comparison__choice-name {
-  font-size: 12px;
+  font-size: var(--text-xs);
   font-weight: 700;
 }
 
@@ -66,9 +66,9 @@
   display: inline-block;
   min-width: 18px;
   padding: 0 4px;
-  border-radius: 4px;
-  background: rgba(56, 189, 248, 0.2);
-  color: var(--accent-cyan);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--accent) 20%, transparent);
+  color: var(--accent-text);
   font-weight: 800;
   text-align: center;
 }
@@ -83,7 +83,7 @@
   max-height: 32vh;
   border: 1px solid var(--panel-border);
   border-radius: var(--radius-sm);
-  background: rgba(12, 20, 39, 0.85);
+  background: var(--panel-bg-strong);
 }
 
 .road-part {
@@ -101,12 +101,12 @@
 }
 
 .road-part__line {
-  stroke: #64748b;
+  stroke: var(--text-muted);
   stroke-width: 2.5;
 }
 
 .road-part.is-clear .road-part__line {
-  stroke: var(--accent-amber);
+  stroke: var(--warning);
 }
 
 .road-part:hover .road-part__line {
@@ -114,7 +114,7 @@
 }
 
 .road-part.is-selected .road-part__line {
-  stroke: var(--accent-cyan);
+  stroke: var(--accent-text);
   stroke-width: 9;
   stroke-linecap: round;
 }
@@ -137,12 +137,12 @@
 .comparison__main,
 .comparison__scroller {
   scrollbar-width: thin;
-  scrollbar-color: rgba(148, 163, 184, 0.3) transparent;
+  scrollbar-color: var(--scrollbar) transparent;
 }
 
 .comparison__status {
-  font-size: 12px;
-  color: var(--accent-cyan);
+  font-size: var(--text-xs);
+  color: var(--accent-text);
 }
 
 .comparison__results {
@@ -162,20 +162,20 @@
 .comparison__table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 11.5px;
+  font-size: var(--text-xs);
   font-variant-numeric: tabular-nums;
 }
 
 .comparison__table caption {
   padding: 4px 0;
   text-align: left;
-  font-size: 12px;
+  font-size: var(--text-xs);
   font-weight: 700;
 }
 
 .comparison__table :is(th, td) {
   padding: 4px 8px;
-  border-top: 1px solid rgba(148, 163, 184, 0.12);
+  border-top: 1px solid color-mix(in srgb, var(--neutral) 12%, transparent);
   text-align: left;
   vertical-align: top;
   font-weight: 400;
@@ -184,7 +184,7 @@
 .comparison__table thead th {
   border-top: 0;
   color: var(--text-secondary);
-  font-size: 10.5px;
+  font-size: var(--text-xs);
   white-space: nowrap;
 }
 
@@ -198,7 +198,7 @@
 
 .comparison__rank,
 .comparison__score {
-  font-size: 13px;
+  font-size: var(--text-sm);
   font-weight: 800;
   white-space: nowrap;
 }
@@ -222,11 +222,11 @@
 }
 
 .comparison__parts tbody tr:hover {
-  background: rgba(148, 163, 184, 0.08);
+  background: color-mix(in srgb, var(--neutral) 8%, transparent);
 }
 
 .comparison__parts tbody tr.is-selected {
-  background: rgba(56, 189, 248, 0.16);
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
 }
 
 .comparison__part {
@@ -241,12 +241,12 @@
 }
 
 .comparison__table .is-fastest {
-  color: var(--accent-emerald);
+  color: var(--success);
   font-weight: 700;
 }
 
 .comparison__table .is-slower {
-  color: var(--accent-amber);
+  color: var(--warning);
 }
 
 .comparison__table .is-same {
@@ -267,7 +267,7 @@
   padding: 4px 8px;
   border: 1px solid var(--panel-border-strong);
   border-radius: var(--radius-sm);
-  background: #0b1326;
+  background: var(--panel-bg-strong);
 }
 
 .comparison__detail :is(td, th) {
@@ -291,6 +291,6 @@
 }
 
 .comparison :is(button, input):focus-visible {
-  outline: 2px solid var(--accent-cyan);
+  outline: 2px solid var(--accent-text);
   outline-offset: 2px;
 }
