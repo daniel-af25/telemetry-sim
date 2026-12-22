@@ -124,16 +124,16 @@ export function resolveLimitCar(specs: ResolvedVehicleSpecs): {
 
   const estimates: LimitEstimate[] = [];
   if (listedCd === null) {
-    estimates.push({ value: 'dragCoefficient', amount: body.cd, source: 'mediana do catálogo para esta carroçaria' });
+    estimates.push({ value: 'dragCoefficient', amount: body.cd, source: 'catalog median for this body type' });
   }
   estimates.push(
-    { value: 'frontalArea', amount: body.areaM2, source: `85% de largura × altura de um ${body.model}` },
-    { value: 'drivelineEfficiency', amount: efficiency, source: `valor típico para ${drivetrain} (Motor1)` },
-    { value: 'rollingResistance', amount: ROLLING_RESISTANCE, source: 'pneus de automóvel em betão (Gillespie)' },
+    { value: 'frontalArea', amount: body.areaM2, source: `85% of width × height of a ${body.model}` },
+    { value: 'drivelineEfficiency', amount: efficiency, source: `typical value for ${drivetrain} (Motor1)` },
+    { value: 'rollingResistance', amount: ROLLING_RESISTANCE, source: 'car tyres on concrete (Gillespie)' },
   );
-  if (!drive) estimates.push({ value: 'drivetrain', amount: null, source: 'FWD, por não estar indicada' });
+  if (!drive) estimates.push({ value: 'drivetrain', amount: null, source: 'FWD, as it is not stated' });
   if (specs.geometrySource === 'estimated') {
-    estimates.push({ value: 'geometry', amount: null, source: 'típica da carroçaria' });
+    estimates.push({ value: 'geometry', amount: null, source: 'typical of the body type' });
   }
   return {
     car: {

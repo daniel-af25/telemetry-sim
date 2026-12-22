@@ -173,10 +173,10 @@ const BUILTIN_SPARK_OPTIONS: ReadonlyArray<{
   label: string;
   unit: string;
 }> = [
-  { value: 'builtin:speed', label: 'Velocidade', unit: 'km/h' },
+  { value: 'builtin:speed', label: 'Speed', unit: 'km/h' },
   { value: 'builtin:kamm', label: 'Kamm Index', unit: '×' },
-  { value: 'builtin:grade', label: 'Declive', unit: '%' },
-  { value: 'builtin:steer', label: 'Direção', unit: '°' },
+  { value: 'builtin:grade', label: 'Slope', unit: '%' },
+  { value: 'builtin:steer', label: 'Steering', unit: '°' },
 ];
 
 export interface HudSessionData {
@@ -208,7 +208,7 @@ export function hudMarginTexts(
     title: describeMargin(margin).join('\n'),
     pillarTitles:
       margin.status === 'ready'
-        ? margin.result.pillars.map((pillar) => `Margem de erro (90%): ${formatInterval(pillar)}`)
+        ? margin.result.pillars.map((pillar) => `Margin of error (90%): ${formatInterval(pillar)}`)
         : [],
   };
 }
@@ -256,7 +256,7 @@ export function createHudCanvas(options: HudCanvasOptions): HudCanvasController 
   const strip = el('div', 'live-strip glass-panel');
   const toggleBtn = el('button', 'hud-toggle');
   toggleBtn.type = 'button';
-  toggleBtn.title = 'Expandir / recolher HUD de Telemetria (G-G, Fz, 5 Pilares, Sparkline)';
+  toggleBtn.title = 'Expand / collapse the Telemetry HUD (G-G, Fz, 5 pillars, sparkline)';
   toggleBtn.setAttribute('aria-expanded', String(!collapsed));
   const toggleIcon = el('span', 'hud-toggle__icon', collapsed ? '▲' : '▼');
   const toggleText = el('span');
@@ -264,11 +264,11 @@ export function createHudCanvas(options: HudCanvasOptions): HudCanvasController 
   toggleBtn.append(toggleIcon, toggleText);
 
   // The widest text of each value is reserved, so that nothing moves during playback
-  const liveSpeed = createLiveValue('Velocidade', '0.0', 'km/h', 4.5);
+  const liveSpeed = createLiveValue('Speed', '0.0', 'km/h', 4.5);
   const liveKamm = createLiveValue('Kamm', '0.00', '×', 3.5);
   const liveLat = createLiveValue('Lateral', '+0.00', 'G', 4.3);
   const liveLon = createLiveValue('Longitudinal', '+0.00', 'G', 4.3);
-  const liveGrade = createLiveValue('Declive', '+0.0', '%', 5);
+  const liveGrade = createLiveValue('Slope', '+0.0', '%', 5);
   const liveSteer = createLiveValue('Steer', '+0.0', '°', 4.3);
   const liveAttitude = createLiveValue('Roll / pitch', '+0.0° / +0.0°', '', 10);
   strip.append(
@@ -279,12 +279,12 @@ export function createHudCanvas(options: HudCanvasOptions): HudCanvasController 
   );
 
   const deck = el('section', 'hud-deck glass-panel');
-  deck.setAttribute('aria-label', 'HUD de Telemetria em Tempo Real');
+  deck.setAttribute('aria-label', 'Real-time Telemetry HUD');
 
   // Column 1: Dual Asymmetric G-G Diagram (Canvas HiDPI)
   const ggCol = el('div', 'hud-col hud-col--gg');
   const ggHeader = el('div', 'hud-col__header');
-  ggHeader.append(el('span', 'hud-col__title', 'DIAGRAMA G-G'));
+  ggHeader.append(el('span', 'hud-col__title', 'G-G DIAGRAM'));
   const ggReadout = el('span', 'hud-col__meta tabular-nums', '0.00 G');
   ggHeader.append(ggReadout);
   const ggCanvas = document.createElement('canvas');
@@ -294,24 +294,24 @@ export function createHudCanvas(options: HudCanvasOptions): HudCanvasController 
   // Column 2: 4-Wheel Fz Widget (Canvas HiDPI)
   const fzCol = el('div', 'hud-col hud-col--fz');
   const fzHeader = el('div', 'hud-col__header');
-  fzHeader.append(el('span', 'hud-col__title', 'CARGA Fz'));
+  fzHeader.append(el('span', 'hud-col__title', 'Fz LOAD'));
   const fzTotalReadout = el('span', 'hud-col__meta tabular-nums', '— kN');
   fzHeader.append(fzTotalReadout);
   const fzCanvas = document.createElement('canvas');
   fzCanvas.className = 'hud-canvas';
-  fzCol.append(fzHeader, fzCanvas, el('div', 'hud-col__note', '% de aderência e LIFT!: estimativas'));
+  fzCol.append(fzHeader, fzCanvas, el('div', 'hud-col__note', 'Grip % and LIFT!: estimates'));
 
   // Column 3: 5 Pillars & Live KPIs Card
   const pillarsCol = el('div', 'hud-col hud-col--pillars');
   const pillarsHeader = el('div', 'hud-col__header');
-  pillarsHeader.append(el('span', 'hud-col__title', '5 PILARES'));
+  pillarsHeader.append(el('span', 'hud-col__title', '5 PILLARS'));
   const globalScoreBadge = el('span', 'hud-score-badge tabular-nums', '—');
   const scoreVersion = el('span', 'hud-score-version');
   const scoreGroup = el('span', 'hud-score');
   scoreGroup.append(scoreVersion, globalScoreBadge);
   pillarsHeader.append(scoreGroup);
 
-  const metaLine = el('div', 'hud-meta-line', 'Sem sessão carregada');
+  const metaLine = el('div', 'hud-meta-line', 'No trip loaded');
   const pillarsNote = el('div', 'hud-pillars-note is-hidden');
   const pillarsList = el('div', 'hud-pillars-list');
 
@@ -320,12 +320,12 @@ export function createHudCanvas(options: HudCanvasOptions): HudCanvasController 
   // Column 4: Extra Channels Sparkline (Canvas HiDPI + Dynamic Selector)
   const sparkCol = el('div', 'hud-col hud-col--spark');
   const sparkHeader = el('div', 'hud-col__header');
-  sparkHeader.append(el('span', 'hud-col__title', 'CANAIS EXTRAS'));
+  sparkHeader.append(el('span', 'hud-col__title', 'EXTRA CHANNELS'));
   const sparkValReadout = el('span', 'hud-col__meta tabular-nums', '—');
   sparkHeader.append(sparkValReadout);
 
   const sparkSelect = el('select', 'telemetry-select hud-spark-select');
-  sparkSelect.setAttribute('aria-label', 'Canal do gráfico');
+  sparkSelect.setAttribute('aria-label', 'Chart channel');
   sparkSelect.addEventListener('change', () => {
     selectedChannel = sparkSelect.value;
     drawSparkline(lastTimeSec);
@@ -868,12 +868,12 @@ export function createHudCanvas(options: HudCanvasOptions): HudCanvasController 
       globalScoreBadge.textContent = gradeText(data.summary);
       globalScoreBadge.classList.remove('is-insufficient');
     } else {
-      globalScoreBadge.textContent = 'Sem nota';
+      globalScoreBadge.textContent = 'No score';
       globalScoreBadge.classList.add('is-insufficient');
     }
     const missingReason = missingGradeReason(data.summary);
     pillarsNote.textContent = missingReason
-      ? `Pilares provisórios, sem nota global: ${missingReason}.`
+      ? `Pillars are provisional, no overall score: ${missingReason}.`
       : '';
     pillarsNote.classList.toggle('is-hidden', missingReason === '');
     pillarsList.classList.toggle('is-provisional', missingReason !== '');
@@ -921,7 +921,7 @@ export function createHudCanvas(options: HudCanvasOptions): HudCanvasController 
     }
 
     const builtinGroup = document.createElement('optgroup');
-    builtinGroup.label = 'Telemetria Base';
+    builtinGroup.label = 'Base telemetry';
     for (const b of BUILTIN_SPARK_OPTIONS) {
       const opt = document.createElement('option');
       opt.value = b.value;
@@ -958,10 +958,10 @@ export function createHudCanvas(options: HudCanvasOptions): HudCanvasController 
     slope = check;
     if (session) session = { ...session, track };
     cachedSparkKey = '';
-    liveGrade.label.textContent = slopeTitle(check).replace('DECLIVE', 'Declive');
+    liveGrade.label.textContent = slopeTitle(check).replace('SLOPE', 'Slope');
     liveGrade.root.title = describeSlope(check);
     liveGrade.root.classList.toggle('is-warn', !check.trusted);
-    if (gradeOption) gradeOption.textContent = `Declive (%) · ${slopeTag(check)}`;
+    if (gradeOption) gradeOption.textContent = `Slope (%) · ${slopeTag(check)}`;
   }
 
   // -------------------------------------------------------------------------
@@ -977,7 +977,7 @@ export function createHudCanvas(options: HudCanvasOptions): HudCanvasController 
       const rollDeg = frame.rollRad * RAD_TO_DEG;
       const pitchDeg = frame.pitchRad * RAD_TO_DEG;
 
-      const speedLabel = frame.isSpeedEstimated ? 'Velocidade (est.)' : 'Velocidade';
+      const speedLabel = frame.isSpeedEstimated ? 'Speed (est.)' : 'Speed';
       if (liveSpeed.label.textContent !== speedLabel) liveSpeed.label.textContent = speedLabel;
       liveSpeed.val.textContent = speedKmh.toFixed(1);
       liveKamm.val.textContent = frame.kammIndex.toFixed(2);

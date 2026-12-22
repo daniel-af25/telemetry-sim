@@ -21,19 +21,19 @@ export function slopeTag(check: Checked | null): string {
     case 'corrected':
       // A shift that changes along the trip takes most of the long variations from the terrain
       return (
-        `${check.comparison?.shiftKind === 'moving' ? 'RELEVO' : 'CORR.'} ` +
+        `${check.comparison?.shiftKind === 'moving' ? 'TERRAIN' : 'CORR.'} ` +
         signed(-(check.comparison?.shiftPct ?? 0))
       );
     case 'confirmed':
-      return 'VERIFICADO';
+      return 'VERIFIED';
     case 'checking':
-      return 'A VERIFICAR';
+      return 'CHECKING';
     case 'unverified':
-      return 'NÃO VERIFICADO';
+      return 'NOT VERIFIED';
     case 'unreliable':
-      return 'NÃO FIÁVEL';
+      return 'UNRELIABLE';
     case 'missing':
-      return 'SEM DADOS';
+      return 'NO DATA';
     case undefined:
       return '';
   }
@@ -41,7 +41,7 @@ export function slopeTag(check: Checked | null): string {
 
 export function slopeTitle(check: Checked | null): string {
   const tag = slopeTag(check);
-  return tag ? `DECLIVE (${tag})` : 'DECLIVE';
+  return tag ? `SLOPE (${tag})` : 'SLOPE';
 }
 
 /** The whole explanation; empty without a trip. */
@@ -53,40 +53,40 @@ export function describeSlope(check: SlopeCheck | null): string {
   switch (check.status) {
     case 'checking':
       return check.trusted
-        ? 'Declive: a comparar com o relevo do mapa…'
-        : `Declive não fiável (desnível de ${climb}, impossível nesta distância): a comparar com o relevo do mapa…`;
+        ? 'Slope: comparing with the map terrain…'
+        : `Unreliable slope (height change of ${climb}, impossible over this distance): comparing with the map terrain…`;
     case 'corrected': {
       if (!comparison) return '';
       const { shiftKind, shiftPct, minShiftPct, maxShiftPct, before, after } = comparison;
       const amount =
         shiftKind === 'constant'
-          ? `${signed(-shiftPct)} pontos`
-          : `${signed(-shiftPct)} pontos em mediana, entre ${signed(-minShiftPct)} e ` +
-            `${signed(-maxShiftPct)} ao longo da viagem`;
+          ? `${signed(-shiftPct)} points`
+          : `${signed(-shiftPct)} points in the median, between ${signed(-minShiftPct)} and ` +
+            `${signed(-maxShiftPct)} along the trip`;
       return (
-        `Declive corrigido pelo relevo do mapa: ${amount}. ` +
-        `Erro médio (RMSE) de ${before.rmsePct.toFixed(1)} para ${after.rmsePct.toFixed(1)} pontos.` +
-        (shiftKind === 'moving' ? ' Segue sobretudo o relevo do mapa, não o sensor.' : '') +
+        `Slope corrected with the map terrain: ${amount}. ` +
+        `Mean error (RMSE) from ${before.rmsePct.toFixed(1)} to ${after.rmsePct.toFixed(1)} points.` +
+        (shiftKind === 'moving' ? ' It follows mainly the map terrain, not the sensor.' : '') +
         (comparison.shapeConfirmed
           ? ''
-          : ' O relevo confirma o nível, mas não as variações ao longo do percurso.')
+          : ' The terrain confirms the level, but not the variations along the route.')
       );
     }
     case 'confirmed':
       return comparison
-        ? 'Declive verificado: concorda com o relevo do mapa. Diferença mediana de ' +
-            `${signed(comparison.shiftPct)} pontos, RMSE de ${comparison.before.rmsePct.toFixed(1)}.`
+        ? 'Slope verified: it agrees with the map terrain. Median difference of ' +
+            `${signed(comparison.shiftPct)} points, RMSE of ${comparison.before.rmsePct.toFixed(1)}.`
         : '';
     case 'unverified':
-      return 'Declive não verificado: sem relevo do mapa suficiente para o comparar.';
+      return 'Slope not verified: not enough map terrain to compare it with.';
     case 'unreliable':
       return comparison
-        ? 'Declive não fiável: o relevo do mapa não o explica, mesmo depois da correção ' +
-            `(RMSE de ${comparison.after.rmsePct.toFixed(1)} pontos). É mostrado o valor registado.`
-        : `Declive não fiável: desnível de ${climb}, impossível nesta distância, e sem relevo do ` +
-            'mapa suficiente para o corrigir.';
+        ? 'Unreliable slope: the map terrain does not explain it, even after the correction ' +
+            `(RMSE of ${comparison.after.rmsePct.toFixed(1)} points). The recorded value is shown.`
+        : `Unreliable slope: height change of ${climb}, impossible over this distance, and not ` +
+            'enough map terrain to correct it.';
     case 'missing':
-      return 'Sem declive: a viagem não traz valores.';
+      return 'No slope: the trip has no values.';
   }
 }
 

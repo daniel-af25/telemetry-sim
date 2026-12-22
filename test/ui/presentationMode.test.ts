@@ -75,9 +75,9 @@ describe('the grade in large', () => {
       repetitions: 400,
     };
     expect(presentationGrade(summary, { status: 'ready', result })).toEqual({
-      label: 'Score · v2.3 · provisória',
+      label: 'Score · v2.3 · provisional',
       number: '37',
-      detail: 'D · 20 a 41',
+      detail: 'D · 20 to 41',
     });
   });
 
@@ -86,6 +86,6 @@ describe('the grade in large', () => {
       expect(presentationGrade(summary, { status }).detail).toBe('D');
     }
     const none = presentationGrade({ ...summary, isSufficientData: false }, { status: 'none' });
-    expect(none).toEqual({ label: 'Score', number: '—', detail: 'sem nota' });
+    expect(none).toEqual({ label: 'Score', number: '—', detail: 'no score' });
   });
 });

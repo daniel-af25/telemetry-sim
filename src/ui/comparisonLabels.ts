@@ -19,15 +19,15 @@ import type {
 import { describeReason, LEVEL_LABELS } from './dataQualityPanel.ts';
 import { formatSeconds } from './ghostLabels.ts';
 
-export const NO_CLEAR_DIFFERENCE = 'Sem diferença clara';
+export const NO_CLEAR_DIFFERENCE = 'No clear difference';
 
 /** The intervals are not calculated here, so whether they overlap is left to the reader. */
 export const GRADE_MARGIN_NOTE =
-  'Cada nota tem uma margem de erro, que aparece no resumo da sessão ao abrir a viagem. Se as ' +
-  'margens de duas viagens se sobrepõem, a diferença entre as notas pode não ser real.';
+  'Each score has a margin of error, shown in the trip summary when the trip is opened. If the ' +
+  'margins of two trips overlap, the difference between the scores may not be real.';
 
 /** The pillars in their fixed order. */
-export const PILLAR_LABELS = ['Curvas', 'Travagem', 'Tração', 'Chassis', 'Motor'] as const;
+export const PILLAR_LABELS = ['Cornering', 'Braking', 'Traction', 'Chassis', 'Powertrain'] as const;
 
 /** `A` for the first trip. */
 export function tripLetter(index: number): string {
@@ -35,35 +35,35 @@ export function tripLetter(index: number): string {
 }
 
 function decimal(value: number, digits: number): string {
-  return value.toFixed(digits).replace('.', ',');
+  return value.toFixed(digits);
 }
 
-/** `A`, `A e B`, or `A, B e C`. */
+/** `A`, `A and B`, or `A, B and C`. */
 export function joinNames(names: readonly string[]): string {
   const last = names[names.length - 1] ?? '';
-  return names.length < 2 ? last : `${names.slice(0, -1).join(', ')} e ${last}`;
+  return names.length < 2 ? last : `${names.slice(0, -1).join(', ')} and ${last}`;
 }
 
 export function partName({ kind, number }: Pick<RoadPart, 'kind' | 'number'>): string {
-  if (kind === 'straight') return `Reta ${number}`;
-  return `Curva ${number} (${kind === 'left' ? 'esquerda' : 'direita'})`;
+  if (kind === 'straight') return `Straight ${number}`;
+  return `Corner ${number} (${kind === 'left' ? 'left' : 'right'})`;
 }
 
 export function describeSettings(settings: ComparisonSettings): string {
   return [
-    settings.tripMode === 'competition' ? 'Competição' : 'Estrada',
-    `piso ${decimal(settings.surfaceGrip, 2)}`,
-    settings.calibrationMode === 'recalibrate_raw' ? 'recalibração bruta' : 'calibração automática',
-    `notas ${settings.scoringVersion}, provisórias`,
+    settings.tripMode === 'competition' ? 'Competition' : 'Road',
+    `grip ${decimal(settings.surfaceGrip, 2)}`,
+    settings.calibrationMode === 'recalibrate_raw' ? 'raw recalibration' : 'automatic calibration',
+    `scores ${settings.scoringVersion}, provisional`,
   ].join(' · ');
 }
 
 const EXCLUSIONS: Record<ExclusionReason, string> = {
   insufficient: LEVEL_LABELS.insufficient,
-  scoring_version: 'Outra versão da nota',
-  trip_mode: 'Outro modo de condução',
-  surface_grip: 'Outra aderência do piso',
-  calibration_mode: 'Outra calibração',
+  scoring_version: 'Another scoring version',
+  trip_mode: 'Another driving mode',
+  surface_grip: 'Another road grip',
+  calibration_mode: 'Another calibration',
 };
 
 /** Why a trip is not compared. For missing data, also what is missing. */
@@ -96,7 +96,7 @@ export function describeReservations(
 export function describeTimes(times: readonly TripTime[], letterOf: (id: string) => string): string {
   const judged = times.filter(({ verdict }) => verdict !== 'unjudged');
   const reasons = describeUnjudged(times, letterOf);
-  if (judged.length === 0) return `Sem comparação: ${reasons}`;
+  if (judged.length === 0) return `Not compared: ${reasons}`;
   const note = reasons === '' ? '' : ` (${reasons})`;
   const behind = judged.map(({ behindSec }) => behindSec).sort((a, b) => a - b);
   const slower = judged.filter(({ verdict }) => verdict === 'slower');
@@ -105,8 +105,8 @@ export function describeTimes(times: readonly TripTime[], letterOf: (id: string)
   const faster = judged.filter(({ verdict }) => verdict !== 'slower');
   const names = joinNames(faster.map(({ id }) => letterOf(id)));
   return faster.length === 1
-    ? `${names} mais rápida, por ${formatSeconds(behind[1] ?? 0)}${note}`
-    : `${NO_CLEAR_DIFFERENCE} entre ${names}${note}`;
+    ? `${names} faster, by ${formatSeconds(behind[1] ?? 0)}${note}`
+    : `${NO_CLEAR_DIFFERENCE} between ${names}${note}`;
 }
 
 /** Why trips are not judged. Braking for a stop and pulling away cost time that is no standstill. */
@@ -118,12 +118,12 @@ function describeUnjudged(times: readonly TripTime[], letterOf: (id: string) => 
       parts.push(`${joinNames(letters)} ${letters.length === 1 ? one : many}`);
     }
   };
-  add(({ stop }) => stop === 'here', 'parou aqui', 'pararam aqui');
-  add(({ stop }) => stop === 'beside', 'parou ao lado', 'pararam ao lado');
+  add(({ stop }) => stop === 'here', 'stopped here', 'stopped here');
+  add(({ stop }) => stop === 'beside', 'stopped next to here', 'stopped next to here');
   add(
     ({ stop, isEstimated }) => stop === null && isEstimated,
-    'tem velocidade estimada',
-    'têm velocidade estimada',
+    'has estimated speed',
+    'have estimated speed',
   );
   return parts.join('; ');
 }
@@ -134,13 +134,13 @@ export function describeRoadTotal(
   letterOf: (id: string) => string,
 ): string {
   return leftOut.isTooMuch
-    ? 'Sem comparação: as paragens deixam pouco percurso'
+    ? 'Not compared: the stops leave too little road'
     : describeTimes(totals, letterOf);
 }
 
 export function describeCounted({ leftOut }: Pick<CommonRoad, 'leftOut'>): string {
-  if (leftOut.parts === 0) return 'Todo o percurso comum';
-  return `Percurso comum sem ${leftOut.parts} ${leftOut.parts === 1 ? 'parte' : 'partes'} com paragens`;
+  if (leftOut.parts === 0) return 'Whole shared road';
+  return `Shared road without ${leftOut.parts} ${leftOut.parts === 1 ? 'part' : 'parts'} with stops`;
 }
 
 export interface PartMetric {
@@ -155,23 +155,23 @@ const speed = (speedMs: number | null): string =>
 export const PART_METRICS: readonly PartMetric[] = [
   {
     key: 'time',
-    label: 'Tempo',
+    label: 'Time',
     format: ({ movingSec, isEstimated }) =>
       formatSeconds(movingSec) + (isEstimated ? ' (est.)' : ''),
   },
-  { key: 'average', label: 'Vel. média', format: ({ averageSpeedMs }) => speed(averageSpeedMs) },
-  { key: 'lowest', label: 'Vel. mínima', format: ({ lowestSpeedMs }) => speed(lowestSpeedMs) },
+  { key: 'average', label: 'Avg. speed', format: ({ averageSpeedMs }) => speed(averageSpeedMs) },
+  { key: 'lowest', label: 'Min. speed', format: ({ lowestSpeedMs }) => speed(lowestSpeedMs) },
   {
     key: 'grip',
-    label: 'Aderência máx.',
+    label: 'Max grip use',
     format: ({ peakGrip }) => `${Math.round(peakGrip * 100)}%`,
   },
-  { key: 'brake', label: 'Travagem máx.', format: ({ peakBrakeG }) => `${decimal(peakBrakeG, 2)} g` },
-  { key: 'lateral', label: 'Lateral máx.', format: ({ peakLatG }) => `${decimal(peakLatG, 2)} g` },
-  { key: 'incidents', label: 'Incidentes', format: ({ incidentCount }) => String(incidentCount) },
+  { key: 'brake', label: 'Max braking', format: ({ peakBrakeG }) => `${decimal(peakBrakeG, 2)} g` },
+  { key: 'lateral', label: 'Max lateral', format: ({ peakLatG }) => `${decimal(peakLatG, 2)} g` },
+  { key: 'incidents', label: 'Incidents', format: ({ incidentCount }) => String(incidentCount) },
   {
     key: 'stopped',
-    label: 'Parada',
+    label: 'Stopped',
     format: ({ stoppedSec }) => (stoppedSec < 0.05 ? '–' : formatSeconds(stoppedSec)),
   },
 ];
@@ -179,10 +179,10 @@ export const PART_METRICS: readonly PartMetric[] = [
 export function describeCommonRoad({ lengthM, stretches, parts }: CommonRoad): string {
   const corners = parts.filter(({ kind }) => kind !== 'straight').length;
   return (
-    `${decimal(lengthM / 1000, 1)} km em comum` +
-    (stretches > 1 ? `, em ${stretches} troços separados` : '') +
-    `: ${corners} ${corners === 1 ? 'curva' : 'curvas'} e ${parts.length - corners} ` +
-    `${parts.length - corners === 1 ? 'reta' : 'retas'}.`
+    `${decimal(lengthM / 1000, 1)} km shared` +
+    (stretches > 1 ? `, in ${stretches} separate sections` : '') +
+    `: ${corners} ${corners === 1 ? 'corner' : 'corners'} and ${parts.length - corners} ` +
+    `${parts.length - corners === 1 ? 'straight' : 'straights'}.`
   );
 }
 
@@ -193,31 +193,31 @@ export function describeWarnings(
 ): string[] {
   const compared = trips.filter(({ exclusions }) => exclusions.length === 0).length;
   if (compared < 2) {
-    return ['São precisas pelo menos duas viagens comparáveis. Não há classificação.'];
+    return ['At least two comparable trips are needed. There is no ranking.'];
   }
   const warnings: string[] = [];
   if (!road) {
     warnings.push(
-      'As viagens têm percursos diferentes: só os totais são comparados, e uma estrada mais ' +
-        'difícil pode baixar a nota.',
+      'The trips have different routes: only the totals are compared, and a harder road can ' +
+        'lower the score.',
     );
   } else {
     for (const [reason, one, many] of [
-      ['no_shared_road', 'não partilha estrada', 'não partilham estrada'],
-      ['too_little', 'partilha pouca estrada', 'partilham pouca estrada'],
+      ['no_shared_road', 'shares no road', 'share no road'],
+      ['too_little', 'shares little road', 'share little road'],
     ] as const) {
       const names = offRoad.filter((trip) => trip.reason === reason).map(({ id }) => letterOf(id));
       if (names.length === 0) continue;
       warnings.push(
-        `${joinNames(names)} ${names.length === 1 ? one : many} com as outras viagens: ` +
-          'os percursos são diferentes, e só os totais são comparados.',
+        `${joinNames(names)} ${names.length === 1 ? one : many} with the other trips: ` +
+          'the routes are different, and only the totals are compared.',
       );
     }
   }
   if (mixedCalibration) {
     warnings.push(
-      'As viagens usam métodos de calibração diferentes: as acelerações, e com elas as notas, ' +
-        'podem não ser comparáveis.',
+      'The trips use different calibration methods: the accelerations, and with them the scores, ' +
+        'may not be comparable.',
     );
   }
   return warnings;

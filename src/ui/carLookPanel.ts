@@ -11,13 +11,13 @@ const STORAGE_KEY = 'telemetry-sim.car-look';
 
 export const PAINT_COLORS: ReadonlyArray<{ name: string; paint: string | null }> = [
   { name: 'Original', paint: null },
-  { name: 'Branco', paint: '#eceff1' },
-  { name: 'Cinzento', paint: '#4b5358' },
-  { name: 'Preto', paint: '#14171a' },
-  { name: 'Vermelho', paint: '#b0121b' },
-  { name: 'Azul', paint: '#164a9c' },
-  { name: 'Verde', paint: '#1c5a3c' },
-  { name: 'Laranja', paint: '#e2570f' },
+  { name: 'White', paint: '#eceff1' },
+  { name: 'Gray', paint: '#4b5358' },
+  { name: 'Black', paint: '#14171a' },
+  { name: 'Red', paint: '#b0121b' },
+  { name: 'Blue', paint: '#164a9c' },
+  { name: 'Green', paint: '#1c5a3c' },
+  { name: 'Orange', paint: '#e2570f' },
 ];
 
 /** The saved choice. Anything unknown or unreadable counts as the default. */
@@ -61,12 +61,12 @@ export function createCarLookPanel(options: {
   section.className = 'panel-section';
   const heading = document.createElement('h2');
   heading.className = 'panel-heading';
-  heading.textContent = 'ASPETO DO CARRO';
+  heading.textContent = 'CAR LOOK';
 
   const colors = document.createElement('div');
   colors.className = 'paint-colors';
   colors.setAttribute('role', 'group');
-  colors.setAttribute('aria-label', 'Cor da pintura');
+  colors.setAttribute('aria-label', 'Paint color');
   const swatches = PAINT_COLORS.map(({ name, paint }) => {
     const swatch = button('paint-color');
     swatch.title = name;
@@ -81,11 +81,11 @@ export function createCarLookPanel(options: {
   effectsRow.className = 'section-row';
   const effectsLabel = document.createElement('span');
   effectsLabel.className = 'control-label';
-  effectsLabel.textContent = 'Sombra e reflexos';
+  effectsLabel.textContent = 'Shadow and reflections';
   const effectsButton = button('preset-btn');
   effectsButton.style.minWidth = '64px';
-  effectsButton.title = 'Desligar num computador lento';
-  effectsButton.setAttribute('aria-label', 'Sombra e reflexos');
+  effectsButton.title = 'Turn off on a slow computer';
+  effectsButton.setAttribute('aria-label', 'Shadow and reflections');
   effectsButton.addEventListener('click', () => change({ effects: !look.effects }));
   effectsRow.append(effectsLabel, effectsButton);
   section.append(heading, colors, effectsRow);

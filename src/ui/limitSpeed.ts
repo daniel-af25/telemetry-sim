@@ -118,7 +118,7 @@ export function createLimitSpeed({ store, post, nextRequestId, ghost }: LimitSpe
     setPlaying(playing) {
       if (!playing) ghost.showSimulation(null);
       else if (!showGhost()) {
-        setState({ message: 'Remove primeiro a viagem fantasma: a simulação não a substitui.' });
+        setState({ message: 'Remove the ghost trip first: the simulation does not replace it.' });
         return;
       }
       setState({ message: null });
@@ -146,7 +146,7 @@ export function createLimitSpeed({ store, post, nextRequestId, ghost }: LimitSpe
       setState({
         result: null,
         isLoading: false,
-        message: `Erro na simulação: ${message.message}`,
+        message: `Simulation error: ${message.message}`,
       });
       return true;
     },

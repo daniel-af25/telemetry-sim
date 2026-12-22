@@ -34,12 +34,12 @@ describe('describeVehicleSources', () => {
     });
     const { info, warnings } = describeVehicleSources(specs, true);
     expect(info).toEqual([
-      'Carro do CSV identificado no catálogo (#25374).',
-      'Massa em vazio: 1635 kg (CSV)',
-      'Potência: 204 hp (CSV)',
-      'Carga: 150 kg (CSV)',
-      'Pneus: 205/55 R16 (catálogo, carro do CSV)',
-      'Geometria: estimada (catálogo, carro do CSV)',
+      'Car of the CSV found in the catalog (#25374).',
+      'Curb mass: 1635 kg (CSV)',
+      'Power: 204 hp (CSV)',
+      'Payload: 150 kg (CSV)',
+      'Tyres: 205/55 R16 (catalog, car of the CSV)',
+      'Geometry: estimated (catalog, car of the CSV)',
     ]);
     expect(warnings).toEqual([]);
   });
@@ -47,12 +47,12 @@ describe('describeVehicleSources', () => {
   it('says when a default replaced a missing or impossible value', () => {
     const specs = resolveVehicleSpecs({ id: 1, weight_kg: 1, segment: 'Compact' });
     const { info, warnings } = describeVehicleSources(specs, true);
-    expect(info).toContain('Massa em vazio: 1400 kg (valor por defeito)');
-    expect(info.join()).not.toContain('CSV não identificado');
+    expect(info).toContain('Curb mass: 1400 kg (default value)');
+    expect(info.join()).not.toContain('not identified');
     expect(warnings).toEqual([
-      'Massa em vazio: 1 kg (carro selecionado) é impossível e foi ignorado.',
-      'Valores por defeito, por falta de um valor válido: massa em vazio (1400 kg), ' +
-        'potência (150 hp), carga (75 kg), pneus (205/55 R16).',
+      'Curb mass: 1 kg (selected car) is impossible and was ignored.',
+      'Default values, for lack of a valid value: curb mass (1400 kg), ' +
+        'power (150 hp), payload (75 kg), tyres (205/55 R16).',
     ]);
   });
 
@@ -69,13 +69,13 @@ describe('describeVehicleSources', () => {
     const csv = { curbMassKg: 1635, powerHp: 204 };
     const specs = resolveVehicleSpecs(null, null, null, csv);
     expect(describeVehicleSources(specs, true).info[0]).toBe(
-      'Carro do CSV não identificado no catálogo.',
+      'Car of the CSV not found in the catalog.',
     );
     const early = resolveVehicleSpecs(null, null, null, { ...csv, unmatched: 'not_searched' });
-    expect(describeVehicleSources(early, true).warnings[0]).toContain('ainda não tinha carregado');
-    expect(describeVehicleSources(early, false).warnings[0]).toContain('Catálogo indisponível');
+    expect(describeVehicleSources(early, true).warnings[0]).toContain('had not loaded yet');
+    expect(describeVehicleSources(early, false).warnings[0]).toContain('Catalog unavailable');
     expect(describeVehicleSources(specs, true).info).toContain(
-      'Geometria: genérica (valor por defeito)',
+      'Geometry: generic (default value)',
     );
   });
 });

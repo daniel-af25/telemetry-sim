@@ -336,25 +336,25 @@ export function runTelemetryPipeline(
 /** Rejects, with a message for the user, input that the physics core cannot process. */
 function assertSupportedInput(parsed: ParseCsvResult): void {
   if (parsed.columns.length === 0) {
-    throw new Error('O ficheiro está vazio.');
+    throw new Error('The file is empty.');
   }
   if (parsed.delimiter === ';') {
     throw new Error(
-      'O CSV está separado por ";", como o grava o Excel em português. Carrega o ficheiro ' +
-        'original exportado pelo LABSIS v2.2, sem o abrir nem gravar no Excel.',
+      'The CSV is separated by ";", as Excel in Portuguese saves it. Load the original file ' +
+        'exported by LABSIS v2.2, without opening or saving it in Excel.',
     );
   }
   if (parsed.profile !== 'labsis_v22_export') {
     throw new Error(
-      'Formato não suportado. Só é aceite o CSV exportado pelo LABSIS v2.2, com registo a 5 Hz.',
+      'Unsupported format. Only the CSV exported by LABSIS v2.2, recorded at 5 Hz, is accepted.',
     );
   }
 
   const absent = REQUIRED_COLUMNS.filter((name) => !parsed.columns.includes(name));
   if (absent.length > 0) {
     throw new Error(
-      `Faltam colunas obrigatórias do LABSIS v2.2: ${absent.join(', ')}. ` +
-        'Exporta a sessão novamente no LABSIS v2.2.',
+      `Required LABSIS v2.2 columns are missing: ${absent.join(', ')}. ` +
+        'Export the session again in LABSIS v2.2.',
     );
   }
 
@@ -362,17 +362,17 @@ function assertSupportedInput(parsed: ParseCsvResult): void {
     const { incompleteRow, invalidValue, spike } = parsed.rejectedRows;
     const rejected = incompleteRow + invalidValue + spike;
     throw new Error(
-      'O CSV não tem nenhuma linha válida' +
-        (rejected > 0 ? ` (${rejected} linhas rejeitadas)` : '') +
-        '. Exporta a sessão novamente no LABSIS v2.2.',
+      'The CSV has no valid row' +
+        (rejected > 0 ? ` (${rejected} rows rejected)` : '') +
+        '. Export the session again in LABSIS v2.2.',
     );
   }
 
   const intervalSec = medianIntervalSec(parsed.data);
   if (intervalSec !== null && Math.abs(intervalSec - DEFAULT_DT_SEC) > RATE_TOLERANCE_SEC) {
     throw new Error(
-      `Taxa de amostragem não suportada: detetados ${Number((1 / intervalSec).toFixed(2))} Hz. ` +
-        'Só é suportado o LABSIS v2.2 a 5 Hz.',
+      `Unsupported sample rate: ${Number((1 / intervalSec).toFixed(2))} Hz detected. ` +
+        'Only LABSIS v2.2 at 5 Hz is supported.',
     );
   }
 }

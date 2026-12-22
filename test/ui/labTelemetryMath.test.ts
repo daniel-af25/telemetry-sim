@@ -218,7 +218,7 @@ describe('labTelemetryMath — escalas, dinâmica de frame e colormaps', () => {
       LIMITS,
       scales,
     );
-    expect(airborne.wheels.RL.stateLabel).toBe('no ar est.');
+    expect(airborne.wheels.RL.stateLabel).toBe('lifted est.');
 
     // Slip state
     const slipping = computeLabFrameDynamics(
@@ -236,7 +236,7 @@ describe('labTelemetryMath — escalas, dinâmica de frame e colormaps', () => {
       LIMITS,
       scales,
     );
-    expect(atLimit.wheels.FR.stateLabel).toBe('limite est.');
+    expect(atLimit.wheels.FR.stateLabel).toBe('limit est.');
   });
 
   it('devolve cores válidas em gripColorHex e coolwarmColorHex nos extremos e fora de gama', () => {
