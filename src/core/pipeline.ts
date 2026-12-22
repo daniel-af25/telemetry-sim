@@ -103,6 +103,8 @@ export interface TelemetryDataQuality {
 export interface TelemetryPipelineSummary {
   sampleCount: number;
   movingDurationSec: number;
+  /** The part of it with a measured speed, which is what a grade needs. */
+  measuredMovingSec: number;
   totalElapsedSec: number;
   totalDistanceKm: number;
   effectiveDistanceKm: number;
@@ -208,7 +210,6 @@ export function runTelemetryPipeline(
   const loadTransfers: LoadTransferResult[] = [];
   let maxMassConservationErrorN = 0;
   let movingDurationSec = 0;
-  /** Part of the moving time with a speed reading; only this counts towards a grade. */
   let measuredMovingSec = 0;
   let peakSpeedKmh = 0;
   let peakLatG = 0;
@@ -300,6 +301,7 @@ export function runTelemetryPipeline(
     summary: {
       sampleCount: samplesIso.length,
       movingDurationSec,
+      measuredMovingSec,
       totalElapsedSec,
       totalDistanceKm,
       effectiveDistanceKm,

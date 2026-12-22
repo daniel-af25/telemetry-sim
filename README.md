@@ -1,14 +1,14 @@
 # telemetry-sim
 
-> **Real-time 2D/3D Vehicle Telemetry & Dynamics Simulator** — 100% client-side in TypeScript, MapLibre GL, and Three.js (zero backend, zero API keys).
+> **Real-time 2D/3D Vehicle Telemetry & Dynamics Simulator** — 100% client-side in TypeScript, MapLibre GL, and Three.js (zero backend, zero API keys). Online maps come from third parties, see [Privacy](#privacy).
 
 ![TypeScript](https://img.shields.io/badge/TypeScript-Strict-3178C6?logo=typescript&logoColor=white)
 ![Vite](https://img.shields.io/badge/Vite-8-646CFF?logo=vite&logoColor=white)
 ![Three.js](https://img.shields.io/badge/Three.js-WebGL-000000?logo=threedotjs&logoColor=white)
 ![MapLibre GL](https://img.shields.io/badge/MapLibre_GL-3D_DEM-396CB2)
-![Tests](https://img.shields.io/badge/Vitest-22_suites_%7C_94_tests-6E9F18?logo=vitest&logoColor=white)
+![CI](https://github.com/daniel-af25/telemetry-sim/actions/workflows/ci.yml/badge.svg)
 
-**telemetry-sim** ingests **LABSIS v2.2** CSV driving logs recorded at 5 Hz, reconstructs 4-wheel vehicle dynamics, ENU kinematics, and driving skill scores inside a dependency-free Web Worker physics core, and renders synchronized 60 FPS 2D/3D telemetry visualizations directly in the browser.
+**telemetry-sim** ingests **LABSIS v2.2** CSV driving logs recorded at 5 Hz, reconstructs 4-wheel vehicle dynamics, ENU kinematics, and driving skill scores inside a Web Worker with a dependency-free physics core, and renders synchronized 2D/3D telemetry visualizations directly in the browser.
 
 ---
 
@@ -32,14 +32,30 @@ https://github.com/user-attachments/assets/06fbfd61-6547-4625-a162-fbc65d86253c
 | :--- | :--- |
 | **Physics Core (ISO 8855 / SI)** | LABSIS v2.2 (`labsis_v22_export`, 33 columns, 5 Hz) CSV parser with timeline repair and sensor checks, anti-ramp MPU6050 calibration with road-grade estimation, dynamic Kamm v2.2 friction circle, 4-wheel load transfer (`Fz`, `Fx`, `Fy`, `yawMoment`) with strict mass conservation (`∑Fz = m·g`), Block C low-speed steering, 7-category incident clustering, and 5 Driving Skill Pillars (`A+`–`D`). |
 | **Off-Main-Thread Processing** | Dedicated Web Worker with lazy-loaded 25,374-vehicle catalog (`< 5 ms` token search), a new request replacing the previous one, zero-copy `TypedArray` SoA transfers (`TelemetryTrackSoA`), and 60+ FPS Fritsch-Carlson monotone Hermite + shortest-angle interpolation. |
-| **Interactive 2D/3D Map & 3D Car** | 3 free zero-key basemaps (**Dark 3D** CARTO Dark Matter, **Satellite 3D** Esri World Imagery, **Vector 3D** OpenFreeMap Liberty) + offline dark fallback, AWS Terrarium 3D DEM + hillshade, OpenFreeMap 3D extruded buildings, 24-bin `RdYlGn_r` Telemetry Ribbon, dashed tunnel dead-reckoning (`C0` loop-closed), and a Three.js articulated 3D car model (see [3D Car Models](#3d-car-models)) aligned to the 4-wheel DEM terrain slope (steering, wheel spin `∫(u/R)dt`, `1×–6×` suspension roll/pitch, `Fz` arrows, grip discs, and dynamic acceleration vectors). |
+| **Interactive 2D/3D Map & 3D Car** | 3 free zero-key basemaps (**Dark 3D** CARTO Dark Matter, **Satellite 3D** Esri World Imagery, **Vector 3D** OpenFreeMap Liberty) + a plain **offline map** that makes no requests, chosen by hand or used when the online maps do not answer, AWS Terrarium 3D DEM + hillshade, OpenFreeMap 3D extruded buildings, 24-bin `RdYlGn_r` Telemetry Ribbon, dashed tunnel dead-reckoning (`C0` loop-closed), and a Three.js articulated 3D car model (see [3D Car Models](#3d-car-models)) aligned to the 4-wheel DEM terrain slope (steering, wheel spin `∫(u/R)dt`, `1×–6×` suspension roll/pitch, `Fz` arrows, grip discs, and dynamic acceleration vectors). |
 | **Re-grade with Other Limits** | Judges the same recorded drive again (nothing is simulated) when changing **surface grip (`μ`)** (Dry / Wet / Ice presets), **payload mass (kg)**, **Kamm envelope mode** (Road vs. Competition), or the **car** (25k catalog autocomplete), which replaces the CSV car. Playback, recording, camera, chart and incident selection stay as they are. The calibration method (LABSIS compensation or raw recalibration) is chosen below the session summary, and the active one is shown. |
 | **Black Box Incident Replay (`0.25×`)** | Collapsible incident list ordered by severity (`points DESC, excessRatio DESC`), unified Pillar/Category filter, numbered Canvas pins on the map, and 1-click **Black Box Jump** (`t - 3.0 s`, `0.25×` slow-motion, Chase camera, `[t - 3 s, t + 2 s]` timeline highlight). |
-| **60 FPS HiDPI Telemetry HUD** | Collapsible bottom deck featuring a **Dual Asymmetric G-G Diagram** (dashed safety envelope + physical `μ` circle + 2.0 s trail + edge clamp), **4-wheel `Fz` load bars** (`kN`, `%` grip, `LIFT!` alert), **5 Driving Skill Pillars** (with data sufficiency guard), live KPIs, and dynamic **extra-channel sparklines**. |
-| **Live Engineering Lab (`Lab 2D/3D`)** | Full-viewport 60 FPS engineering mode toggled from the top bar — switches live between a **2D Top-Down Lab** (Canvas HiDPI scaled car, tire force vectors, grip discs, yaw-moment arc, clickable time-series scrub, mini ENU map, G-G, `Fz` bars, input bars) and a **3D Isometric/Perspective Lab** (Three.js true orthographic isometric default, `coolwarm` suspension struts, spinning wheels, orbit/zoom, Chase lock, and HUD). |
+| **HiDPI Telemetry HUD** | Collapsible bottom deck featuring a **Dual Asymmetric G-G Diagram** (dashed safety envelope + physical `μ` circle + 2.0 s trail + edge clamp), **4-wheel `Fz` load bars** (`kN`, estimated `%` grip and `LIFT!` alert), **5 Driving Skill Pillars** (marked provisional, with the reason, when the trip has no grade), live KPIs, and dynamic **extra-channel sparklines**. |
+| **Live Engineering Lab (`Lab 2D/3D`)** | Full-viewport engineering mode toggled from the top bar — switches live between a **2D Top-Down Lab** (Canvas HiDPI scaled car, tire force vectors, grip discs, clickable time-series scrub, mini ENU map, G-G, `Fz` bars, input bars) and a **3D Isometric/Perspective Lab** (Three.js true orthographic isometric default, `coolwarm` suspension struts, spinning wheels, orbit/zoom, Chase lock, and HUD). |
 | **Ghost Car** | A second trip on the same road, as a translucent car with its own model, with the time and speed difference at each place, a clickable chart along the shared road and both grades (see [Ghost Car](#ghost-car)). |
 | **Saved Trips** | Trips are saved in the browser when you ask, and open again without the CSV, as the main trip or as the ghost (see [Saved Trips](#saved-trips)). |
 | **Video Export** | Native 30 FPS **WebM video recorder** with embedded telemetry HUD watermark. |
+
+---
+
+## Privacy
+
+- **The CSV stays on the device.** It is read and processed in the browser and never uploaded.
+- **Online maps reveal the area on screen.** Their tiles are requested straight from the providers, who see which area is viewed, together with the IP address. After a trip is loaded, that is the area of the trip.
+
+| Map | Providers that receive requests |
+| :--- | :--- |
+| **Escuro 3D** | CARTO; OpenFreeMap (buildings); Amazon S3 (terrain) |
+| **Satélite** | Esri; OpenFreeMap (labels and buildings); Amazon S3 (terrain) |
+| **Vetorial** | OpenFreeMap; Amazon S3 (terrain) |
+| **Offline** | none |
+
+To keep the area private, choose **Offline** in the top bar before loading the trip. The app starts with **Escuro 3D** over Porto after every reload, or with **Offline** when the browser has no network. A slow online map is kept: when none of its tiles has arrived for 5 s, a notice offers the offline map. The app changes to it by itself only without a connection: when the map's style cannot be fetched or takes more than 5 s, or when every tile fails before the first one is shown. If the connection is lost later, the loaded part of the map stays. Choose an online map to try again.
 
 ---
 
@@ -54,7 +70,9 @@ A trip that is accepted always plays back. The app repairs and reports what it c
 - **Distance:** the summary and the track share one definition: the length of the drawn path, over rows at 2 km/h or more. Nothing is added across a recording gap, or for an estimate with a measured speed on only one side, which does not move the car either. A GPS fix that only a speed over 260 km/h could reach is ignored by the path, the heading and the incident pins, and so is the rest of its displaced stretch when the car was driving for at most 150 of its fixes (30 s). What was driven before the first fix ends at it, turned to the first GPS heading.
 - **Rejected rows:** incomplete lines, text in numeric cells and sensor spikes are counted by reason.
 
-There is **no overall grade** when the data cannot support one: more than 1% of the rows have a missing, dead (0 g), frozen or rejected IMU reading, or the GPS time stops advancing or is missing for more than 25 rows (5 s). Missing times before the first one are accepted while at least half of the file has them. The 120 s of movement a grade needs counts only rows with a measured speed.
+There is **no overall grade** when the data cannot support one: more than 1% of the rows have a missing, dead (0 g), frozen or rejected IMU reading, or the GPS time stops advancing or is missing for more than 25 rows (5 s). Missing times before the first one are accepted while at least half of the file has them. The 120 s of movement a grade needs counts only rows with a measured speed. The session summary and the HUD name every missing condition, and the pillars are then marked provisional.
+
+The load, slip and grip use of each wheel are **estimates** from a model of the whole car, not measurements.
 
 ---
 
@@ -155,7 +173,7 @@ flowchart LR
 ### Engineering & Quality Standards
 
 - **Strict TypeScript:** `strict: true`, `noUncheckedIndexedAccess: true`, `verbatimModuleSyntax: true`, `erasableSyntaxOnly: true`, `noUnusedLocals`, `noUnusedParameters`, and zero `as any`.
-- **Zero-Allocation 60 FPS Hot Path:** Pre-allocated Three.js matrices/geometries/trail buffers, cached HiDPI canvas sizing (`ResizeObserver`), contiguous `Float32Array`/`Float64Array` SoA layout, and `O(1)` sequential interpolation cursor.
+- **Per-Frame Path:** Runs on `requestAnimationFrame`, with reused Three.js matrices and geometries, cached HiDPI canvas sizing, contiguous `Float32Array`/`Float64Array` SoA layout, and `O(1)` sequential interpolation cursor.
 - **Physical Invariants Tested in CI:** Strict mass conservation (`|∑Fz - m·g| < 1e-3 N`), `brakeLimit >= accelLimit`, low-grip clamping (`limits <= gripLimitG`), gap-safe derivatives (`dt > 1.0 s`), running mass (`curbMassKg + payloadKg`, never GVWR), and scoring sufficiency (`>= 1500` samples and `>= 120 s` moving at a measured speed).
 - **XSS Hardening:** All external CSV/catalog strings (`driver`, `vehicle`, `session_id`, `# key=value` metadata, extra column names) are rendered exclusively via `textContent` or `escapeHtml()`.
 
@@ -163,7 +181,7 @@ flowchart LR
 
 ## Quick Start
 
-Requires **Node.js 22+**.
+Requires **Node.js 22.18+, 24 or 26+** (`engines` in `package.json`): the scripts are TypeScript files that Node runs directly.
 
 ```bash
 git clone https://github.com/daniel-af25/telemetry-sim.git
@@ -174,12 +192,15 @@ npm run dev
 
 Open **http://localhost:5173** and:
 1. **Load a CSV:** click **Carregar Ficheiro CSV** (or drag and drop a LABSIS v2.2 CSV recorded at 5 Hz).
-2. **Explore in 2D / 3D:** switch basemaps (**Escuro 3D**, **Satélite**, **Vetorial**), camera modes (**Chase**, **Top**, **Livre**), toggle **Fz 3D** force/acceleration vectors, or judge the drive again with another grip, load or vehicle (**Reavaliar com outros limites**).
+2. **Explore in 2D / 3D:** switch basemaps (**Escuro 3D**, **Satélite**, **Vetorial**, **Offline**), camera modes (**Chase**, **Top**, **Livre**), toggle **Fz 3D** force/acceleration vectors, or judge the drive again with another grip, load or vehicle (**Reavaliar com outros limites**).
 3. **Inspect Deep Telemetry:** expand the bottom **Telemetry HUD**, click any incident in **Black Box** for `0.25×` slow-motion replay, or click **`Lab 2D/3D`** for the live 2D Top-Down / 3D Isometric engineering lab.
 4. **Export:** record a `.webm` clip (**Gravar Vídeo**).
 
 ### Keyboard Shortcuts
-- `Space` — Play / Pause playback
+- `Tab` / `Shift+Tab` — Move between the controls; closed panels, and those behind the lab, are skipped
+- `Space` — Activate the focused control, or Play / Pause when none has focus
+- `←` / `→` and `Page Down` / `Page Up` on the timeline — Move by 1 s and 10 s; `Home` / `End` go to the start and the end
+- `↑` / `↓`, `Enter` and `Esc` in the car search — Move through the results, choose one, close the list
 - `Esc` — Close the `Lab 2D/3D` overlay
 - `C` / `P` — Toggle `Chase` / `Isometric ↔ Perspective` camera inside the 3D Lab
 
@@ -190,7 +211,7 @@ Open **http://localhost:5173** and:
 ```bash
 npm run dev              # Start Vite dev server (http://localhost:5173)
 npm run typecheck        # tsc --noEmit
-npm run test             # vitest run (22 suites / 94 tests)
+npm run test             # vitest run
 npm run test:watch       # vitest watch mode
 npm run test:coverage    # vitest run --coverage
 npm run build:catalog    # Compile data/vehicles.csv -> public/data/vehicles.index.json
@@ -217,7 +238,7 @@ data/
 └── vehicles.csv                 # Raw vehicle specifications catalog (~25k entries)
 
 public/
-├── data/vehicles.index.json     # Compact compiled index (~480 KB gzip) for Worker lazy-load
+├── data/vehicles.index.json     # Compact compiled index (~500 KB gzip) for Worker lazy-load
 └── models/                      # 8 generic car models, manifest.json and CREDITS.md
 
 scripts/
@@ -253,7 +274,7 @@ src/
 │   └── playbackClock.ts         # Single master 60 FPS requestAnimationFrame clock (0.25x..4x)
 ├── ui/
 │   ├── sanitize.ts              # XSS-safe escapeHtml() for CSV/catalog metadata
-│   ├── mapView.ts               # MapLibre GL 2D/3D, 3 free basemaps, Terrarium DEM, 3D buildings & Ribbon
+│   ├── mapView.ts               # MapLibre GL 2D/3D, 3 free basemaps, offline map, Terrarium DEM, 3D buildings & Ribbon
 │   ├── vehicleRig.ts            # VehicleRig abstraction, moving skeleton + ProceduralVehicleRig (z=0)
 │   ├── gltfVehicleRig.ts        # VehicleRig drawn from a .glb car model
 │   ├── vehicleRigFactory.ts     # Model choice, loading, caching and fallback to the simple car
@@ -273,16 +294,21 @@ src/
 │   ├── savedTripLabels.ts       # A saved trip in words
 │   ├── sessionsPanel.ts         # Saved trips section of the side panel
 │   ├── vehicleSources.ts        # Where each vehicle value came from, for the side panel
-│   ├── gradeLabel.ts            # Scoring version and provisional mark shown next to a grade
+│   ├── gradeLabel.ts            # Scoring version next to a grade, or the reason why there is none
+│   ├── calibrationLabel.ts      # Calibration method behind the values on screen
+│   ├── payloadField.ts          # Payload input: ignores an empty field while typing
+│   ├── debouncedEdit.ts         # Applies only the last of several quick changes
+│   ├── keyboard.ts              # Keyboard rules: Space, car search, timeline and lab shortcuts
 │   └── controlsBar.ts           # Top HUD bar, re-grading panel, 25k autocomplete, timeline & 3D legend
 ├── main.ts                      # Application bootstrap wiring Worker, Store, Clock, Map, 3D, HUD & Lab
 └── style.css                    # Dark Motorsport Telemetry glassmorphic UI theme
 
 test/
-├── fixtures/                    # 5 Hz synthetic trip generator & catalog fixture
+├── audit/                       # Regression tests for the findings of docs/AUDIT.md
+├── fixtures/                    # 5 Hz synthetic trip generator, catalog and car model fixtures
 ├── integration/pipeline.test.ts # End-to-end & 5 Hz regression tests
-├── ui/                          # 12 UI & lab math test suites
-└── *.test.ts                    # 11 core physics, kinematics & SoA test suites
+├── ui/                          # UI, state & lab math tests
+└── *.test.ts                    # Core physics, kinematics, SoA, catalog & CLI tests
 ```
 
 ---

@@ -30,7 +30,7 @@ import { createLabOverlay } from './ui/labOverlay.ts';
 import { createMapView, type BasemapMode } from './ui/mapView.ts';
 import { createSavedTrips } from './ui/savedTrips.ts';
 import { createSessionsPanel } from './ui/sessionsPanel.ts';
-import { createThreeVehicleLayer } from './ui/threeLayer.ts';
+import { createThreeVehicleLayer, placeCarOnTop } from './ui/threeLayer.ts';
 import { createVehicleRigFactory } from './ui/vehicleRigFactory.ts';
 import {
   createTripVideoRecorder,
@@ -80,6 +80,7 @@ const threeLayer = createThreeVehicleLayer({
   initialSpecs: defaultVehicleSpecs,
   rigFactory,
   initialCameraMode: store.getState().cameraMode,
+  initial3D: store.getState().is3D,
   onCameraModeChange: (mode) => {
     store.setState({ cameraMode: mode });
   },
@@ -101,18 +102,15 @@ const mapView = createMapView(mapContainer, {
   initialBasemap: 'dark',
   externalCameraControl: true,
   onStyleLoad: (map) => {
-    if (!map.getLayer(threeLayer.layer.id)) {
-      map.addLayer(threeLayer.layer);
-    }
+    placeCarOnTop(map, threeLayer.layer);
     // After the main car, which must be visible through the ghost
-    if (!map.getLayer(ghostLayer.layer.id)) {
-      map.addLayer(ghostLayer.layer);
-    }
+    placeCarOnTop(map, ghostLayer.layer);
     ghostRoute.syncMapLayers();
     blackboxPanel?.syncMapLayers(map);
   },
-  onOfflineFallback: (isOffline) => {
-    controls.setOfflineBadge(isOffline);
+  onStatusChange: (status) => {
+    controls.setMapStatus(status);
+    if (status === 'offline') controls.setBasemap('offline');
   },
 });
 const ghostRoute = createGhostRoute(mapView.getMap());
@@ -304,6 +302,7 @@ const controls = createControlsBar(appRoot, store.getState(), {
 
   onToggle3D(enabled) {
     store.setState({ is3D: enabled });
+    threeLayer.set3DMode(enabled);
     mapView.set3DMode(enabled);
     labOverlay.setMode3D(enabled);
   },
@@ -363,9 +362,12 @@ const controls = createControlsBar(appRoot, store.getState(), {
 // Sync cold UI state whenever AppStore changes
 store.subscribe((state) => {
   controls.syncState(state);
+  // The lab covers the map, so Tab skips it
+  mapContainer.inert = state.labViewOpen;
 });
 controls.syncState(store.getState());
 controls.setBasemap(mapView.getBasemap());
+controls.setMapStatus(mapView.getBasemap() === 'offline' ? 'offline' : 'ok');
 
 // 5b. Black Box Incident Replay Panel (0.25x Chase Jump + MapLibre numbered markers)
 blackboxPanel = createBlackboxPanel({

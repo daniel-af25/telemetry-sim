@@ -18,11 +18,13 @@ import type { VehicleSummary, WorkerProgressStage } from '../workers/protocol.ts
 import type { BlackBoxWindow } from './blackboxPanel.ts';
 import { describeCalibration } from './calibrationLabel.ts';
 import { createDebouncedEdit } from './debouncedEdit.ts';
-import { gradeVersionTag } from './gradeLabel.ts';
+import { gradeVersionTag, missingGradeReason } from './gradeLabel.ts';
+import { isControl, nextOptionIndex, timelineKeyTarget } from './keyboard.ts';
 import {
   getRibbonMetricMeta,
   RDYLGN_R_PALETTE,
   type BasemapMode,
+  type MapStatus,
 } from './mapView.ts';
 import { bindPayloadField, MAX_PAYLOAD_KG } from './payloadField.ts';
 import { escapeHtml } from './sanitize.ts';
@@ -55,7 +57,17 @@ const BASEMAP_OPTIONS: ReadonlyArray<{ value: BasemapMode; label: string }> = [
   { value: 'dark', label: 'Escuro 3D' },
   { value: 'satellite', label: 'Satélite' },
   { value: 'liberty', label: 'Vetorial' },
+  { value: 'offline', label: 'Offline' },
 ];
+const BASEMAP_PRIVACY_NOTE =
+  'O CSV fica neste dispositivo. Os mapas online mostram aos fornecedores a zona que está a ver; ' +
+  'o mapa Offline não lhes faz pedidos.';
+const MAP_STATUS_NOTES: Record<MapStatus, string> = {
+  ok: '',
+  slow: 'Mapa online sem resposta',
+  offline: 'Sem mapa online. Escolha um para tentar.',
+};
+const VEHICLE_LIST_ID = 'vehicle-search-list';
 
 export interface ControlsBarCallbacks {
   onCsvFileLoaded(csvText: string, fileName: string): void;
@@ -96,7 +108,7 @@ export interface ControlsBarController {
   setCatalogLoadedCount(count: number): void;
   setCatalogError(message: string): void;
   setLoadedFileName(fileName: string): void;
-  setOfflineBadge(isOffline: boolean): void;
+  setMapStatus(status: MapStatus): void;
   /** Applies a grip or payload that is still being typed. */
   flushEdits(): void;
   dispose(): void;
@@ -120,12 +132,6 @@ function el<K extends keyof HTMLElementTagNameMap>(
   if (className) node.className = className;
   if (text !== undefined) node.textContent = text;
   return node;
-}
-
-function isEditableElement(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  const tag = target.tagName;
-  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable;
 }
 
 /**
@@ -152,9 +158,20 @@ export function createControlsBar(
 
   const brandGroup = el('div', 'top-bar__brand');
   const brandTitle = el('span', 'brand-title', 'TELEMETRY-SIM');
-  const offlineBadge = el('span', 'status-pill status-pill--offline is-hidden', 'OFFLINE MAP');
   const sessionLabel = el('span', 'session-badge', 'Sem sessão carregada');
-  brandGroup.append(brandTitle, offlineBadge, sessionLabel);
+  brandGroup.append(brandTitle, sessionLabel);
+
+  // Under the bar, which has no room for it on a small screen
+  const mapNotice = el('div', 'map-notice status-pill status-pill--offline is-hidden');
+  const mapNoticeText = el('span');
+  mapNoticeText.setAttribute('role', 'status');
+  const useOfflineBtn = el('button', 'preset-btn', 'Usar Offline');
+  useOfflineBtn.type = 'button';
+  useOfflineBtn.addEventListener('click', () => {
+    basemapButtons.get('offline')?.click();
+    basemapButtons.get('offline')?.focus(); // The focused button is gone
+  });
+  mapNotice.append(mapNoticeText, useOfflineBtn);
 
   const livePills = el('div', 'live-pills');
   const pillSpeed = createTelemetryPill('VEL', '0.0', 'km/h');
@@ -192,10 +209,11 @@ export function createControlsBar(
   legendWrap.append(legendMin, legendBar, legendMax);
   ribbonWrap.append(ribbonSelect, legendWrap);
 
-  // Basemap selector (Dark 3D | Satellite | Vector)
+  // Basemap selector (Dark 3D | Satellite | Vector | Offline)
   const basemapGroup = el('div', 'segmented-group');
   basemapGroup.setAttribute('role', 'group');
   basemapGroup.setAttribute('aria-label', 'Mapa base');
+  basemapGroup.title = BASEMAP_PRIVACY_NOTE;
   const basemapButtons = new Map<BasemapMode, HTMLButtonElement>();
   for (const bm of BASEMAP_OPTIONS) {
     const btn = el('button', 'seg-btn', bm.label);
@@ -248,7 +266,7 @@ export function createControlsBar(
   labViewBtn.disabled = true;
   labViewBtn.setAttribute('aria-pressed', String(initialState.labViewOpen));
   labViewBtn.title = initialState.is3D
-    ? 'Abrir Lab 3D Isométrico (ao vivo a 60 FPS)'
+    ? 'Abrir Lab 3D (ao vivo a 60 FPS)'
     : 'Abrir Lab 2D Top-Down (ao vivo a 60 FPS)';
   labViewBtn.addEventListener('click', () => {
     const next = !labViewBtn.classList.contains('is-active');
@@ -273,6 +291,7 @@ export function createControlsBar(
   const collapseBtn = el('button', 'collapse-toggle glass-panel', '◀');
   collapseBtn.type = 'button';
   collapseBtn.title = 'Recolher / expandir painel lateral';
+  collapseBtn.setAttribute('aria-label', 'Painel lateral');
   collapseBtn.setAttribute('aria-expanded', 'true');
 
   const sidePanel = el('aside', 'side-panel glass-panel');
@@ -289,10 +308,12 @@ export function createControlsBar(
 
   const dropZone = el('label', 'drop-zone');
   dropZone.tabIndex = 0;
+  dropZone.setAttribute('role', 'button');
   const fileInput = document.createElement('input');
   fileInput.type = 'file';
   fileInput.accept = '.csv,text/csv';
   fileInput.className = 'sr-only';
+  fileInput.tabIndex = -1; // The box around it takes the focus
 
   const dropTitle = el('span', 'drop-zone__title', 'Arrastar CSV ou clicar para escolher');
   const dropHint = el('span', 'drop-zone__hint', 'Apenas CSV LABSIS v2.2 a 5 Hz');
@@ -346,15 +367,23 @@ export function createControlsBar(
   searchInput.placeholder = 'Pesquisar marca, modelo, HP...';
   searchInput.autocomplete = 'off';
   searchInput.setAttribute('aria-label', 'Pesquisar veículo no catálogo');
+  searchInput.setAttribute('role', 'combobox');
+  searchInput.setAttribute('aria-autocomplete', 'list');
+  searchInput.setAttribute('aria-controls', VEHICLE_LIST_ID);
+  searchInput.setAttribute('aria-expanded', 'false');
 
   const clearVehicleBtn = el('button', 'clear-btn is-hidden', '×');
   clearVehicleBtn.type = 'button';
   clearVehicleBtn.title = 'Limpar override de veículo (usar CSV)';
+  clearVehicleBtn.setAttribute('aria-label', 'Usar o veículo do CSV');
 
   const dropdown = el('ul', 'autocomplete-list is-hidden');
+  dropdown.id = VEHICLE_LIST_ID;
   dropdown.setAttribute('role', 'listbox');
+  dropdown.setAttribute('aria-label', 'Veículos encontrados');
 
   const searchMeta = el('div', 'field-hint', 'Opcional: substitui o carro do CSV');
+  searchMeta.setAttribute('role', 'status');
 
   // Where each value of the car on screen came from, and which ones are defaults
   const sourcesInfo = el('div', 'field-hint is-hidden');
@@ -365,7 +394,41 @@ export function createControlsBar(
   searchWrap.append(searchInput, clearVehicleBtn, dropdown);
   vehicleSection.append(vehicleHeader, searchWrap, searchMeta, sourcesInfo, sourcesWarning);
 
+  /** The options on screen, and what choosing each one does. */
+  let vehicleOptions: Array<{ item: HTMLLIElement; choose: () => void }> = [];
+  let activeOption = -1;
+  /** False once the list was closed, so the answer to an earlier search does not open it again. */
+  let listWanted = false;
+
+  function setActiveOption(index: number): void {
+    activeOption = index;
+    for (const [i, { item }] of vehicleOptions.entries()) {
+      item.classList.toggle('is-active', i === index);
+      item.setAttribute('aria-selected', String(i === index));
+    }
+    const active = vehicleOptions[index]?.item;
+    if (active) {
+      searchInput.setAttribute('aria-activedescendant', active.id);
+      active.scrollIntoView({ block: 'nearest' });
+    } else {
+      searchInput.removeAttribute('aria-activedescendant');
+    }
+  }
+
+  function setListOpen(open: boolean): void {
+    dropdown.classList.toggle('is-hidden', !open);
+    searchInput.setAttribute('aria-expanded', String(open));
+    if (!open) setActiveOption(-1);
+  }
+
+  function closeList(): void {
+    if (searchDebounceTimer !== null) clearTimeout(searchDebounceTimer);
+    listWanted = false;
+    setListOpen(false);
+  }
+
   function searchVehicles(query: string): void {
+    listWanted = true;
     if (!catalogReady) searchMeta.textContent = 'À espera do catálogo para pesquisar...';
     callbacks.onSearchVehicles(query);
   }
@@ -380,20 +443,33 @@ export function createControlsBar(
     if (searchInput.value.trim().length > 0) searchVehicles(searchInput.value);
   });
 
+  searchInput.addEventListener('keydown', (e) => {
+    const isOpen = !dropdown.classList.contains('is-hidden');
+    if (e.key === 'Escape') {
+      // The browser would also clear the text, which still names the selected car
+      e.preventDefault();
+      closeList();
+    } else if (e.key === 'Enter') {
+      vehicleOptions[activeOption]?.choose();
+    } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (isOpen) setActiveOption(nextOptionIndex(e.key, activeOption, vehicleOptions.length) ?? -1);
+      else searchVehicles(searchInput.value);
+    }
+  });
+
+  // A click on an option must not take the focus away, because losing it closes the list
+  dropdown.addEventListener('mousedown', (e) => e.preventDefault());
+  searchInput.addEventListener('blur', closeList);
+
   clearVehicleBtn.addEventListener('click', () => {
     searchInput.value = '';
     clearVehicleBtn.classList.add('is-hidden');
-    dropdown.classList.add('is-hidden');
+    closeList();
+    searchInput.focus(); // The focused button is gone
     searchMeta.textContent = 'Veículo automático a partir do CSV';
     callbacks.onSelectVehicle(null);
   });
-
-  const handleDocClick = (e: MouseEvent) => {
-    if (!(e.target instanceof Node) || !searchWrap.contains(e.target)) {
-      dropdown.classList.add('is-hidden');
-    }
-  };
-  document.addEventListener('click', handleDocClick);
 
   // Section C: the same drive judged with other limits
   const physicsSection = el('section', 'panel-section');
@@ -537,7 +613,7 @@ export function createControlsBar(
     { swatch: '#fb923c', label: 'Resultante · Kamm' },
     {
       swatch: `linear-gradient(90deg, ${RDYLGN_R_PALETTE.join(', ')})`,
-      label: 'Discos · Uso de aderência',
+      label: 'Discos · Aderência usada (est.)',
       isGradient: true,
     },
   ];
@@ -666,6 +742,13 @@ export function createControlsBar(
       callbacks.onSeek(nextT);
     }
   });
+  scrubber.addEventListener('keydown', (e) => {
+    if (e.ctrlKey || e.altKey || e.metaKey) return;
+    const nextT = timelineKeyTarget(e.key, Number(scrubber.value), durationSec);
+    if (nextT === null) return;
+    e.preventDefault();
+    callbacks.onSeek(nextT);
+  });
   scrubberWrap.append(blackboxWindowEl, scrubber);
 
   const timeDisplay = el('div', 'time-display tabular-nums', '00:00.0 / 00:00.0');
@@ -715,7 +798,8 @@ export function createControlsBar(
   const emptyAction = el('button', 'primary-btn', 'Carregar Ficheiro CSV');
   emptyAction.type = 'button';
   emptyAction.addEventListener('click', () => fileInput.click());
-  emptyState.append(emptyBadge, emptyTitle, emptyDesc, emptyAction);
+  const emptyPrivacy = el('p', 'field-hint', BASEMAP_PRIVACY_NOTE);
+  emptyState.append(emptyBadge, emptyTitle, emptyDesc, emptyAction, emptyPrivacy);
 
   const dragOverlay = el('div', 'drag-overlay is-hidden');
   dragOverlay.append(el('div', 'drag-overlay__card', 'Largar ficheiro .CSV para processar no Web Worker'));
@@ -750,9 +834,9 @@ export function createControlsBar(
   window.addEventListener('dragleave', onDragLeave);
   window.addEventListener('drop', onDrop);
 
-  // Spacebar Play/Pause shortcut outside editable controls
+  // Spacebar Play/Pause shortcut, unless the focused control uses the key itself
   const onKeyDown = (e: KeyboardEvent) => {
-    if (e.code === 'Space' && !isEditableElement(e.target) && hasTrackLoaded) {
+    if (e.code === 'Space' && !isControl(e.target) && hasTrackLoaded) {
       e.preventDefault();
       callbacks.onTogglePlay();
     }
@@ -775,6 +859,7 @@ export function createControlsBar(
 
   root.append(
     topBar,
+    mapNotice,
     sideShell,
     timelineDock,
     forceVectorsLegend,
@@ -816,7 +901,7 @@ export function createControlsBar(
     labViewBtn.classList.toggle('is-active', state.labViewOpen);
     labViewBtn.setAttribute('aria-pressed', String(state.labViewOpen));
     labViewBtn.title = state.is3D
-      ? 'Abrir/fechar Lab 3D Isométrico (ao vivo a 60 FPS)'
+      ? 'Abrir/fechar Lab 3D (ao vivo a 60 FPS)'
       : 'Abrir/fechar Lab 2D Top-Down (ao vivo a 60 FPS)';
 
     exagSlider.value = state.exaggerate.toFixed(1);
@@ -846,12 +931,10 @@ export function createControlsBar(
       if (state.summary.isSufficientData) {
         statScore.val.textContent = `${state.summary.finalScore}/100 (${state.summary.grade})`;
       } else {
-        statScore.val.textContent =
-          state.summary.dataQuality.gradeWithheldReasons.length > 0
-            ? 'N/A (sensores)'
-            : 'N/A (<5m)';
+        statScore.val.textContent = 'Sem nota';
       }
-      statScoreVersion.textContent = gradeVersionTag(state.summary);
+      statScoreVersion.textContent =
+        gradeVersionTag(state.summary) || missingGradeReason(state.summary);
       statDist.val.textContent = `${state.summary.totalDistanceKm.toFixed(2)} km`;
       statIncidents.val.textContent = String(state.summary.incidentCount);
     } else {
@@ -907,19 +990,25 @@ export function createControlsBar(
 
   function setSearchResults(results: readonly VehicleSummary[], elapsedMs: number): void {
     dropdown.replaceChildren();
+    vehicleOptions = [];
+    setActiveOption(-1);
     // A search that waited for the catalog can end after the user has moved on
-    const isSearching = document.activeElement === searchInput;
+    const isSearching = listWanted && document.activeElement === searchInput;
     if (results.length === 0) {
       const emptyItem = el('li', 'autocomplete-empty', 'Nenhum veículo encontrado');
+      emptyItem.setAttribute('role', 'option');
+      emptyItem.setAttribute('aria-disabled', 'true');
       dropdown.append(emptyItem);
-      dropdown.classList.toggle('is-hidden', !isSearching);
+      setListOpen(isSearching);
       searchMeta.textContent = `0 resultados (${elapsedMs.toFixed(1)} ms)`;
       return;
     }
 
     for (const v of results) {
       const item = el('li', 'autocomplete-item');
+      item.id = `${VEHICLE_LIST_ID}-${vehicleOptions.length}`;
       item.setAttribute('role', 'option');
+      item.setAttribute('aria-selected', 'false');
       const title = el('span', 'autocomplete-item__title');
       // Escape via textContent (never unescaped HTML)
       const name = formatVehicleName(v.make, v.model);
@@ -939,22 +1028,24 @@ export function createControlsBar(
       const sub = el('span', 'autocomplete-item__sub tabular-nums', metaParts.join(' • '));
 
       item.append(title, sub);
-      item.addEventListener('click', () => {
+      const choose = () => {
         searchInput.value = name;
         clearVehicleBtn.classList.remove('is-hidden');
-        dropdown.classList.add('is-hidden');
+        closeList();
         searchMeta.textContent = `Selecionado: #${v.id} (${metaParts.join(' • ')})`;
         callbacks.onSelectVehicle(v);
-      });
+      };
+      item.addEventListener('click', choose);
+      vehicleOptions.push({ item, choose });
       dropdown.append(item);
     }
 
-    dropdown.classList.toggle('is-hidden', !isSearching);
+    setListOpen(isSearching);
     searchMeta.textContent = `${results.length} resultados em ${elapsedMs.toFixed(1)} ms`;
   }
 
   function setSearchError(message: string): void {
-    dropdown.classList.add('is-hidden');
+    closeList();
     searchMeta.textContent = message;
   }
 
@@ -1090,15 +1181,16 @@ export function createControlsBar(
     fileBadge.classList.remove('is-hidden');
   }
 
-  function setOfflineBadge(isOffline: boolean): void {
-    offlineBadge.classList.toggle('is-hidden', !isOffline);
+  function setMapStatus(status: MapStatus): void {
+    mapNoticeText.textContent = MAP_STATUS_NOTES[status];
+    useOfflineBtn.classList.toggle('is-hidden', status !== 'slow');
+    mapNotice.classList.toggle('is-hidden', status === 'ok');
   }
 
   function dispose(): void {
     if (searchDebounceTimer !== null) clearTimeout(searchDebounceTimer);
     gripEdit.cancel();
     payloadField.dispose();
-    document.removeEventListener('click', handleDocClick);
     window.removeEventListener('dragenter', onDragEnter);
     window.removeEventListener('dragover', onDragOver);
     window.removeEventListener('dragleave', onDragLeave);
@@ -1122,7 +1214,7 @@ export function createControlsBar(
     setCatalogLoadedCount,
     setCatalogError,
     setLoadedFileName,
-    setOfflineBadge,
+    setMapStatus,
     flushEdits,
     dispose,
   };

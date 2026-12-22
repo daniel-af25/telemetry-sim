@@ -265,6 +265,7 @@ export function createView3dLab(options: View3dLabOptions): View3dLabController 
   hudStats.append(statTime, statSpeed, statRoll, statPitch, statExag);
 
   const wheelTable = el('div', 'view3d-hud__wheels tabular-nums');
+  wheelTable.append(el('div', 'view3d-hud__note', 'por roda: carga e aderência estimadas'));
   const wheelRowEls = {} as Record<LabWheelId, HTMLDivElement>;
   for (const id of LAB_WHEEL_IDS) {
     const row = el('div', 'view3d-hud__wheel-row', `${id}  Fz     0 N    0%`);
@@ -278,7 +279,7 @@ export function createView3dLab(options: View3dLabOptions): View3dLabController 
     legendScaleLine,
     createLegendLine('#3b82f6', 'azul · carga vertical Fz'),
     createLegendLine('#f8fafc', 'branco · força pneu (Fx, Fy)'),
-    createLegendLine('#10b981', 'disco · aderência μ·Fz (% uso)'),
+    createLegendLine('#10b981', 'disco · aderência μ·Fz (% uso est.)'),
     createLegendLine('#f97316', 'laranja · resultante 4 pneus'),
     createLegendLine('#34d399', 'verde · velocidade (0.15 s)'),
     createLegendLine('#94a3b8', 'molas: azul aliviada ↔ verm. carregada'),
