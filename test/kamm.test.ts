@@ -208,3 +208,30 @@ describe('kamm — competition limits (A-12)', () => {
     }
   });
 });
+
+describe('kamm — pickups take no car chassis class (issue 71)', () => {
+  const chassisFactor = (segment: string, bodyStyle: string) =>
+    computeDynamicKammLimits({ ...audiA3Base, segment, bodyStyle }, 'road').diagnostics.kChassis;
+
+  it.each([
+    ['Small Pickup', 'Truck'],
+    ['Midsize Pickup', 'Truck'],
+    ['Fullsize Pickup', 'Truck'],
+    ['Heavy Duty Pickup', 'Truck'],
+    ['Compact', 'Truck'],
+    ['Large SUV', 'Truck'],
+    ['Premium SUV', 'Truck'],
+    ['Coupe Cabrio', 'Truck'],
+    ['Midsize Pickup', 'Wagon (station wagon, estate, combi, touring)'],
+    ['Small Pickup', ''],
+  ])('%s with body "%s" has a neutral chassis factor', (segment, bodyStyle) => {
+    expect(chassisFactor(segment, bodyStyle)).toBe(1);
+  });
+
+  it('leaves the chassis factor of other vehicles unchanged', () => {
+    expect(chassisFactor('Midsize', 'Sedan')).toBe(1.06);
+    expect(chassisFactor('Large SUV', 'SUV (Sports Utility Vehicle)')).toBe(1.06);
+    expect(chassisFactor('Compact', 'Hatchback')).toBe(1.02);
+    expect(chassisFactor('Small', 'Hatchback')).toBe(0.94);
+  });
+});

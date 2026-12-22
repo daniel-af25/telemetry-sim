@@ -205,33 +205,39 @@ export function computeDynamicKammLimits(
     ),
   );
 
+  // The chassis classes are meant for cars. Pickups have segments such as "Midsize Pickup" or
+  // "Large SUV" that would match them by accident, so they keep the neutral factor.
+  const isPickup =
+    bodyStyle.includes('truck') || bodyStyle.includes('pickup') || segment.includes('pickup');
+  const carSegment = isPickup ? '' : segment;
+
   let kChassis = 1.00;
-  if (segment.includes('exotic') || segment.includes('supercar')) {
+  if (carSegment.includes('exotic') || carSegment.includes('supercar')) {
     kChassis = 1.32;
   } else if (
-    segment.includes('sport') ||
-    segment.includes('coupe') ||
+    carSegment.includes('sport') ||
+    carSegment.includes('coupe') ||
     bodyStyle.includes('roadster') ||
     bodyStyle.includes('spyder') ||
     bodyStyle.includes('spider')
   ) {
     kChassis = 1.15;
   } else if (
-    segment.includes('executive') ||
-    segment.includes('premium') ||
-    segment.includes('luxury') ||
-    segment.includes('midsize') ||
-    segment.includes('large')
+    carSegment.includes('executive') ||
+    carSegment.includes('premium') ||
+    carSegment.includes('luxury') ||
+    carSegment.includes('midsize') ||
+    carSegment.includes('large')
   ) {
     kChassis = 1.06;
-  } else if (segment.includes('compact')) {
+  } else if (carSegment.includes('compact')) {
     kChassis = 1.02;
   } else if (
-    segment.includes('small') ||
-    segment.includes('mini') ||
-    segment.includes('city') ||
-    segment.includes('micro') ||
-    segment.includes('kei')
+    carSegment.includes('small') ||
+    carSegment.includes('mini') ||
+    carSegment.includes('city') ||
+    carSegment.includes('micro') ||
+    carSegment.includes('kei')
   ) {
     kChassis = 0.94;
   }

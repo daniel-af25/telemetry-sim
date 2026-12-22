@@ -115,3 +115,46 @@ describe('resolveVehicleSpecs', () => {
     expect(Number.isFinite(specs.grossMassKg)).toBe(true);
   });
 });
+describe('resolveVehicleSpecs — pickup geometry (issue 71)', () => {
+  const truck = (segment: string, drivetrain = 'RWD'): VehicleCatalogEntry => ({
+    id: 5,
+    make: 'Test',
+    model: 'Truck',
+    body_style: 'Truck',
+    segment,
+    drivetrain,
+    weight_kg: 2200,
+  });
+
+  it.each([
+    // [segment, wheelbase, front track, rear track, front weight share]
+    ['Small Pickup', 3.05, 1.66, 1.66, 0.58],
+    ['Midsize Pickup', 3.085, 1.54, 1.55, 0.58],
+    ['Fullsize Pickup', 3.68, 1.72, 1.72, 0.58],
+    ['Heavy Duty Pickup', 3.8, 1.74, 1.73, 0.59],
+    // A Truck whose segment names no pickup class takes the van and pickup class
+    ['Large SUV', 3.05, 1.66, 1.66, 0.58],
+    ['Compact', 3.05, 1.66, 1.66, 0.58],
+  ])('%s truck gets pickup dimensions', (segment, wheelbase, trackF, trackR, frontShare) => {
+    const specs = resolveVehicleSpecs(truck(segment));
+
+    expect(specs.wheelbaseL).toBe(wheelbase);
+    expect(specs.trackF).toBe(trackF);
+    expect(specs.trackR).toBe(trackR);
+    expect(specs.cgHeight).toBe(0.72);
+    expect(specs.frontWeightRatio).toBe(frontShare);
+    expect(specs.maxSteerRad).toBe(0.62);
+  });
+
+  it('keeps the front weight share of an empty pickup whatever the drivetrain', () => {
+    for (const drivetrain of ['FWD', 'RWD', 'AWD']) {
+      expect(resolveVehicleSpecs(truck('Fullsize Pickup', drivetrain)).frontWeightRatio).toBe(0.58);
+    }
+  });
+
+  it('recognises a pickup segment on a catalog car without a body style', () => {
+    const specs = resolveVehicleSpecs({ ...truck('Small Pickup'), body_style: undefined });
+
+    expect(specs.wheelbaseL).toBe(3.05);
+  });
+});
