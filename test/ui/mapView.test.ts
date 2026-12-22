@@ -9,6 +9,7 @@ import {
   ESRI_SATELLITE_TILES,
   buildTelemetryRibbonGeoJson,
   RDYLGN_R_PALETTE,
+  tiltedZoomChange,
   UNKNOWN_COLOR,
 } from '../../src/ui/mapView.ts';
 
@@ -135,4 +136,38 @@ describe('mapView — buildTelemetryRibbonGeoJson (RdYlGn_r & IS_TUNNEL_DR)', ()
 
 it('asks the satellite server for the row before the column', () => {
   for (const address of ESRI_SATELLITE_TILES) expect(address).toMatch(/\/tile\/\{z\}\/\{y\}\/\{x\}$/);
+});
+
+describe('a tilted map that shows the whole route', () => {
+  const view = { freeWidth: 980, freeHeight: 480, pitchDeg: 65, cameraDistance: 1152 };
+
+  /** Where the near corner of a centered route ends, from the center of the map. */
+  function nearCorner(width: number, height: number, zoomChange: number): [number, number] {
+    const scale = 2 ** zoomChange;
+    const pitch = (view.pitchDeg * Math.PI) / 180;
+    const down = (height * scale) / 2;
+    const closer = view.cameraDistance / (view.cameraDistance - down * Math.sin(pitch));
+    return [((width * scale) / 2) * closer, down * Math.cos(pitch) * closer];
+  }
+
+  it.each([
+    ['wide', 980, 300],
+    ['long', 260, 480],
+    ['square', 480, 480],
+  ])('keeps the near end of a %s route on the screen', (_, width, height) => {
+    const change = tiltedZoomChange({ ...view, width, height });
+    expect(change).toBeLessThanOrEqual(0);
+    const [x, y] = nearCorner(width, height, change);
+    expect(x).toBeLessThanOrEqual(view.freeWidth / 2 + 1e-6);
+    expect(y).toBeLessThanOrEqual(view.freeHeight / 2 + 1e-6);
+  });
+
+  it('zooms out for a wide route, which would run off the screen', () => {
+    expect(nearCorner(980, 300, 0)[0]).toBeGreaterThan(view.freeWidth / 2 + 50);
+    expect(tiltedZoomChange({ ...view, width: 980, height: 300 })).toBeLessThan(-0.1);
+  });
+
+  it('changes nothing without a tilt', () => {
+    expect(tiltedZoomChange({ ...view, pitchDeg: 0, width: 980, height: 480 })).toBeCloseTo(0);
+  });
 });
