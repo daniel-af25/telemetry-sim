@@ -176,7 +176,10 @@ export function createGhostPanel(callbacks: GhostPanelCallbacks): GhostPanel {
   const loadBtn = button('Carregar segunda viagem', () => fileInput.click());
   let visible = true;
   const visibleBtn = button('Ocultar', () => callbacks.onVisibleChange(!visible));
-  const removeBtn = button('Remover', () => callbacks.onRemove());
+  const removeBtn = button('Remover', () => {
+    callbacks.onRemove();
+    loadBtn.focus(); // The focused button is gone
+  });
   const buttons = el('div', 'preset-row');
   buttons.append(loadBtn, visibleBtn, removeBtn);
   section.append(

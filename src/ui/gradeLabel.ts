@@ -15,7 +15,7 @@ type GradeSummary = Pick<
 
 type UngradedSummary = Pick<
   TelemetryPipelineSummary,
-  'isSufficientData' | 'sampleCount' | 'movingDurationSec'
+  'isSufficientData' | 'sampleCount' | 'movingDurationSec' | 'measuredMovingSec'
 > & { dataQuality: Pick<TelemetryPipelineSummary['dataQuality'], 'gradeWithheldReasons'> };
 
 const WITHHELD_LABELS: Record<GradeWithheldReason, string> = {
@@ -33,12 +33,12 @@ export function missingGradeReason(summary: UngradedSummary): string {
   if (summary.sampleCount < MIN_SUFFICIENT_SAMPLES) {
     reasons.push(`menos de ${MIN_SUFFICIENT_SAMPLES} amostras (5 min)`);
   }
-  if (summary.movingDurationSec < MIN_SUFFICIENT_MOVING_SEC) {
-    reasons.push(`menos de ${MIN_SUFFICIENT_MOVING_SEC} s em movimento`);
-  }
-  // The moving time also counts estimated speeds, but a grade needs measured ones
-  if (reasons.length === 0) {
-    reasons.push(`menos de ${MIN_SUFFICIENT_MOVING_SEC} s em movimento com velocidade medida`);
+  if (summary.measuredMovingSec < MIN_SUFFICIENT_MOVING_SEC) {
+    const movedEnough = summary.movingDurationSec >= MIN_SUFFICIENT_MOVING_SEC;
+    reasons.push(
+      `menos de ${MIN_SUFFICIENT_MOVING_SEC} s em movimento` +
+        (movedEnough ? ' com velocidade medida' : ''),
+    );
   }
   return reasons.join(', ');
 }

@@ -31,6 +31,7 @@ describe('missingGradeReason', () => {
   const ungraded = (
     sampleCount: number,
     movingDurationSec: number,
+    measuredMovingSec = movingDurationSec,
     gradeWithheldReasons: Parameters<
       typeof missingGradeReason
     >[0]['dataQuality']['gradeWithheldReasons'] = [],
@@ -39,6 +40,7 @@ describe('missingGradeReason', () => {
       isSufficientData: false,
       sampleCount,
       movingDurationSec,
+      measuredMovingSec,
       dataQuality: { gradeWithheldReasons },
     });
 
@@ -55,11 +57,13 @@ describe('missingGradeReason', () => {
   });
 
   it('says so when only the measured part of the moving time is too short', () => {
-    expect(ungraded(2000, 200)).toBe('menos de 120 s em movimento com velocidade medida');
+    const reason = 'menos de 120 s em movimento com velocidade medida';
+    expect(ungraded(2000, 200, 100)).toBe(reason);
+    expect(ungraded(1000, 200, 100)).toBe(`menos de 1500 amostras (5 min), ${reason}`);
   });
 
   it('names the sensor that withholds the grade', () => {
-    expect(ungraded(2000, 300, ['imu_dead', 'gps_time_frozen'])).toBe(
+    expect(ungraded(2000, 300, 300, ['imu_dead', 'gps_time_frozen'])).toBe(
       'acelerómetro a 0 g, hora do GPS parada ou em falta',
     );
   });
@@ -70,6 +74,7 @@ describe('missingGradeReason', () => {
         isSufficientData: true,
         sampleCount: 2000,
         movingDurationSec: 300,
+        measuredMovingSec: 300,
         dataQuality: { gradeWithheldReasons: [] },
       }),
     ).toBe('');

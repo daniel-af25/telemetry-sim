@@ -248,7 +248,7 @@ export function createHudCanvas(options: HudCanvasOptions): HudCanvasController 
   fzHeader.append(fzTotalReadout);
   const fzCanvas = document.createElement('canvas');
   fzCanvas.className = 'hud-canvas';
-  fzCol.append(fzHeader, fzCanvas, el('div', 'hud-col__note', '% de aderência: estimativa'));
+  fzCol.append(fzHeader, fzCanvas, el('div', 'hud-col__note', '% de aderência e LIFT!: estimativas'));
 
   // Column 3: 5 Pillars & Live KPIs Card
   const pillarsCol = el('div', 'hud-col hud-col--pillars');
