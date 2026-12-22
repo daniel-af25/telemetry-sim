@@ -32,7 +32,7 @@ https://github.com/user-attachments/assets/06fbfd61-6547-4625-a162-fbc65d86253c
 | :--- | :--- |
 | **Physics Core (ISO 8855 / SI)** | LABSIS v2.2 (`labsis_v22_export`, 33 columns, 5 Hz) CSV parser with timeline repair and sensor checks, anti-ramp MPU6050 calibration with road-grade estimation, dynamic Kamm v2.2 friction circle, 4-wheel load transfer (`Fz`, `Fx`, `Fy`, `yawMoment`) with strict mass conservation (`∑Fz = m·g`), Block C low-speed steering, 7-category incident clustering, and 5 Driving Skill Pillars (`A+`–`D`). |
 | **Off-Main-Thread Processing** | Dedicated Web Worker with lazy-loaded 25,374-vehicle catalog (`< 5 ms` token search), cooperative cancellation, zero-copy `TypedArray` SoA transfers (`TelemetryTrackSoA`), and 60+ FPS Fritsch-Carlson monotone Hermite + shortest-angle interpolation. |
-| **Interactive 2D/3D Map & 3D Car** | 3 free zero-key basemaps (**Dark 3D** CARTO Dark Matter, **Satellite 3D** Esri World Imagery, **Vector 3D** OpenFreeMap Liberty) + offline dark fallback, AWS Terrarium 3D DEM + hillshade, OpenFreeMap 3D extruded buildings, 24-bin `RdYlGn_r` Telemetry Ribbon, dashed tunnel dead-reckoning (`C0` loop-closed), and a Three.js articulated 3D vehicle aligned to the 4-wheel DEM terrain slope (steering, wheel spin `∫(u/R)dt`, `1×–6×` suspension roll/pitch, `Fz` arrows, grip discs, and dynamic acceleration vectors). |
+| **Interactive 2D/3D Map & 3D Car** | 3 free zero-key basemaps (**Dark 3D** CARTO Dark Matter, **Satellite 3D** Esri World Imagery, **Vector 3D** OpenFreeMap Liberty) + offline dark fallback, AWS Terrarium 3D DEM + hillshade, OpenFreeMap 3D extruded buildings, 24-bin `RdYlGn_r` Telemetry Ribbon, dashed tunnel dead-reckoning (`C0` loop-closed), and a Three.js articulated 3D car model (see [3D Car Models](#3d-car-models)) aligned to the 4-wheel DEM terrain slope (steering, wheel spin `∫(u/R)dt`, `1×–6×` suspension roll/pitch, `Fz` arrows, grip discs, and dynamic acceleration vectors). |
 | **Live What-If Simulation** | Re-runs the full physics pipeline in real time when changing **surface grip (`μ`)** (Dry / Wet / Ice presets), **payload mass (kg)**, **Kamm envelope mode** (Road vs. Competition), or the **car** (25k catalog autocomplete), which replaces the CSV car. |
 | **Black Box Incident Replay (`0.25×`)** | Collapsible incident list ordered by severity (`points DESC, excessRatio DESC`), unified Pillar/Category filter, numbered Canvas pins on the map, and 1-click **Black Box Jump** (`t - 3.0 s`, `0.25×` slow-motion, Chase camera, `[t - 3 s, t + 2 s]` timeline highlight). |
 | **60 FPS HiDPI Telemetry HUD** | Collapsible bottom deck featuring a **Dual Asymmetric G-G Diagram** (dashed safety envelope + physical `μ` circle + 2.0 s trail + edge clamp), **4-wheel `Fz` load bars** (`kN`, `%` grip, `LIFT!` alert), **5 Driving Skill Pillars** (with data sufficiency guard), live KPIs, and dynamic **extra-channel sparklines**. |
@@ -64,6 +64,33 @@ Grades compare drivers and cars, so the values of two cars are never mixed.
 - **The CSV car is looked up in the catalog**, by its `catalog_id` column if there is one (LABSIS ids are those of `data/vehicles.csv`), otherwise by the `vehicle` text, which in LABSIS exports equals `model // spec_summary`. If both are present and point to different cars, none is used and the panel says so. A trip uploaded while the catalog is still loading waits for it at most 8 s, then is processed without a match and says so; the match applies from the next upload or What-If change. The match only fills what the CSV lacks: drivetrain, tyres, body style, torque, 0–100 km/h time and geometry. A text shared by several cars is used only if their physics values are identical.
 - **Impossible values are ignored:** a curb mass under 300 kg or over 7,000 kg, and power over 2,500 hp. `npm run build:catalog` lists them, together with doubtful values that are still used (curb mass above 6,000 kg or above gross mass, power under 10 hp). Gross mass is never used as running mass.
 - The side panel shows where the mass, power, payload, tyres and geometry came from, and which of them are defaults.
+
+---
+
+## 3D Car Models
+
+The car on the map is a `.glb` model, chosen in this order:
+
+1. a **local model** of that exact car (development only, see below);
+2. the generic model of its body style: hatchback, SUV, wagon, coupé, van, convertible or pickup;
+3. the sedan, when the body style is empty or unknown;
+4. the simple car built from boxes, which also shows while a model loads and stays if it cannot be loaded.
+
+A generic model is stretched to the car's wheelbase, tracks and wheel radius. A local model keeps its real dimensions. This only changes what is drawn: physics, grades and exports are the same. The models and their licenses are listed in [`public/models/CREDITS.md`](public/models/CREDITS.md).
+
+### Local models
+
+Private models, such as ones with brand logos, go in `local-models/`. Git ignores the folder, only `npm run dev` serves it, and a build never contains or requests it. Add a `local-models/manifest.json` that maps catalog ids (those of `data/vehicles.csv`) to files in the folder:
+
+```json
+{
+  "25374": "my_car.glb"
+}
+```
+
+A model is one glTF 2.0 `.glb` file without compression, in meters, with +Y up, the front towards +Z and the left side towards +X. It has five sibling nodes named `chassis`, `wheel_FL`, `wheel_FR`, `wheel_RL` and `wheel_RR`; each wheel node sits at the wheel's center, with the tires at `Y = 0` and the origin halfway between the axles.
+
+`node scripts/indexModel.ts <input.glb> <output.glb>` makes a model without textures smaller by merging identical vertices.
 
 ---
 
@@ -151,11 +178,13 @@ node scripts/runPipeline.ts <file.csv> recalibrate_raw road              # custo
 data/
 └── vehicles.csv                 # Raw vehicle specifications catalog (~25k entries)
 
-public/data/
-└── vehicles.index.json          # Compact compiled index (~480 KB gzip) for Worker lazy-load
+public/
+├── data/vehicles.index.json     # Compact compiled index (~480 KB gzip) for Worker lazy-load
+└── models/                      # 8 generic car models, manifest.json and CREDITS.md
 
 scripts/
 ├── buildVehicleIndex.ts         # Compiles data/vehicles.csv -> public/data/vehicles.index.json
+├── indexModel.ts                # Lossless vertex indexing of a .glb car model
 └── runPipeline.ts               # CLI runner for headless CSV pipeline analysis
 
 src/
@@ -185,7 +214,9 @@ src/
 ├── ui/
 │   ├── sanitize.ts              # XSS-safe escapeHtml() for CSV/catalog metadata
 │   ├── mapView.ts               # MapLibre GL 2D/3D, 3 free basemaps, Terrarium DEM, 3D buildings & Ribbon
-│   ├── vehicleRig.ts            # VehicleRig abstraction + ProceduralVehicleRig (ISO 8855, z=0)
+│   ├── vehicleRig.ts            # VehicleRig abstraction, moving skeleton + ProceduralVehicleRig (z=0)
+│   ├── gltfVehicleRig.ts        # VehicleRig drawn from a .glb car model
+│   ├── vehicleRigFactory.ts     # Model choice, loading, caching and fallback to the simple car
 │   ├── threeLayer.ts            # MapLibre CustomLayerInterface with 4-wheel DEM slope alignment
 │   ├── blackboxPanel.ts         # Collapsible incident list, numbered map pins & 0.25x Black Box Jump
 │   ├── hudCanvas.ts             # 60 FPS HiDPI HUD (Dual G-G, 4-wheel Fz, 5 Pillars & sparklines)
@@ -230,4 +261,4 @@ All modules downstream of `src/core/calibration.ts` operate strictly in SI (`m`,
 - [x] **Phase 5:** 60 FPS HiDPI Telemetry HUD (Dual Asymmetric G-G, 4-wheel `Fz` bars, 5 Pillars, dynamic extra-channel sparklines) with XSS hardening.
 - [x] **Phase 6 (Core):** Scientific `# schema=6` exporter (40 SI columns) and live 60 FPS **Engineering Lab (`Lab 2D/3D`)** replicating `topdown.py` and `view3d.py`.
 - [ ] **Planned — Ghost Car Comparison Overlay:** Synchronized translucent second-session replay (time/distance delta comparison on the same route).
-- [ ] **Planned — Real 3D Vehicle Models (`.glb`):** Drop-in `GltfVehicleRig` implementation backed by the existing `VehicleRig` interface in `src/ui/vehicleRig.ts`.
+- [x] **Phase 4.5:** Real 3D car models (`.glb`) by car and body style, with the simple car as fallback.

@@ -4,6 +4,7 @@
  * exact ground contact at `z = 0` (bottom of all 4 tire treads), front steering knuckles,
  * accumulated wheel spin `∫(u/R)dt`, exaggerated `Rz Ry Rx` suspension (matching `view3d.py`),
  * optional `Fz` load vectors + grip discs + dynamic acceleration arrows.
+ * `createRigSkeleton` holds everything that moves, so that the `.glb` rig moves the same way.
  *
  * Tests:
  *   npx vitest run test/ui/vehicleRig.test.ts
@@ -85,7 +86,8 @@ export interface VehicleRig {
   dispose(): void;
 }
 
-type WheelId = 'FL' | 'FR' | 'RL' | 'RR';
+export const WHEEL_IDS = ['FL', 'FR', 'RL', 'RR'] as const;
+export type WheelId = (typeof WHEEL_IDS)[number];
 
 interface WheelNodes {
   knuckle: THREE.Group;
@@ -131,57 +133,53 @@ function createWheelVisual(
   return wheelGroup;
 }
 
+/** Where the wheels and the body pivot are, in metres from the CG on the ground. */
+export interface RigGeometry {
+  lf: number;
+  lr: number;
+  trackF: number;
+  trackR: number;
+  wheelRadiusM: number;
+  /** Height the body rolls and pitches around. */
+  cgZ: number;
+  accelArrowZ: number;
+}
+
+export function resolveRigGeometry(specs: ResolvedVehicleSpecs): RigGeometry {
+  const wheelRadiusM = Math.max(0.15, specs.tireRadiusM || 0.316);
+  const wheelbase = Math.max(1.5, specs.wheelbaseL || 2.65);
+  const lr = wheelbase * specs.frontWeightRatio;
+  const cgZ = Math.max(wheelRadiusM + 0.08, specs.cgHeight || 0.54);
+
+  return {
+    lf: wheelbase - lr,
+    lr,
+    trackF: Math.max(1.0, specs.trackF || 1.55),
+    trackR: Math.max(1.0, specs.trackR || 1.55),
+    wheelRadiusM,
+    cgZ,
+    accelArrowZ: cgZ + 0.72,
+  };
+}
+
+export interface VehicleRigSkeleton {
+  rig: VehicleRig;
+  /** Suspended body, with its origin at the roll and pitch pivot. */
+  chassis: THREE.Group;
+  /** Spinning wheels, each with its origin at the wheel center. */
+  wheels: Record<WheelId, THREE.Group>;
+}
+
 /**
- * Creates a procedural Three.js 4-wheel motorsport vehicle rig whose origin (`z = 0`)
- * coincides strictly with the tire contact patch plane (wheel centers at `z = tireRadiusM`).
+ * The moving parts and force vectors of a rig, with an empty body and empty wheels. `dispose` frees
+ * every mesh under the rig, so shared meshes must be removed first.
  */
-export function createProceduralVehicleRig(
-  initialSpecs: ResolvedVehicleSpecs,
-): VehicleRig {
+export function createRigSkeleton(geometry: RigGeometry): VehicleRigSkeleton {
   const root = new THREE.Group();
   root.name = 'vehicle_rig_root';
 
-  const r = Math.max(0.15, initialSpecs.tireRadiusM || 0.316);
-  const L = Math.max(1.5, initialSpecs.wheelbaseL || 2.65);
-  const tf = Math.max(1.0, initialSpecs.trackF || 1.55);
-  const tr = Math.max(1.0, initialSpecs.trackR || 1.55);
-  const lr = L * initialSpecs.frontWeightRatio;
-  const lf = L - lr;
-  const cgZ = Math.max(r + 0.08, initialSpecs.cgHeight || 0.54);
+  const { lf, lr, trackF: tf, trackR: tr, wheelRadiusM: r, cgZ, accelArrowZ } = geometry;
 
-  // Shared materials
-  const bodyMat = new THREE.MeshStandardMaterial({
-    color: 0x1e293b,
-    metalness: 0.55,
-    roughness: 0.32,
-  });
-  const accentMat = new THREE.MeshStandardMaterial({
-    color: 0x38bdf8,
-    metalness: 0.4,
-    roughness: 0.25,
-    emissive: 0x0369a1,
-    emissiveIntensity: 0.35,
-  });
-  const glassMat = new THREE.MeshStandardMaterial({
-    color: 0x0f172a,
-    metalness: 0.85,
-    roughness: 0.12,
-    transparent: true,
-    opacity: 0.86,
-  });
-  const headlightMat = new THREE.MeshBasicMaterial({ color: 0xe0f2fe });
-  const taillightMat = new THREE.MeshBasicMaterial({ color: 0xf43f5e });
-  const tireMat = new THREE.MeshStandardMaterial({
-    color: 0x111827,
-    roughness: 0.88,
-    metalness: 0.05,
-  });
-  const rimMat = new THREE.MeshStandardMaterial({
-    color: 0x94a3b8,
-    metalness: 0.75,
-    roughness: 0.25,
-  });
-  const spokeMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
   const fzArrowMat = new THREE.MeshBasicMaterial({
     color: 0x2f6fd6,
     transparent: true,
@@ -195,56 +193,6 @@ export function createProceduralVehicleRig(
   chassis.name = 'chassis';
   chassis.rotation.order = 'ZYX';
   chassis.position.set(0, 0, cgZ);
-
-  const bodyLen = lf + OVERHANG_FRONT_M + (lr + OVERHANG_REAR_M);
-  const bodyCenterX = (lf + OVERHANG_FRONT_M - (lr + OVERHANG_REAR_M)) * 0.5;
-  const bodyWidth = Math.max(tf, tr) + BODY_WIDTH_MARGIN_M;
-  const bodyHeight = 0.44;
-  const bodyBottomLocalZ = -(cgZ - r - 0.04);
-  const bodyCenterLocalZ = bodyBottomLocalZ + bodyHeight * 0.5;
-
-  const lowerBody = new THREE.Mesh(
-    new THREE.BoxGeometry(bodyLen, bodyWidth, bodyHeight),
-    bodyMat,
-  );
-  lowerBody.position.set(bodyCenterX, 0, bodyCenterLocalZ);
-  chassis.add(lowerBody);
-
-  // Motorsport side stripe / splitter accent
-  const accentStrip = new THREE.Mesh(
-    new THREE.BoxGeometry(bodyLen * 0.96, bodyWidth + 0.02, 0.055),
-    accentMat,
-  );
-  accentStrip.position.set(bodyCenterX, 0, bodyBottomLocalZ + 0.05);
-  chassis.add(accentStrip);
-
-  // Cabin greenhouse
-  const cabinLen = bodyLen * 0.52;
-  const cabinWidth = bodyWidth * 0.82;
-  const cabinHeight = 0.42;
-  const cabin = new THREE.Mesh(
-    new THREE.BoxGeometry(cabinLen, cabinWidth, cabinHeight),
-    glassMat,
-  );
-  cabin.position.set(bodyCenterX - bodyLen * 0.06, 0, bodyCenterLocalZ + bodyHeight * 0.5 + cabinHeight * 0.46);
-  chassis.add(cabin);
-
-  // Front LED headlights (+X nose)
-  const frontLightBar = new THREE.Mesh(
-    new THREE.BoxGeometry(0.05, bodyWidth * 0.78, 0.08),
-    headlightMat,
-  );
-  frontLightBar.position.set(lf + OVERHANG_FRONT_M - 0.01, 0, bodyCenterLocalZ + 0.05);
-  chassis.add(frontLightBar);
-
-  // Rear LED tail-lights (-X tail)
-  const rearLightBar = new THREE.Mesh(
-    new THREE.BoxGeometry(0.05, bodyWidth * 0.8, 0.09),
-    taillightMat,
-  );
-  rearLightBar.position.set(-(lr + OVERHANG_REAR_M) + 0.01, 0, bodyCenterLocalZ + 0.07);
-  chassis.add(rearLightBar);
-
   root.add(chassis);
 
   // -------------------------------------------------------------------------
@@ -257,11 +205,11 @@ export function createProceduralVehicleRig(
 
   // Dynamic 3D acceleration arrows (longitudinal ax, lateral ay, combined net) above the roof
   const accelArrowLon = createHorizontalArrow('accel_arrow_lon', 0x10b981, 0.045, 0.11, 0.24);
-  accelArrowLon.group.position.set(0, 0, cgZ + 0.72);
+  accelArrowLon.group.position.set(0, 0, accelArrowZ);
   const accelArrowLat = createHorizontalArrow('accel_arrow_lat', 0xf59e0b, 0.045, 0.11, 0.24);
-  accelArrowLat.group.position.set(0, 0, cgZ + 0.72);
+  accelArrowLat.group.position.set(0, 0, accelArrowZ);
   const accelArrowNet = createHorizontalArrow('accel_arrow_net', 0xfb923c, 0.055, 0.13, 0.28);
-  accelArrowNet.group.position.set(0, 0, cgZ + 0.76);
+  accelArrowNet.group.position.set(0, 0, accelArrowZ + 0.04);
   forceVectorsGroup.add(accelArrowLon.group, accelArrowLat.group, accelArrowNet.group);
 
   const wheelCoords: Record<WheelId, [number, number]> = {
@@ -283,14 +231,14 @@ export function createProceduralVehicleRig(
 
   const wheelNodes = {} as Record<WheelId, WheelNodes>;
 
-  for (const id of ['FL', 'FR', 'RL', 'RR'] as const) {
+  for (const id of WHEEL_IDS) {
     const [wx, wy] = wheelCoords[id];
 
     const knuckle = new THREE.Group();
     knuckle.name = `knuckle_${id}`;
     knuckle.position.set(wx, wy, r);
 
-    const wheel = createWheelVisual(r, tireMat, rimMat, spokeMat);
+    const wheel = new THREE.Group();
     wheel.name = `wheel_${id}`;
     knuckle.add(wheel);
     root.add(knuckle);
@@ -328,11 +276,10 @@ export function createProceduralVehicleRig(
   ): void {
     const dtSec = opts?.dtSec ?? 0;
     const exaggerate = opts?.exaggerate ?? DEFAULT_EXAGGERATE;
-    const radius = Math.max(0.15, specs.tireRadiusM || r);
 
     // 1. Integrate wheel spin: Δθ = (u / R) * dt
     if (Number.isFinite(dtSec) && dtSec > 0 && Number.isFinite(frame.speedMs)) {
-      wheelSpinRad += (frame.speedMs / radius) * dtSec;
+      wheelSpinRad += (frame.speedMs / r) * dtSec;
     }
 
     // 2. Articulate front steering knuckles (+steerRad = CCW left turn around +Z)
@@ -364,7 +311,7 @@ export function createProceduralVehicleRig(
       };
       const kammUtil = Math.max(0, Math.min(1, frame.kammIndex / 1.15));
 
-      for (const id of ['FL', 'FR', 'RL', 'RR'] as const) {
+      for (const id of WHEEL_IDS) {
         const node = wheelNodes[id];
         const fz = Math.max(0, loads[id]);
         const arrowLen = Math.max(0.08, Math.min(FORCE_ARROW_MAX_M, (fz / refLoadN) * 0.95));
@@ -439,10 +386,117 @@ export function createProceduralVehicleRig(
     for (const m of materials) m.dispose();
   }
 
-  return {
+  const rig: VehicleRig = {
     getObject3D: () => root,
     updatePose,
     getWheelSpinRad: () => wheelSpinRad,
     dispose,
   };
+  const wheels = {
+    FL: wheelNodes.FL.wheel,
+    FR: wheelNodes.FR.wheel,
+    RL: wheelNodes.RL.wheel,
+    RR: wheelNodes.RR.wheel,
+  };
+  return { rig, chassis, wheels };
+}
+
+/**
+ * Creates a procedural Three.js 4-wheel motorsport vehicle rig whose origin (`z = 0`)
+ * coincides strictly with the tire contact patch plane (wheel centers at `z = tireRadiusM`).
+ */
+export function createProceduralVehicleRig(
+  initialSpecs: ResolvedVehicleSpecs,
+): VehicleRig {
+  const geometry = resolveRigGeometry(initialSpecs);
+  const { rig, chassis, wheels } = createRigSkeleton(geometry);
+  const { lf, lr, trackF: tf, trackR: tr, wheelRadiusM: r, cgZ } = geometry;
+
+  // Shared materials
+  const bodyMat = new THREE.MeshStandardMaterial({
+    color: 0x1e293b,
+    metalness: 0.55,
+    roughness: 0.32,
+  });
+  const accentMat = new THREE.MeshStandardMaterial({
+    color: 0x38bdf8,
+    metalness: 0.4,
+    roughness: 0.25,
+    emissive: 0x0369a1,
+    emissiveIntensity: 0.35,
+  });
+  const glassMat = new THREE.MeshStandardMaterial({
+    color: 0x0f172a,
+    metalness: 0.85,
+    roughness: 0.12,
+    transparent: true,
+    opacity: 0.86,
+  });
+  const headlightMat = new THREE.MeshBasicMaterial({ color: 0xe0f2fe });
+  const taillightMat = new THREE.MeshBasicMaterial({ color: 0xf43f5e });
+  const tireMat = new THREE.MeshStandardMaterial({
+    color: 0x111827,
+    roughness: 0.88,
+    metalness: 0.05,
+  });
+  const rimMat = new THREE.MeshStandardMaterial({
+    color: 0x94a3b8,
+    metalness: 0.75,
+    roughness: 0.25,
+  });
+  const spokeMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+  const bodyLen = lf + OVERHANG_FRONT_M + (lr + OVERHANG_REAR_M);
+  const bodyCenterX = (lf + OVERHANG_FRONT_M - (lr + OVERHANG_REAR_M)) * 0.5;
+  const bodyWidth = Math.max(tf, tr) + BODY_WIDTH_MARGIN_M;
+  const bodyHeight = 0.44;
+  const bodyBottomLocalZ = -(cgZ - r - 0.04);
+  const bodyCenterLocalZ = bodyBottomLocalZ + bodyHeight * 0.5;
+
+  const lowerBody = new THREE.Mesh(
+    new THREE.BoxGeometry(bodyLen, bodyWidth, bodyHeight),
+    bodyMat,
+  );
+  lowerBody.position.set(bodyCenterX, 0, bodyCenterLocalZ);
+  chassis.add(lowerBody);
+
+  // Motorsport side stripe / splitter accent
+  const accentStrip = new THREE.Mesh(
+    new THREE.BoxGeometry(bodyLen * 0.96, bodyWidth + 0.02, 0.055),
+    accentMat,
+  );
+  accentStrip.position.set(bodyCenterX, 0, bodyBottomLocalZ + 0.05);
+  chassis.add(accentStrip);
+
+  // Cabin greenhouse
+  const cabinLen = bodyLen * 0.52;
+  const cabinWidth = bodyWidth * 0.82;
+  const cabinHeight = 0.42;
+  const cabin = new THREE.Mesh(
+    new THREE.BoxGeometry(cabinLen, cabinWidth, cabinHeight),
+    glassMat,
+  );
+  cabin.position.set(bodyCenterX - bodyLen * 0.06, 0, bodyCenterLocalZ + bodyHeight * 0.5 + cabinHeight * 0.46);
+  chassis.add(cabin);
+
+  // Front LED headlights (+X nose)
+  const frontLightBar = new THREE.Mesh(
+    new THREE.BoxGeometry(0.05, bodyWidth * 0.78, 0.08),
+    headlightMat,
+  );
+  frontLightBar.position.set(lf + OVERHANG_FRONT_M - 0.01, 0, bodyCenterLocalZ + 0.05);
+  chassis.add(frontLightBar);
+
+  // Rear LED tail-lights (-X tail)
+  const rearLightBar = new THREE.Mesh(
+    new THREE.BoxGeometry(0.05, bodyWidth * 0.8, 0.09),
+    taillightMat,
+  );
+  rearLightBar.position.set(-(lr + OVERHANG_REAR_M) + 0.01, 0, bodyCenterLocalZ + 0.07);
+  chassis.add(rearLightBar);
+
+  for (const id of WHEEL_IDS) {
+    wheels[id].add(createWheelVisual(r, tireMat, rimMat, spokeMat));
+  }
+
+  return rig;
 }

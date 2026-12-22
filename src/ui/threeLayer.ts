@@ -145,7 +145,8 @@ function smoothBearingDeg(currentDeg: number, targetDeg: number, alpha: number):
 export interface ThreeVehicleLayerOptions {
   id?: string;
   initialSpecs: ResolvedVehicleSpecs;
-  rigFactory?: (specs: ResolvedVehicleSpecs) => VehicleRig;
+  /** `onModelLoaded` is called when the rig changes what it draws after being created. */
+  rigFactory?: (specs: ResolvedVehicleSpecs, onModelLoaded?: () => void) => VehicleRig;
   initialCameraMode?: CameraMode;
   topDownHeadingUp?: boolean;
   onCameraModeChange?: (mode: CameraMode) => void;
@@ -189,8 +190,11 @@ export function createThreeVehicleLayer(
   dirLight.position.set(18, -14, 30);
   scene.add(ambientLight, hemiLight, dirLight);
 
+  const createRig = (specs: ResolvedVehicleSpecs): VehicleRig =>
+    rigFactory(specs, () => mapRef?.triggerRepaint());
+
   let currentSpecs = options.initialSpecs;
-  let rig: VehicleRig = rigFactory(currentSpecs);
+  let rig: VehicleRig = createRig(currentSpecs);
   scene.add(rig.getObject3D());
 
   let visible = false;
@@ -380,7 +384,7 @@ export function createThreeVehicleLayer(
     currentSpecs = specs;
     scene.remove(rig.getObject3D());
     rig.dispose();
-    rig = rigFactory(currentSpecs);
+    rig = createRig(currentSpecs);
     scene.add(rig.getObject3D());
     mapRef?.triggerRepaint();
   }
