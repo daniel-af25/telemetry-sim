@@ -391,6 +391,17 @@ node scripts/runPipeline.ts session_TRIP_20261117_172131_telemetry.csv   # singl
 node scripts/runPipeline.ts <file.csv> recalibrate_raw road              # custom modes
 ```
 
+### Virtual Trips
+
+Made-up trips on made-up roads, whose true motion is known, recorded by a virtual copy of the circuit board and exported as LABSIS v2.2 would. They show how far the measurements and the grade can be trusted, but do not validate the thresholds: that needs real, labelled drives. In short, the score tells an aggressive driver from the others, but separates a calm driver from a brisk one only through measurement errors, and the 5 Hz average hides speed bumps of a normal size. The results are in [docs/VIRTUAL_STUDY.md](docs/VIRTUAL_STUDY.md).
+
+```bash
+node scripts/virtualStudy.ts                                    # run the study again (about a minute)
+node scripts/virtualStudy.ts csv tmp/virtual.csv town brisk 1   # one trip to load in the app: file, road, driver, seed
+```
+
+Roads: `town`, `suburb`, `winding`, `hills`. Drivers: `calm`, `brisk`, `aggressive`. The trips lie in the open sea and are marked as synthetic in the session, driver and vehicle names and in the `# key=value` lines at the top of the file.
+
 ---
 
 ## Project Structure
@@ -406,7 +417,8 @@ public/
 scripts/
 ├── buildVehicleIndex.ts         # Compiles data/vehicles.csv -> public/data/vehicles.index.json
 ├── indexModel.ts                # Lossless vertex indexing of a .glb car model
-└── runPipeline.ts               # CLI runner for headless CSV pipeline analysis
+├── runPipeline.ts               # CLI runner for headless CSV pipeline analysis
+└── virtualStudy.ts              # Virtual trips: the study of docs/VIRTUAL_STUDY.md, or one CSV
 
 src/
 ├── core/                        # 100% pure physics & kinematics (zero DOM/libs)
@@ -428,6 +440,8 @@ src/
 │   ├── reportData.ts            # What a trip report may contain, without the hidden ends
 │   ├── ghostSync.ts             # Shared road of two trips & time/speed difference on it
 │   ├── limitSpeed.ts            # Highest speed the car could hold along the route (physical & mode limits)
+│   ├── virtualDriver.ts         # Made-up roads and drivers, with the true motion at 200 Hz
+│   ├── virtualPcb.ts            # Virtual circuit board & LABSIS export, with switchable sensor errors
 │   ├── soa.ts                   # Zero-copy TelemetryTrackSoA TypedArrays & getTransferables()
 │   └── interpolator.ts          # 60+ FPS Fritsch-Carlson Hermite & shortest-angle interpolator
 ├── workers/

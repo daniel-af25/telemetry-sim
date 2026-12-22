@@ -151,32 +151,32 @@ export function recordTrip(
   const turn = boardRotation(effects.tiltDeg);
   const { fx, fy, fz, wx, wy, wz } = motion.body;
 
-  /** The six axes of the board at one sample, in g and °/s. */
-  const readImu = (i: number, out: number[]): void => {
-    const isMoving = motion.speedMs[i]! > 0;
-    const sigma = isMoving ? NOISE.driving : NOISE.parked;
-    for (let axis = 0; axis < 6; axis++) {
-      const isGyro = axis > 2;
-      const k = axis % 3;
-      const [a, b, c] = isGyro ? [wx[i]!, wy[i]!, wz[i]!] : [fx[i]!, fy[i]!, fz[i]!];
-      let value = turn[k]![0]! * a + turn[k]![1]! * b + turn[k]![2]! * c;
-      value /= isGyro ? DEG : GRAVITY_MS2;
-      if (effects.imuScale) value *= 1 + scaleSigns[axis]! * effects.imuScale;
-      if (effects.imuOffset) {
-        value += offsetSigns[axis]! * (isGyro ? effects.imuOffset.gyroDps : effects.imuOffset.accelG);
-      }
-      if (effects.imuNoise) {
-        // The noise of a mean of 40 independent samples is the wanted one
-        const one = (isGyro ? sigma.gyro[k]! : sigma.accel[k]!) * Math.sqrt(IMU_PER_REPORT);
-        value += effects.imuNoise * one * noise.normal();
-      }
-      if (effects.imuResolution) {
-        const range = isGyro ? GYRO_RANGE_DPS : ACCEL_RANGE_G;
-        const steps = isGyro ? GYRO_STEPS_PER_DPS : ACCEL_STEPS_PER_G;
-        value = roundTo(Math.max(-range, Math.min(range, value)), steps);
-      }
-      out[axis] = value;
+  /** One axis of the board, averaged over the 40 samples that end at `end`, in g or °/s. */
+  const readAxis = (axis: number, end: number): number => {
+    const isGyro = axis > 2;
+    const k = axis % 3;
+    const [a, b, c] = isGyro ? [wx, wy, wz] : [fx, fy, fz];
+    const [ta, tb, tc] = turn[k] as [number, number, number];
+    const unit = isGyro ? DEG : GRAVITY_MS2;
+    const scale = (1 + scaleSigns[axis]! * (effects.imuScale ?? 0)) / unit;
+    const offset =
+      offsetSigns[axis]! * ((isGyro ? effects.imuOffset?.gyroDps : effects.imuOffset?.accelG) ?? 0);
+    // The noise of a mean of 40 independent samples is the wanted one
+    const single = (effects.imuNoise ?? 0) * Math.sqrt(IMU_PER_REPORT);
+    const driving = single * (isGyro ? NOISE.driving.gyro : NOISE.driving.accel)[k]!;
+    const parked = single * (isGyro ? NOISE.parked.gyro : NOISE.parked.accel)[k]!;
+    const range = isGyro ? GYRO_RANGE_DPS : ACCEL_RANGE_G;
+    const steps = isGyro ? GYRO_STEPS_PER_DPS : ACCEL_STEPS_PER_G;
+
+    let sum = 0;
+    for (let i = end - IMU_PER_REPORT + 1; i <= end; i++) {
+      let value = (ta * a[i]! + tb * b[i]! + tc * c[i]!) * scale + offset;
+      if (single > 0) value += (motion.speedMs[i]! > 0 ? driving : parked) * noise.normal();
+      if (effects.imuResolution) value = roundTo(Math.max(-range, Math.min(range, value)), steps);
+      sum += value;
     }
+    const mean = sum / IMU_PER_REPORT;
+    return effects.imuResolution ? roundTo(mean, isGyro ? 100 : 1000) : mean;
   };
 
   const keep = Math.exp(-REPORT_SEC / DRIFT_SEC);
@@ -184,19 +184,8 @@ export function recordTrip(
   const errors = [drift.normal(), drift.normal()].map((value) => ({ value, smooth: value }));
 
   const reports: BoardReport[] = [];
-  const sample = new Array<number>(6).fill(0);
   let fix: Pick<BoardReport, 'fixSec' | 'lat' | 'lon' | 'hasFix' | 'speedKmh'> | null = null;
   for (let end = IMU_PER_REPORT; end < motion.length; end += IMU_PER_REPORT) {
-    const sums = new Array<number>(6).fill(0);
-    for (let i = end - IMU_PER_REPORT + 1; i <= end; i++) {
-      readImu(i, sample);
-      for (let axis = 0; axis < 6; axis++) sums[axis]! += sample[axis]!;
-    }
-    const mean = sums.map((sum, axis) => {
-      const value = sum / IMU_PER_REPORT;
-      return effects.imuResolution ? roundTo(value, axis > 2 ? 100 : 1000) : value;
-    });
-
     for (const e of errors) {
       e.value = keep * e.value + Math.sqrt(1 - keep * keep) * drift.normal();
       e.smooth += lag * (e.value - e.smooth);
@@ -221,12 +210,13 @@ export function recordTrip(
         speedKmh: !hasFix ? 0 : effects.gpsSpeedSteps ? firmwareSpeed(speedKmh) : speedKmh,
       };
     }
+    const axes = [0, 1, 2, 3, 4, 5].map((axis) => readAxis(axis, end));
     if (isWithin(effects.gaps, sec)) continue;
     reports.push({
       ...fix,
       motionIndex: end,
-      accelG: [mean[0]!, mean[1]!, mean[2]!],
-      gyroDps: [mean[3]!, mean[4]!, mean[5]!],
+      accelG: [axes[0]!, axes[1]!, axes[2]!],
+      gyroDps: [axes[3]!, axes[4]!, axes[5]!],
     });
   }
   return reports;
