@@ -12,6 +12,8 @@
 import * as THREE from 'three';
 import type { SampleFrame } from '../core/interpolator.ts';
 import type { ResolvedVehicleSpecs } from '../core/vehicleSpecs.ts';
+import { shownLean } from './bodyLean.ts';
+import type { CarLook } from './carLook.ts';
 import { RDYLGN_R_PALETTE } from './mapView.ts';
 
 const GRAVITY_MS2 = 9.80665;
@@ -83,6 +85,8 @@ export interface VehicleRig {
     opts?: VehicleRigUpdateOptions,
   ): void;
   getWheelSpinRad(): number;
+  /** Only on cars whose look can be chosen. */
+  setLook?(look: CarLook): void;
   dispose(): void;
 }
 
@@ -331,8 +335,9 @@ export function createRigSkeleton(geometry: RigGeometry): VehicleRigSkeleton {
 
     // 4. Suspended chassis roll & pitch (ISO 8855 Rz Ry Rx matching view3d.py)
     // +rollRad = right side down (around +X); +pitchRad = nose down (around +Y)
-    chassis.rotation.x = frame.rollRad * exaggerate;
-    chassis.rotation.y = frame.pitchRad * exaggerate;
+    const lean = shownLean(frame, exaggerate);
+    chassis.rotation.x = lean.rollRad;
+    chassis.rotation.y = lean.pitchRad;
     chassis.rotation.z = 0;
 
     // 5. Optional 3D contact-patch force vectors, grip discs & dynamic acceleration arrows
@@ -451,6 +456,7 @@ export function createProceduralVehicleRig(
 
   // Shared materials
   const bodyMat = new THREE.MeshStandardMaterial({
+    name: 'paint',
     color: 0x1e293b,
     metalness: 0.55,
     roughness: 0.32,
@@ -463,6 +469,7 @@ export function createProceduralVehicleRig(
     emissiveIntensity: 0.35,
   });
   const glassMat = new THREE.MeshStandardMaterial({
+    name: 'glass',
     color: 0x0f172a,
     metalness: 0.85,
     roughness: 0.12,

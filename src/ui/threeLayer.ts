@@ -14,6 +14,7 @@ import * as THREE from 'three';
 import type { SampleFrame } from '../core/interpolator.ts';
 import type { ResolvedVehicleSpecs } from '../core/vehicleSpecs.ts';
 import type { CameraMode } from '../state/appStore.ts';
+import { createSkyTexture, DEFAULT_CAR_LOOK, type CarLook } from './carLook.ts';
 import {
   createProceduralVehicleRig,
   type VehicleRig,
@@ -137,6 +138,23 @@ export function resolveTerrainElevation(
   return Number.isFinite(lastValid) ? lastValid : 0;
 }
 
+const EYE_CLIP = new THREE.Vector4();
+
+/**
+ * Splits a map matrix into a camera at the eye and what is left of the projection. Reflections need
+ * to know where the eye is, and the map only gives the product.
+ */
+export function placeCameraAtEye(camera: THREE.Camera, mvp: THREE.Matrix4): void {
+  // The eye is the only point that every line of sight goes through: x = y = w = 0 on the screen
+  EYE_CLIP.set(0, 0, 1, 0).applyMatrix4(camera.projectionMatrixInverse.copy(mvp).invert());
+  camera.position.set(EYE_CLIP.x, EYE_CLIP.y, EYE_CLIP.z).divideScalar(EYE_CLIP.w);
+  if (!Number.isFinite(camera.position.lengthSq())) camera.position.set(0, 0, 0);
+
+  camera.updateMatrixWorld();
+  camera.projectionMatrix.multiplyMatrices(mvp, camera.matrixWorld);
+  camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
+}
+
 function smoothBearingDeg(currentDeg: number, targetDeg: number, alpha: number): number {
   const delta = (((targetDeg - currentDeg + 540) % 360) - 180);
   return (((currentDeg + delta * alpha) % 360) + 360) % 360;
@@ -162,6 +180,8 @@ export interface ThreeVehicleLayerOptions {
   initialCameraMode?: CameraMode;
   initial3D?: boolean;
   topDownHeadingUp?: boolean;
+  /** Paint color, shadow and reflections. Without it the car is drawn plain, as the ghost is. */
+  initialLook?: CarLook;
   onCameraModeChange?: (mode: CameraMode) => void;
 }
 
@@ -177,6 +197,7 @@ export interface ThreeVehicleLayerController {
   getCameraMode(): CameraMode;
   /** In 2D every camera looks straight down. */
   set3DMode(enabled: boolean): void;
+  setLook(look: CarLook): void;
   setVisible(visible: boolean): void;
   getLastElevation(): number;
   dispose(): void;
@@ -205,8 +226,44 @@ export function createThreeVehicleLayer(
   dirLight.position.set(18, -14, 30);
   scene.add(ambientLight, hemiLight, dirLight);
 
-  const createRig = (specs: ResolvedVehicleSpecs): VehicleRig =>
-    rigFactory(specs, () => mapRef?.triggerRepaint());
+  let look: CarLook = options.initialLook ?? { ...DEFAULT_CAR_LOOK, effects: false };
+  let sky: THREE.WebGLRenderTarget | null = null;
+
+  /** The sky replaces part of the even light, so that the car does not get brighter. */
+  function updateReflections(activeRenderer: THREE.WebGLRenderer, yaw: number): void {
+    ambientLight.intensity = look.effects ? 0.05 : 0.75;
+    hemiLight.intensity = look.effects ? 0.15 : 0.7;
+    dirLight.intensity = look.effects ? 0.95 : 1.15;
+    if (!look.effects) {
+      scene.environment = null;
+      return;
+    }
+    if (!sky) {
+      const texture = createSkyTexture();
+      const generator = new THREE.PMREMGenerator(activeRenderer);
+      activeRenderer.resetState();
+      sky = generator.fromEquirectangular(texture);
+      generator.dispose();
+      texture.dispose();
+    }
+    scene.environment = sky.texture;
+    // The image has its up along +Y and stays still while the car turns
+    scene.environmentRotation.set(Math.PI / 2, 0, -yaw, 'ZYX');
+  }
+
+  function freeRenderer(): void {
+    scene.environment = null;
+    sky?.dispose();
+    sky = null;
+    renderer?.dispose();
+    renderer = null;
+  }
+
+  const createRig = (specs: ResolvedVehicleSpecs): VehicleRig => {
+    const created = rigFactory(specs, () => mapRef?.triggerRepaint());
+    created.setLook?.(look);
+    return created;
+  };
 
   let currentSpecs = options.initialSpecs;
   let rig: VehicleRig = createRig(currentSpecs);
@@ -339,8 +396,9 @@ export function createThreeVehicleLayer(
         .fromArray(renderOptions.defaultProjectionData.mainMatrix)
         .multiply(modelMatrix);
 
-      camera.projectionMatrix.copy(mvpMatrix);
+      placeCameraAtEye(camera, mvpMatrix);
 
+      updateReflections(renderer, yawRad);
       renderer.resetState();
       renderer.render(scene, camera);
     },
@@ -348,8 +406,7 @@ export function createThreeVehicleLayer(
     onRemove(map: maplibregl.Map) {
       map.off('dragstart', onUserMapInteraction);
       map.off('rotatestart', onUserMapInteraction);
-      renderer?.dispose();
-      renderer = null;
+      freeRenderer();
       mapRef = null;
     },
   };
@@ -431,6 +488,12 @@ export function createThreeVehicleLayer(
     }
   }
 
+  function setLook(nextLook: CarLook): void {
+    look = nextLook;
+    rig.setLook?.(look);
+    mapRef?.triggerRepaint();
+  }
+
   function setVisible(nextVisible: boolean): void {
     visible = nextVisible;
     mapRef?.triggerRepaint();
@@ -446,8 +509,7 @@ export function createThreeVehicleLayer(
     }
     scene.remove(rig.getObject3D());
     rig.dispose();
-    renderer?.dispose();
-    renderer = null;
+    freeRenderer();
     mapRef = null;
   }
 
@@ -460,6 +522,7 @@ export function createThreeVehicleLayer(
     set3DMode: (enabled) => {
       is3D = enabled;
     },
+    setLook,
     setVisible,
     getLastElevation: () => lastValidElevation,
     dispose,

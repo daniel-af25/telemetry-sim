@@ -12,6 +12,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { SampleFrame } from '../core/interpolator.ts';
 import type { ResolvedVehicleSpecs } from '../core/vehicleSpecs.ts';
+import { applyCarLook, DEFAULT_CAR_LOOK } from './carLook.ts';
 import {
   createGltfVehicleRig,
   disposeVehicleModel,
@@ -80,7 +81,7 @@ export interface VehicleRigFactoryOptions {
 }
 
 export interface VehicleRigFactory {
-  /** `ghost`: translucent, in its own color. */
+  /** `ghost`: translucent, in its own color, which `setLook` does not change. */
   (
     specs: ResolvedVehicleSpecs,
     onModelLoaded?: () => void,
@@ -156,8 +157,21 @@ export function createVehicleRigFactory(options: VehicleRigFactoryOptions): Vehi
     onModelLoaded?: () => void,
     { ghost = false }: { ghost?: boolean } = {},
   ): VehicleRig {
+    let carLook = DEFAULT_CAR_LOOK;
     const withLook = (rig: VehicleRig): VehicleRig => {
-      if (!ghost) return rig;
+      if (!ghost) {
+        const car = rig.getObject3D();
+        const control = applyCarLook(car, car.getObjectByName('chassis') ?? car);
+        control.set(carLook);
+        return {
+          ...rig,
+          setLook: (look) => control.set(look),
+          dispose() {
+            control.dispose();
+            rig.dispose();
+          },
+        };
+      }
       const freeLook = applyGhostLook(rig.getObject3D());
       return {
         ...rig,
@@ -210,6 +224,10 @@ export function createVehicleRigFactory(options: VehicleRigFactoryOptions): Vehi
         }
       },
       getWheelSpinRad: () => shown.getWheelSpinRad(),
+      setLook(look) {
+        carLook = look;
+        shown.setLook?.(look);
+      },
       dispose() {
         disposed = true;
         shown.dispose();

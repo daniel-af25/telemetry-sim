@@ -23,6 +23,7 @@ import {
   createBlackboxPanel,
   type BlackboxPanelController,
 } from './ui/blackboxPanel.ts';
+import { createCarLookPanel, loadCarLook, saveCarLook } from './ui/carLookPanel.ts';
 import { createControlsBar } from './ui/controlsBar.ts';
 import { createDataQualityPanel } from './ui/dataQualityPanel.ts';
 import { createGhostCar } from './ui/ghostCar.ts';
@@ -82,8 +83,10 @@ const rigFactory = createVehicleRigFactory({
     ? { localModelsUrl: `${import.meta.env.BASE_URL}local-models/` }
     : {}),
 });
+const initialLook = loadCarLook(() => localStorage);
 const threeLayer = createThreeVehicleLayer({
   initialSpecs: defaultVehicleSpecs,
+  initialLook,
   rigFactory,
   initialCameraMode: store.getState().cameraMode,
   initial3D: store.getState().is3D,
@@ -523,6 +526,16 @@ const savedTrips = createSavedTrips({
   openMain: openTrip,
   openGhost: (csvText, fileName, choices) => ghostCar.openFile(csvText, fileName, choices),
 });
+
+// Paint color, shadow and reflections of the main car
+const carLookPanel = createCarLookPanel({
+  initial: initialLook,
+  onChange(look) {
+    saveCarLook(() => localStorage, look);
+    threeLayer.setLook(look);
+  },
+});
+controls.addSection(carLookPanel.section);
 
 // 5g. How far the trip on screen can be trusted
 const dataQualityPanel = createDataQualityPanel({

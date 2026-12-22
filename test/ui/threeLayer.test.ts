@@ -5,10 +5,16 @@
  *   npx vitest run test/ui/threeLayer.test.ts
  */
 import type * as maplibregl from 'maplibre-gl';
+import * as THREE from 'three';
 import { expect, it, vi } from 'vitest';
 import type { SampleFrame } from '../../src/core/interpolator.ts';
 import { resolveVehicleSpecs } from '../../src/core/vehicleSpecs.ts';
-import { createThreeVehicleLayer, placeCarOnTop } from '../../src/ui/threeLayer.ts';
+import {
+  createThreeVehicleLayer,
+  placeCameraAtEye,
+  placeCarOnTop,
+} from '../../src/ui/threeLayer.ts';
+import { createProceduralVehicleRig } from '../../src/ui/vehicleRig.ts';
 
 vi.mock('three', async (importOriginal) => ({
   ...(await importOriginal<typeof import('three')>()),
@@ -67,4 +73,40 @@ it('puts the car above the background of a new map, with the ghost over it', () 
     placeCarOnTop(map, layer('ghost'));
     expect(order).toEqual(['offline-background', 'telemetry-ribbon-line', 'car', 'ghost']);
   }
+});
+
+it('finds the eye in a map matrix without moving anything on the screen', () => {
+  const view = new THREE.PerspectiveCamera(40, 1.5, 1, 500);
+  view.position.set(-12, 7, 5);
+  view.lookAt(0, 0, 1);
+  view.updateMatrixWorld();
+  const mvp = view.projectionMatrix.clone().multiply(view.matrixWorldInverse);
+  const camera = new THREE.Camera();
+
+  placeCameraAtEye(camera, mvp);
+
+  expect(camera.position.distanceTo(view.position)).toBeLessThan(1e-6);
+  const point = new THREE.Vector3(2, -1, 0.5);
+  const seen = point
+    .clone()
+    .applyMatrix4(camera.matrixWorldInverse)
+    .applyMatrix4(camera.projectionMatrix);
+  expect(seen.distanceTo(point.clone().applyMatrix4(mvp))).toBeLessThan(1e-9);
+});
+
+it('gives every new car the chosen look', () => {
+  const setLook = vi.fn();
+  const chosen = { paint: '#164a9c', effects: false };
+  const three = createThreeVehicleLayer({
+    initialSpecs: specs,
+    initialLook: { paint: null, effects: true },
+    rigFactory: (carSpecs) => ({ ...createProceduralVehicleRig(carSpecs), setLook }),
+  });
+  expect(setLook).toHaveBeenLastCalledWith({ paint: null, effects: true });
+
+  three.setLook(chosen);
+  expect(setLook).toHaveBeenCalledTimes(2);
+  three.setSpecs(specs);
+  expect(setLook).toHaveBeenCalledTimes(3);
+  expect(setLook).toHaveBeenLastCalledWith(chosen);
 });
