@@ -65,7 +65,7 @@ describe('loadTransfer — conservação estrita de massa & sinais ISO 8855', ()
     const left = computeLoadTransfer(0, 0.5 * G, 15, 0.2, mockCar);
     expect(left.fzFR).toBeGreaterThan(left.fzFL);
     expect(left.fzRR).toBeGreaterThan(left.fzRL);
-    expect(left.rollRad).toBeGreaterThan(0); // ISO 8855 / view3d.py: +roll = right side down
+    expect(left.rollRad).toBeGreaterThan(0); // ISO 8855: +roll = right side down
 
     const right = computeLoadTransfer(0, -0.5 * G, 15, -0.2, mockCar);
     expect(right.fzFL).toBeGreaterThan(right.fzFR);
@@ -78,7 +78,7 @@ describe('loadTransfer — conservação estrita de massa & sinais ISO 8855', ()
     const brakeRes = computeLoadTransfer(-0.6 * G, 0, 10, 0, mockCar);
 
     expect(brakeRes.fzFL + brakeRes.fzFR).toBeGreaterThan(staticRes.fzFL + staticRes.fzFR);
-    expect(brakeRes.pitchRad).toBeGreaterThan(0); // ISO 8855 / view3d.py: +pitch = nose down
+    expect(brakeRes.pitchRad).toBeGreaterThan(0); // ISO 8855: +pitch = nose down
   });
 
   it('aplica splitAxle: quando roda interior levanta (0 N), a roda exterior suporta 100% da carga do eixo', () => {

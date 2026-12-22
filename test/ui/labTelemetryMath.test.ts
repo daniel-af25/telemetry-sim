@@ -152,7 +152,7 @@ describe('labTelemetryMath — escalas, dinâmica de frame e colormaps', () => {
     expect(safeScales.momentMax).toBe(1);
   });
 
-  it('conserva força resultante (netFx ≈ m*ax, netFy ≈ m*ay) e coincide com throttle/brake/gripUse do schema=6', () => {
+  it('conserva força resultante (netFx ≈ m*ax, netFy ≈ m*ay) e coincide com throttle/brake/gripUse', () => {
     const ax = -0.35 * G; // braking
     const ay = 0.4 * G; // left turn (+ay ISO 8855)
     const track = packToSoA([makeSoAFrame({ ax, ay, speedMs: 18, omegaZ: 0.25 })]);

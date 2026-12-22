@@ -138,7 +138,7 @@ export function createLabOverlay(options: LabOverlayOptions): LabOverlayControll
   exag1Btn.title = 'Inclinação da carroceria à escala real (1×)';
   const exag4Btn = el('button', 'seg-btn tabular-nums', '4×');
   exag4Btn.type = 'button';
-  exag4Btn.title = 'Inclinação da carroceria exagerada (4× como view3d.py)';
+  exag4Btn.title = 'Inclinação da carroceria exagerada (4×)';
   exagGroup.append(exag1Btn, exag4Btn);
 
   controls3D.append(projGroup, chase3DBtn, resetCamBtn, exagGroup);

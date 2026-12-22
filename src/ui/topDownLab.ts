@@ -1,13 +1,13 @@
 /**
  * Live 2D Top-Down Lab (`src/ui/topDownLab.ts` — 60 FPS HiDPI 2D Canvas).
- * Interactive Dark Motorsport replica of `rallysim-master`'s `tools/topdown.py` dashboard:
+ * Interactive Dark Motorsport dashboard:
  * - Main panel (top-left): scaled car, 4 tires steered by `steerRad`,
  *   grip discs `grip * forceScale`, tire force vectors `(Fx, Fy)`, velocity (green),
  *   net force (orange), 2 m grid, and 3.0 s trail.
  * - Synchronized time series (bottom-left): Yaw rate (°/s), Lateral ay (G), Speed (km/h)
  *   with click/drag scrub (`onSeek`).
  * - Right column: ENU map + asymmetric G-G diagram, 4-wheel `Fz` bars, and driver
- *   input bars (`Throttle`, `Brake`, `Steer` in `input_bars.py` style).
+ *   input bars (`Throttle`, `Brake`, `Steer`).
  */
 import type { SampleFrame } from '../core/interpolator.ts';
 import { TRACK_FLAG, type TelemetryTrackSoA } from '../core/soa.ts';
@@ -302,7 +302,7 @@ export function buildDownsampledPath(track: TelemetryTrackSoA): DownsampledPath 
 }
 
 /**
- * Creates the live 60 FPS 2D Top-Down Engineering Lab (`topdown.py` live Canvas 2D replica).
+ * Creates the live 60 FPS 2D Top-Down Engineering Lab (Canvas 2D).
  */
 export function createTopDownLab(options: TopDownLabOptions): TopDownLabController {
   let session: TopDownLabSessionData | null = null;
@@ -367,7 +367,7 @@ export function createTopDownLab(options: TopDownLabOptions): TopDownLabControll
   const fzSlot = createCanvasSlot('lab-canvas-wrap');
   fzCard.append(fzHeader, fzSlot.wrap);
 
-  // Driver inputs card (input_bars.py style: vertical Throttle/Brake + horizontal Steer)
+  // Driver inputs card (vertical Throttle/Brake + horizontal Steer)
   const inputsCard = el('div', 'lab-card topdown-lab__inputs');
   const inputsHeader = el('div', 'lab-card__header');
   inputsHeader.append(el('span', 'lab-card__title', 'INPUTS DO CONDUTOR'));
@@ -1197,7 +1197,7 @@ export function createTopDownLab(options: TopDownLabOptions): TopDownLabControll
   }
 
   // -------------------------------------------------------------------------
-  // 5. Driver Inputs Bars (DOM, input_bars.py style)
+  // 5. Driver Inputs Bars (DOM)
   // -------------------------------------------------------------------------
   function updateInputBars(frame: SampleFrame | null): void {
     if (!session || !frame) return;

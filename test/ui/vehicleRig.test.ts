@@ -14,7 +14,7 @@
  *   In `src/ui/threeLayer.ts`:
  *     - resolveTerrainElevation(queried: number | null | undefined, lastValid?: number): number
  *
- * Locked 3D physical invariants (ISO 8855, matching view3d.py):
+ * Locked 3D physical invariants (ISO 8855):
  *   - Rig origin (z = 0) coincides strictly with the bottom of all 4 tire treads
  *     (each wheel center at z == tireRadiusM).
  *   - Longitudinal axle distance == wheelbaseL; front track == trackF; rear track == trackR.

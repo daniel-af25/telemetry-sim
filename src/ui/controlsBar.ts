@@ -68,7 +68,6 @@ export interface ControlsBarCallbacks {
   onSeek(tSec: number): void;
   onRateChange(rate: PlaybackRate): void;
   onToggleRecord(): void;
-  onExportSchema6(): void;
 }
 
 export interface ControlsBarController {
@@ -236,8 +235,8 @@ export function createControlsBar(
   labViewBtn.disabled = true;
   labViewBtn.setAttribute('aria-pressed', String(initialState.labViewOpen));
   labViewBtn.title = initialState.is3D
-    ? 'Abrir Lab 3D Isométrico (view3d.py ao vivo a 60 FPS)'
-    : 'Abrir Lab 2D Top-Down (topdown.py ao vivo a 60 FPS)';
+    ? 'Abrir Lab 3D Isométrico (ao vivo a 60 FPS)'
+    : 'Abrir Lab 2D Top-Down (ao vivo a 60 FPS)';
   labViewBtn.addEventListener('click', () => {
     const next = !labViewBtn.classList.contains('is-active');
     callbacks.onToggleLabView(next);
@@ -640,12 +639,6 @@ export function createControlsBar(
     rateGroup.append(rBtn);
   }
 
-  const exportSchema6Btn = el('button', 'icon-btn export-schema6-btn', 'Exportar # schema=6');
-  exportSchema6Btn.type = 'button';
-  exportSchema6Btn.disabled = true;
-  exportSchema6Btn.title = 'Exportar Recorte # schema=6 (10–20 s) centrado na posição atual da timeline para view3d.py / topdown.py';
-  exportSchema6Btn.addEventListener('click', () => callbacks.onExportSchema6());
-
   const recordBtn = el('button', 'rec-btn');
   recordBtn.type = 'button';
   recordBtn.disabled = true;
@@ -655,7 +648,7 @@ export function createControlsBar(
   recordBtn.append(recordDot, recordLabel);
   recordBtn.addEventListener('click', () => callbacks.onToggleRecord());
 
-  timelineDock.append(playBtn, scrubberWrap, timeDisplay, rateGroup, exportSchema6Btn, recordBtn);
+  timelineDock.append(playBtn, scrubberWrap, timeDisplay, rateGroup, recordBtn);
 
   // -------------------------------------------------------------------------
   // 4. PROGRESS OVERLAY, EMPTY STATE & GLOBAL DRAG-AND-DROP
@@ -779,8 +772,8 @@ export function createControlsBar(
     labViewBtn.classList.toggle('is-active', state.labViewOpen);
     labViewBtn.setAttribute('aria-pressed', String(state.labViewOpen));
     labViewBtn.title = state.is3D
-      ? 'Abrir/fechar Lab 3D Isométrico (view3d.py ao vivo a 60 FPS)'
-      : 'Abrir/fechar Lab 2D Top-Down (topdown.py ao vivo a 60 FPS)';
+      ? 'Abrir/fechar Lab 3D Isométrico (ao vivo a 60 FPS)'
+      : 'Abrir/fechar Lab 2D Top-Down (ao vivo a 60 FPS)';
 
     exagSlider.value = state.exaggerate.toFixed(1);
     exagValLabel.textContent = `${state.exaggerate.toFixed(1)}×`;
@@ -929,7 +922,6 @@ export function createControlsBar(
     playBtn.disabled = !enabled;
     scrubber.disabled = !enabled;
     recordBtn.disabled = !enabled;
-    exportSchema6Btn.disabled = !enabled;
     labViewBtn.disabled = !enabled;
     scrubber.max = String(durationSec > 0 ? durationSec : 100);
     playBtn.textContent = isPlaying ? '❚❚' : '▶';

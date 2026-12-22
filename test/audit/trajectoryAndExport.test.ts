@@ -1,6 +1,6 @@
 /**
- * Audit regression: distances, cold GPS start, schema 6 export and agreement with LABSIS.
- * Findings A-13, A-16 and A-27 in `docs/AUDIT.md`.
+ * Audit regression: distances, cold GPS start and agreement with LABSIS.
+ * Finding A-16 in `docs/AUDIT.md`.
  *
  * Run:
  *   npx vitest run test/audit/trajectoryAndExport.test.ts
@@ -8,15 +8,8 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { computeLoadTransfer } from '../../src/core/loadTransfer.ts';
-import {
-  exportSchema6Csv,
-  extractSchema6FramesFromSoA,
-  SCHEMA6_COLUMNS,
-} from '../../src/core/schema6Export.ts';
-import { resolveVehicleSpecs } from '../../src/core/vehicleSpecs.ts';
 import { processCsvToTrack } from '../../src/workers/telemetry.worker.ts';
-import { BASE_MS, G, knownDefect, labsisCsv, type LabsisRow } from './helpers.ts';
+import { BASE_MS, knownDefect, labsisCsv, type LabsisRow } from './helpers.ts';
 
 const METERS_PER_DEG_LAT = 111_057; // WGS84 meridian at 41°N
 
@@ -55,78 +48,6 @@ describe('A-16 one definition of distance', () => {
     }));
     expect(track.distM[100]!).toBeGreaterThan(180);
     expect(track.distM[100]!).toBeLessThan(220);
-  });
-});
-
-describe('A-13 the schema 6 export agrees with the physics core', () => {
-  const specs = resolveVehicleSpecs(null, null, null);
-  const speedMs = 15;
-  const ax = 0.2 * G;
-  const ay = 0.4 * G;
-  const core = computeLoadTransfer(ax, ay, speedMs, (15 * Math.PI) / 180, specs);
-  const limits = { accelLimit: 0.45, brakeLimit: 0.55, latLimit: 0.5, gripLimitG: 0.95 };
-
-  // Same fields that extractSchema6FramesFromSoA provides: no explicit wheel forces or moment
-  const csv = exportSchema6Csv(
-    [
-      {
-        t: 0, x: 0, y: 0, yaw: 0, speedMs, ax, ay,
-        steerRad: core.steerRad, rollRad: core.rollRad, pitchRad: core.pitchRad,
-        fzFL: core.fzFL, fzFR: core.fzFR, fzRL: core.fzRL, fzRR: core.fzRR,
-      },
-    ],
-    specs,
-    limits,
-  );
-  const values = csv.trim().split('\n')[2]!.split(',').map(Number);
-  const column = (name: (typeof SCHEMA6_COLUMNS)[number]): number => values[SCHEMA6_COLUMNS.indexOf(name)]!;
-
-  it('exports the same yaw moment as computeLoadTransfer', () => {
-    expect(column('yaw_moment')).toBeCloseTo(core.yawMoment, 1);
-  });
-
-  it('writes front forces in the wheel frame, so they add up to m·a', () => {
-    // view3d.py turns each front force by the steering angle before adding them
-    const sin = Math.sin(core.steerRad);
-    const cos = Math.cos(core.steerRad);
-    const frontX = column('wheel.FL.Fx') + column('wheel.FR.Fx');
-    const frontY = column('wheel.FL.Fy') + column('wheel.FR.Fy');
-    const bodyX = frontX * cos - frontY * sin + column('wheel.RL.Fx') + column('wheel.RR.Fx');
-    const bodyY = frontX * sin + frontY * cos + column('wheel.RL.Fy') + column('wheel.RR.Fy');
-    expect(bodyX).toBeCloseTo(specs.grossMassKg * ax, 1);
-    expect(bodyY).toBeCloseTo(specs.grossMassKg * ay, 1);
-  });
-});
-
-describe('A-27 weight is conserved after packing and export', () => {
-  it('exported wheel loads add up to m·g within 0.01 N', () => {
-    for (const curb of [450, 1337, 1635, 2411, 6078]) {
-      const payload = processCsvToTrack(
-        labsisCsv(20, (i) => ({
-          curb_weight_kg: curb,
-          accel_lat_comp_g: (i - 10) * 0.05,
-          accel_lon_comp_g: (10 - i) * 0.04,
-        })),
-        undefined,
-        undefined,
-      )!;
-      const exported = exportSchema6Csv(
-        extractSchema6FramesFromSoA(payload.track),
-        payload.vehicleSpecs,
-        payload.kammLimits,
-      );
-      const weightN = payload.vehicleSpecs.grossMassKg * G;
-      const rows = exported.trim().split('\n').slice(2);
-      expect(rows).toHaveLength(20);
-      for (const row of rows) {
-        const v = row.split(',').map(Number);
-        const sum = (['FL', 'FR', 'RL', 'RR'] as const).reduce(
-          (acc, w) => acc + v[SCHEMA6_COLUMNS.indexOf(`wheel.${w}.Fz`)]!,
-          0,
-        );
-        expect(Math.abs(sum - weightN)).toBeLessThan(0.01);
-      }
-    }
   });
 });
 
