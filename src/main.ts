@@ -484,6 +484,16 @@ const labOverlay = createLabOverlay({
   },
 });
 
+// Paint color, shadow and reflections of the main car
+const carLookPanel = createCarLookPanel({
+  initial: initialLook,
+  onChange(look) {
+    saveCarLook(() => localStorage, look);
+    threeLayer.setLook(look);
+  },
+});
+controls.addSection(carLookPanel.section);
+
 // 5e. Ghost: a second trip on the same road
 const ghostPanel = createGhostPanel({
   onFile: (csvText, fileName) => {
@@ -577,16 +587,6 @@ const savedTrips = createSavedTrips({
   openGhost: (csvText, fileName, choices) => ghostCar.openFile(csvText, fileName, choices),
 });
 
-// Paint color, shadow and reflections of the main car
-const carLookPanel = createCarLookPanel({
-  initial: initialLook,
-  onChange(look) {
-    saveCarLook(() => localStorage, look);
-    threeLayer.setLook(look);
-  },
-});
-controls.addSection(carLookPanel.section);
-
 // 5h. How far the trip on screen can be trusted
 const dataQualityPanel = createDataQualityPanel({
   onHighlightChange: (showDoubtful) => store.setState({ showDoubtful }),
@@ -604,7 +604,7 @@ const dataQualityPanel = createDataQualityPanel({
 controls.addSection(dataQualityPanel.section);
 store.subscribe((state) => dataQualityPanel.syncState(state));
 
-// 5h. Report of the trip on screen, to print or share
+// 5i. Report of the trip on screen, to print or share
 const reportView = createReportView(appRoot);
 controls.addSection(reportView.section);
 
