@@ -394,9 +394,16 @@ export function createControlsBar(
   const dropHint = el('span', 'drop-zone__hint', 'Apenas CSV LABSIS v2.2 a 5 Hz');
   const fileBadge = el('span', 'drop-zone__file is-hidden');
   dropZone.append(fileInput, dropTitle, dropHint, fileBadge);
-  // Over the tabs: a rejected file must be visible whatever is open
-  const errorBanner = el('div', 'alert-banner alert-banner--error is-hidden');
+  // In the top layer: a rejected file must be visible whatever is open or closed
+  const errorNotice = el('div', 'error-notice');
+  errorNotice.popover = 'manual';
+  const errorBanner = el('div', 'alert-banner alert-banner--error');
   errorBanner.setAttribute('role', 'alert');
+  const errorClose = el('button', 'preset-btn', 'Fechar');
+  errorClose.type = 'button';
+  errorClose.addEventListener('click', () => errorNotice.hidePopover());
+  errorNotice.append(errorBanner, errorClose);
+  let shownError: string | null = null;
   uploadSection.append(dropZone);
 
   /** An edit still held back belongs to the trip on screen, not to one that is opened next. */
@@ -784,9 +791,7 @@ export function createControlsBar(
     calibrationBlock,
   );
 
-  // Without a trip there is no summary, but a file can be refused
-  summaryGrid.classList.add('needs-trip');
-  summarySection.append(errorBanner, summaryGrid, marginDetails);
+  summarySection.append(summaryGrid, marginDetails);
 
   panelOf('trip').append(uploadSection, slopeWarning);
   panelOf('analysis').append(physicsSection, calibrationSection);
@@ -964,6 +969,7 @@ export function createControlsBar(
     progressOverlay,
     emptyState,
     dragOverlay,
+    errorNotice,
   );
 
   // -------------------------------------------------------------------------
@@ -1001,7 +1007,7 @@ export function createControlsBar(
     syncSlope(state);
     hasTrackLoaded = state.summary !== null;
     root.classList.toggle('has-trip', hasTrackLoaded);
-    summarySection.classList.toggle('is-hidden', !hasTrackLoaded && !state.errorMessage);
+    summarySection.classList.toggle('is-hidden', !hasTrackLoaded);
     emptyState.classList.toggle('is-hidden', hasTrackLoaded || state.isLoading);
 
     // Session badge (strictly sanitized via textContent)
@@ -1093,15 +1099,11 @@ export function createControlsBar(
       btn.setAttribute('aria-pressed', String(mode === state.calibrationMode));
     }
 
-    if (state.errorMessage) {
-      const text = `Erro: ${state.errorMessage}`;
-      const isNew = errorBanner.textContent !== text;
-      errorBanner.textContent = text;
-      errorBanner.classList.remove('is-hidden');
-      if (isNew) errorBanner.scrollIntoView({ block: 'nearest' });
-    } else {
-      errorBanner.textContent = '';
-      errorBanner.classList.add('is-hidden');
+    if (state.errorMessage !== shownError) {
+      shownError = state.errorMessage;
+      errorBanner.textContent = shownError ? `Erro: ${shownError}` : '';
+      if (shownError) errorNotice.showPopover();
+      else errorNotice.hidePopover();
     }
   }
 

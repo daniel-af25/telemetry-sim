@@ -201,7 +201,7 @@ export interface ThreeVehicleLayerController {
   /** Chase and Top also zoom in until the car is easy to see. */
   setCameraMode(mode: CameraMode, topDownHeadingUp?: boolean): void;
   /** Puts the car back in the free part of the map after a panel opened or closed. */
-  recenter(): void;
+  recenter(options?: { animate: boolean }): void;
   getCameraMode(): CameraMode;
   /** In 2D every camera looks straight down. */
   set3DMode(enabled: boolean): void;
@@ -496,10 +496,10 @@ export function createThreeVehicleLayer(
     moveToCar();
   }
 
-  function moveToCar(): void {
+  function moveToCar({ animate } = { animate: true }): void {
     if (!mapRef || !hasPose || cameraMode === 'free') return;
     // From far away the camera goes straight there: the frames of a playback would stop an animation
-    const duration = mustApproach && mapRef.getZoom() < CAR_ZOOM ? 0 : 350;
+    const duration = !animate || (mustApproach && mapRef.getZoom() < CAR_ZOOM) ? 0 : 350;
     const targetBearing = (((90 - yawRad * RAD_TO_DEG) % 360) + 360) % 360;
     if (cameraMode === 'topdown') {
       mapRef.easeTo({

@@ -257,7 +257,8 @@ function createNumberedPinImage(
   isActive: boolean,
 ): ImageData | null {
   if (typeof document === 'undefined') return null;
-  const size = 56;
+  // Drawn at two pixels each, so that the number is at least 12 px high on the map
+  const size = 80;
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
@@ -266,13 +267,13 @@ function createNumberedPinImage(
 
   const cx = size / 2;
   const cy = size / 2;
-  const radius = isActive ? 21 : 17;
+  const radius = isActive ? 31 : 27;
 
   ctx.clearRect(0, 0, size, size);
 
   if (isActive) {
     ctx.beginPath();
-    ctx.arc(cx, cy, 25, 0, Math.PI * 2);
+    ctx.arc(cx, cy, 37, 0, Math.PI * 2);
     ctx.fillStyle = 'rgba(56, 189, 248, 0.35)';
     ctx.fill();
   }
@@ -286,8 +287,8 @@ function createNumberedPinImage(
   ctx.strokeStyle = isActive ? '#38bdf8' : '#f8fafc';
   ctx.stroke();
 
-  ctx.fillStyle = '#ffffff';
-  ctx.font = `800 ${rank >= 100 ? 13 : rank >= 10 ? 15 : 17}px Inter, "Segoe UI", sans-serif`;
+  ctx.fillStyle = '#03060c'; // Readable on every category, unlike white
+  ctx.font = `700 ${rank >= 100 ? 24 : 27}px Inter, "Segoe UI", sans-serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(String(rank), cx, cy + 1);
@@ -507,7 +508,8 @@ export function createBlackboxPanel(
           source: INCIDENTS_SOURCE_ID,
           layout: {
             'icon-image': ['get', 'iconId'],
-            'icon-size': ['case', ['boolean', ['get', 'isActive'], false], 1.15, 0.92],
+            // The most important one on top, and the chosen one over all
+            'symbol-sort-key': ['case', ['boolean', ['get', 'isActive'], false], 1, ['-', ['get', 'rank']]],
             'icon-allow-overlap': true,
             'icon-ignore-placement': true,
           },

@@ -371,7 +371,8 @@ const controls = createControlsBar(appRoot, store.getState(), {
     store.setState({ is3D: enabled });
     threeLayer.set3DMode(enabled);
     mapView.set3DMode(enabled);
-    threeLayer.recenter(); // The map alone would turn to north, and Chase stays behind the car
+    // The map alone would turn to north. At once, because the relief moves the car during an animation
+    threeLayer.recenter({ animate: false });
     labOverlay.setMode3D(enabled);
   },
 

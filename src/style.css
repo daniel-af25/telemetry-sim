@@ -887,8 +887,12 @@ button:focus-visible,
 }
 
 .paint-color.is-active {
-  outline: 2px solid var(--accent-text);
-  outline-offset: 1px;
+  box-shadow: 0 0 0 2px var(--panel-bg-strong), 0 0 0 4px var(--accent-text);
+}
+
+.paint-color:focus-visible {
+  outline: 3px solid var(--light);
+  outline-offset: 2px;
 }
 
 /* Summary Cards & Alerts */
@@ -951,6 +955,28 @@ button:focus-visible,
   background: color-mix(in srgb, var(--warning) 14%, transparent);
   border: 1px solid color-mix(in srgb, var(--warning) 42%, transparent);
   color: var(--warning-text);
+}
+
+.error-notice {
+  inset: 76px 0 auto;
+  width: min(560px, 90vw);
+  margin: 0 auto;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--panel-bg-strong);
+  box-shadow: var(--shadow-panel);
+  color: inherit;
+}
+
+.error-notice:popover-open {
+  display: flex;
+  align-items: stretch;
+}
+
+.error-notice .alert-banner {
+  flex: 1;
+  font-size: var(--text-sm);
 }
 
 .alert-banner--error {
@@ -1409,7 +1435,7 @@ button:focus-visible,
 .blackbox-rank {
   padding: 1px 6px;
   border-radius: var(--radius-sm);
-  color: var(--light);
+  color: var(--bg-bottom); /* Readable on every category, unlike white */
   font-size: var(--text-xs);
   font-weight: 800;
 }
@@ -1630,9 +1656,14 @@ button:focus-visible,
   color: var(--warning);
 }
 
-.hud-pillars-list.is-provisional {
-  opacity: 0.45;
+/* Grey, but still readable */
+.is-provisional .hud-pillar-row__fill {
+  opacity: 0.6;
   filter: grayscale(1);
+}
+
+.is-provisional .hud-pillar-row__val {
+  color: var(--text-muted) !important; /* overrides the color of the grade */
 }
 
 .hud-canvas {
@@ -2244,6 +2275,13 @@ button:focus-visible,
   .hud-col__header {
     flex-wrap: wrap;
     row-gap: 0;
+  }
+}
+
+/* A low window has no room for the car, the charts and this legend: it is there without the charts */
+@media (max-height: 719px) {
+  #app:has(.hud-shell:not(.is-collapsed)) .force-vectors-legend {
+    display: none;
   }
 }
 

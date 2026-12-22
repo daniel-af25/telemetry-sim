@@ -425,7 +425,7 @@ Open **http://localhost:5173** and:
 ### Where things are
 
 - **Side panel:** the score, with its margin, the distance, the incidents and the limits are always on top. Below them are three tabs: **Viagem** (open a file, saved trips, report, data quality), **Análise** (margin to the limit, ghost, comparison, other limits, calibration) and **Carro** (catalog, look, 3D view, load). A `!` marks a tab with a warning.
-- **Live values** (speed, Kamm, G, slope, steering, roll and pitch) are above the timeline, and nowhere else. The charts open below them; in a low window they start closed.
+- **Live values** (speed, Kamm, G, slope, steering, roll and pitch) are above the timeline, and nowhere else. The charts open below them; in a low window they start closed, and the legend of **Fz 3D** is hidden while they are open.
 - **Camera:** a new trip opens in **Chase**, close to the car. **Chase** and **Top** come close when you choose them, and a zoom of your own stays. **Enquadrar** shows the whole route.
 
 ### Keyboard Shortcuts
