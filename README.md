@@ -187,7 +187,7 @@ By default the report protects the places where the trip starts and ends:
 - **The drawing** is turned, and has no coordinates, map, scale or north arrow.
 - **Options:** hide more (up to 2 km), show everything, or show the driver's name. The preview then warns, and a report of the whole route says so at the top. Protection is on again each time the preview opens.
 
-**Limits:** the 200 m are the distance to the drawn route, not how closely someone can guess the place. One report of a round trip shows the hidden zone from two sides, which puts the place within about 150 m of the middle of the zone. For round trips choose 500 m to 1 km (within about 250 m) or 1 to 2 km (about 500 m). Someone who knows the area can still recognize the shape of a route. Stops on the way are not hidden. Several reports of trips from the same place narrow down where it is, so hide more for those. A trip that is too short to protect gets a report without the route, charts and incidents.
+**Limits:** the 200 m are the distance to the drawn route, not how closely someone can guess the place. One report of a round trip shows the hidden zone from two sides, which puts the place within about 150 m of the middle of the zone. For round trips choose 500 m to 1 km (within about 250 m) or 1 to 2 km (about 500 m). Someone who knows the area can still recognize the shape of a route. Stops on the way are not hidden. Reports of several trips that start or end at the same place can together locate it within a few tens of meters, even with a wider zone, so share only one of them. A trip that is too short to protect gets a report without the route, charts and incidents.
 
 ---
 

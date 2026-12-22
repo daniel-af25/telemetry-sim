@@ -26,7 +26,8 @@ const PRIVACY_NOTES = [
     'alguém pode adivinhar o local. Numa viagem de ida e volta ao mesmo sítio, um só relatório com ' +
     '200 a 500 m coloca-o a cerca de 150 m, no máximo, do centro da zona escondida. Para essas ' +
     'viagens, esconde 500 m ou mais.',
-  'Vários relatórios de viagens com o mesmo início ou fim também dão mais pistas: esconde mais.',
+  'Com vários relatórios de viagens com o mesmo início ou fim, o local pode ser encontrado a poucas ' +
+    'dezenas de metros, mesmo escondendo mais: partilha só um.',
   'A forma do percurso pode ser reconhecida por quem conhece a zona, mesmo sem mapa nem ' +
     'coordenadas. Paragens a meio continuam visíveis.',
 ];
