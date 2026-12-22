@@ -475,10 +475,14 @@ function checkImuReadings(rows: RawParsedRow[]): Omit<ImuRowCounts, 'invalid'> {
   return counts;
 }
 
+/** The firmware pauses for about 1.1 s when it restarts the GPS during an outage. */
+const MAX_REPORT_PAUSE_SEC = 2.0;
+
 /**
  * Fills unknown speeds, interpolating over time between the last and the next known ones (so a
  * parked car stays at 0). With one side only it holds that value and marks the row `oneSided`,
- * as it does with no side at all. Recording gaps are not crossed.
+ * as it does with no side at all. Recording gaps are not crossed, but a report pause of up to 2 s
+ * between two rows without a speed does not split their stretch.
  */
 function estimateUnknownSpeeds(
   rows: RawParsedRow[],
@@ -492,7 +496,9 @@ function estimateUnknownSpeeds(
     if (!unknown[start]) continue;
 
     let end = start + 1;
-    while (end < rows.length && unknown[end] && !timing[end]?.isGap) end++;
+    while (end < rows.length && unknown[end] && elapsed(end) - elapsed(end - 1) <= MAX_REPORT_PAUSE_SEC) {
+      end++;
+    }
 
     const before = start > 0 && !timing[start]?.isGap ? rows[start - 1] : undefined;
     const after = end < rows.length && !timing[end]?.isGap ? rows[end] : undefined;
