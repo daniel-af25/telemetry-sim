@@ -33,7 +33,8 @@ https://github.com/user-attachments/assets/06fbfd61-6547-4625-a162-fbc65d86253c
 | **Physics Core (ISO 8855 / SI)** | LABSIS v2.2 (`labsis_v22_export`, 33 columns, 5 Hz) CSV parser with timeline repair and sensor checks, anti-ramp MPU6050 calibration with road-grade estimation, dynamic Kamm v2.2 friction circle, 4-wheel load transfer (`Fz`, `Fx`, `Fy`, `yawMoment`) with strict mass conservation (`∑Fz = m·g`), Block C low-speed steering, 7-category incident clustering, and 5 Driving Skill Pillars (`A+`–`D`). |
 | **Off-Main-Thread Processing** | Dedicated Web Worker with lazy-loaded 25,374-vehicle catalog (`< 5 ms` token search), a new request replacing the previous one, zero-copy `TypedArray` SoA transfers (`TelemetryTrackSoA`), and 60+ FPS Fritsch-Carlson monotone Hermite + shortest-angle interpolation. |
 | **Interactive 2D/3D Map & 3D Car** | 3 free zero-key basemaps (**Dark 3D** CARTO Dark Matter, **Satellite 3D** Esri World Imagery, **Vector 3D** OpenFreeMap Liberty) + a plain **offline map** that makes no requests, chosen by hand or used when the online maps do not answer, AWS Terrarium 3D DEM + hillshade, OpenFreeMap 3D extruded buildings, 24-bin `RdYlGn_r` Telemetry Ribbon, dashed tunnel dead-reckoning (`C0` loop-closed), and a Three.js articulated 3D car model (see [3D Car Models](#3d-car-models)) aligned to the 4-wheel DEM terrain slope (steering, wheel spin `∫(u/R)dt`, `1×–6×` suspension roll/pitch, `Fz` arrows, grip discs, and dynamic acceleration vectors). |
-| **Re-grade with Other Limits** | Judges the same recorded drive again (nothing is simulated) when changing **surface grip (`μ`)** (Dry / Wet / Ice presets), **payload mass (kg)**, **Kamm envelope mode** (Road vs. Competition), or the **car** (25k catalog autocomplete), which replaces the CSV car. Playback, recording, camera, chart and incident selection stay as they are. The calibration method (LABSIS compensation or raw recalibration) is chosen below the session summary, and the active one is shown. |
+| **Re-grade with Other Limits** | Judges the same recorded drive again (nothing is simulated) when changing **surface grip (`μ`)** (Dry / Wet / Ice presets), **payload mass (kg)**, **Kamm envelope mode** (Road vs. Competition), or the **car** (25k catalog autocomplete), which replaces the CSV car. Playback, recording, camera, chart and incident selection stay as they are. The calibration method (LABSIS compensation or raw recalibration) is chosen below the session summary, and the active one is shown in the data-quality section. |
+| **Data Quality** | One conclusion on how far a trip can be trusted, with its reasons, every number behind it, and the doubtful stretches marked on the map (see [Data quality panel](#data-quality-panel)). |
 | **Black Box Incident Replay (`0.25×`)** | Collapsible incident list ordered by severity (`points DESC, excessRatio DESC`), unified Pillar/Category filter, numbered Canvas pins on the map, and 1-click **Black Box Jump** (`t - 3.0 s`, `0.25×` slow-motion, Chase camera, `[t - 3 s, t + 2 s]` timeline highlight). |
 | **HiDPI Telemetry HUD** | Collapsible bottom deck featuring a **Dual Asymmetric G-G Diagram** (dashed safety envelope + physical `μ` circle + 2.0 s trail + edge clamp), **4-wheel `Fz` load bars** (`kN`, estimated `%` grip and `LIFT!` alert), **5 Driving Skill Pillars** (marked provisional, with the reason, when the trip has no grade), live KPIs, and dynamic **extra-channel sparklines**. |
 | **Live Engineering Lab (`Lab 2D/3D`)** | Full-viewport engineering mode toggled from the top bar — switches live between a **2D Top-Down Lab** (Canvas HiDPI scaled car, tire force vectors, grip discs, clickable time-series scrub, mini ENU map, G-G, `Fz` bars, input bars) and a **3D Isometric/Perspective Lab** (Three.js true orthographic isometric default, `coolwarm` suspension struts, spinning wheels, orbit/zoom, Chase lock, and HUD). |
@@ -74,6 +75,34 @@ There is **no overall grade** when the data cannot support one: more than 1% of 
 
 The load, slip and grip use of each wheel are **estimates** from a model of the whole car, not measurements.
 
+### Data quality panel
+
+**QUALIDADE DOS DADOS** in the side panel gives one conclusion, with up to three reasons, the most important first. **Detalhes** lists the rest: rows, repaired times, GPS coverage and outages, dropped positions, estimated speed, recording gaps, IMU faults, measured moving time, samples, calibration, slope, and where the values of the car came from.
+
+| Conclusion | When |
+| :--- | :--- |
+| **Insuficiente para comparar** | The trip has no grade. |
+| **Utilizável com reservas** | There is a grade, and at least one limit below is passed. |
+| **Boa** | Otherwise. |
+
+| Reservation | Limit |
+| :--- | :--- |
+| Rows without a measured GPS position | more than 5% |
+| One GPS outage, or one recording gap | longer than 30 s |
+| Recording gaps together | more than 5% of the trip |
+| Rows with an estimated speed, when the GPS coverage is not already a reason | more than 5% |
+| Rows without a trustworthy IMU reading | 25 or more (5 s) |
+| Rejected rows | more than 1% |
+| Repaired times | more than 5% of the rows |
+| Calibration | it has a warning |
+| Curb mass, power, payload or tyres | a default value is used |
+
+**These limits are choices and have not been validated** with labelled drives. The geometry is estimated for every car, so it is listed but never lowers the conclusion. Default tyres do: across the catalog, the default size moves the limits by 4% in the median and by up to 16%. The slope is listed too, but no grade uses it. The conclusion never changes a grade.
+
+While the GPS time stands still, the position is an old one and counts as not measured. A recording gap over 2 s splits a GPS outage in two; the gap is listed on its own.
+
+**Destacar no mapa** marks every stretch with estimated or missing data: a pink band where data was estimated, a dashed line across a recording gap, and a dot where each stretch starts. The second button jumps to the longest one. The ghost has its own conclusion in its section, and a saved trip gets one when it is opened.
+
 ---
 
 ## Road Slope
@@ -82,7 +111,7 @@ The recorded slope comes from the tilt of the board, so a tilted board or a tare
 
 | Shown | Meaning |
 | :--- | :--- |
-| `CORR. -2.5` | Corrected with one shift for the whole trip, with the shift in percentage points. The side panel gives the range and the error before and after. |
+| `CORR. -2.5` | Corrected with one shift for the whole trip, with the shift in percentage points. The details of the data-quality section give the range and the error before and after. |
 | `RELEVO -17.0` | Corrected with a shift that changes along the trip. The value then follows mainly the map terrain, not the sensor: with hills that repeat every 2 km about half of the variation comes from the terrain, and from 3 km over 80%. |
 | `VERIFICADO` | Left as recorded: the difference to the terrain is under 1 point, or too small to tell from the scatter of the terrain. |
 | `NÃO VERIFICADO` | Plausible, but there was not enough terrain to compare with: offline, or under 800 m. |
@@ -108,7 +137,7 @@ Grades compare drivers and cars, so the values of two cars are never mixed.
 - **A selected car replaces the CSV car completely**, including its name. Values it lacks take a default, not the CSV value. Loading another CSV clears the selection once the new trip is accepted.
 - **The CSV car is looked up in the catalog**, by its `catalog_id` column if there is one (LABSIS ids are those of `data/vehicles.csv`), otherwise by the `vehicle` text, which in LABSIS exports equals `model // spec_summary`. If both are present and point to different cars, none is used and the panel says so. A trip uploaded while the catalog is still loading waits for it at most 8 s, then is processed without a match and says so; the match applies from the next upload or re-grade. The match only fills what the CSV lacks: drivetrain, tyres, body style, torque, 0–100 km/h time and geometry. A text shared by several cars is used only if their physics values are identical.
 - **Impossible values are ignored:** a curb mass under 300 kg or over 7,000 kg, and power over 2,500 hp. `npm run build:catalog` lists them, together with doubtful values that are still used (curb mass above 6,000 kg or above gross mass, power under 10 hp). Gross mass is never used as running mass.
-- The side panel shows where the mass, power, payload, tyres and geometry came from, and which of them are defaults.
+- The details of the data-quality section show where the mass, power, payload, tyres and geometry came from. Defaults and ignored values are also a warning below the car search.
 
 ---
 
@@ -284,6 +313,7 @@ src/
 │   ├── loadTransfer.ts          # 4-wheel Fz/Fx/Fy, yawMoment & Block C low-speed steering
 │   ├── scoring.ts               # 7-category incidents, ISO slip, 5 Driving Skill Pillars & grades
 │   ├── pipeline.ts              # End-to-end headless orchestrator (runTelemetryPipeline)
+│   ├── dataQuality.ts           # Report and conclusion on how far a trip can be trusted
 │   ├── kinematics.ts            # WGS84 <-> ENU projection, complementary yaw, tunnel loop-closure & trip distance
 │   ├── slopeValidation.ts       # Road slope against terrain heights: shift, errors & plausibility
 │   ├── ghostSync.ts             # Shared road of two trips & time/speed difference on it
@@ -321,6 +351,8 @@ src/
 │   ├── savedTrips.ts            # Saves the trip on screen and opens saved ones
 │   ├── savedTripLabels.ts       # A saved trip in words
 │   ├── sessionsPanel.ts         # Saved trips section of the side panel
+│   ├── dataQualityPanel.ts      # Data-quality section: conclusion, reasons & details
+│   ├── qualityHighlight.ts      # Stretches with estimated or missing data on the map
 │   ├── vehicleSources.ts        # Where each vehicle value came from, for the side panel
 │   ├── gradeLabel.ts            # Scoring version next to a grade, or the reason why there is none
 │   ├── calibrationLabel.ts      # Calibration method behind the values on screen

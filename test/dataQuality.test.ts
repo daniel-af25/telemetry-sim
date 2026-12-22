@@ -199,10 +199,10 @@ describe('the conclusion', () => {
   });
 
   it('is insufficient for a trip without any fix', () => {
-    const report = assess(() => NO_FIX);
+    const report = processCsvToTrack(labsisCsv(ROWS, () => NO_FIX), undefined, undefined).dataQuality;
     expect(report).toMatchObject({
       level: 'insufficient',
-      reasons: ['little_movement', 'no_gps'],
+      reasons: ['little_movement', 'no_gps', 'default_vehicle_values'],
       gps: { coverage: 0, firstFixSec: null, outages: { count: 1 } },
     });
   });

@@ -156,7 +156,7 @@ export function describeMeasurements(report: DataQualityReport): Array<[label: s
     ],
     [
       'Em movimento',
-      `${Math.floor(needs.measuredMovingSec)} s com velocidade medida ` +
+      `${Math.floor(needs.measuredMovingSec + 1e-6)} s com velocidade medida ` +
         `(mínimo ${needs.minMovingSec} s)`,
     ],
     ['Amostras', `${needs.samples} (mínimo ${needs.minSamples})`],

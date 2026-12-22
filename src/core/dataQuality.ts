@@ -273,6 +273,8 @@ function findReservations(
   const isLong = ({ longest }: StretchTotal): boolean =>
     longest !== null && stretchSec(longest) > MAX_DOUBTFUL_STRETCH_SEC;
 
+  // It explains why there is no grade
+  if (gps.firstFixSec === null) reasons.push('no_gps');
   const imuBlocks = blockers.some((blocker) => blocker.startsWith('imu_'));
   if (!imuBlocks && missing + dead + frozen + invalid >= MIN_DOUBTFUL_IMU_ROWS) {
     reasons.push('some_imu_faults');
@@ -281,9 +283,7 @@ function findReservations(
   if (vehicle.defaults.length > 0) reasons.push('default_vehicle_values');
 
   const lowCoverage = 1 - gps.coverage > MAX_DOUBTFUL_SHARE;
-  if (gps.firstFixSec === null) {
-    reasons.push('no_gps');
-  } else {
+  if (gps.firstFixSec !== null) {
     if (lowCoverage) reasons.push('low_gps_coverage');
     if (isLong(gps.outages)) reasons.push('long_gps_outage');
   }
