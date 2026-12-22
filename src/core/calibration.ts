@@ -12,7 +12,8 @@ export type { CalibratedSampleIso };
 
 const GRAVITY = 9.80665;
 const DEG_TO_RAD = Math.PI / 180;
-const ALPHA_GRADE = 0.025;
+/** Share of the apparent slope that the tracker takes in per sample. */
+export const ALPHA_GRADE = 0.025;
 const MAX_TARE_SAMPLES = 25;
 const MIN_TARE_SAMPLES = 10;
 const MAX_TARE_WINDOW_SEC = 30.0;

@@ -15,6 +15,7 @@ import type { Feature, FeatureCollection, LineString, Point } from 'geojson';
 import type { SampleFrame } from '../core/interpolator.ts';
 import { TRACK_FLAG, type TelemetryTrackSoA } from '../core/soa.ts';
 import type { CameraMode, RibbonMetric } from '../state/appStore.ts';
+import { TERRARIUM_TILES } from './terrainHeights.ts';
 
 const GRAVITY_MS2 = 9.80665;
 const RAD_TO_DEG = 180 / Math.PI;
@@ -41,9 +42,6 @@ const ESRI_SATELLITE_TILES = [
 const TERRARIUM_SOURCE_ID = 'terrarium-dem';
 const TERRARIUM_HILLSHADE_SOURCE_ID = 'terrarium-hillshade-src';
 const TERRARIUM_HILLSHADE_LAYER_ID = 'terrarium-hillshade';
-const TERRARIUM_TILES = [
-  'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png',
-];
 
 const BUILDINGS_SOURCE_ID = 'openfreemap-buildings';
 const BUILDINGS_LAYER_ID = '3d-buildings-extrusion';
@@ -63,6 +61,9 @@ const STYLE_LOAD_TIMEOUT_MS = 5000;
 /** When tiles of the online map are expected and none arrives for this long, the user is told. */
 const MAP_SLOW_MS = 5000;
 const RIBBON_BINS = 24;
+/** For a value that is unknown or not to be trusted. Lighter than the roads of the dark map. */
+const UNKNOWN_BIN = RIBBON_BINS;
+export const UNKNOWN_COLOR = '#cbd5e1';
 
 export interface RibbonMetricMeta {
   key: RibbonMetric;
@@ -205,7 +206,7 @@ export function buildTelemetryRibbonGeoJson(
         type: 'Feature',
         properties: {
           bin: activeRibbonBin,
-          color: RDYLGN_R_PALETTE[activeRibbonBin] ?? RDYLGN_R_PALETTE[0]!,
+          color: RDYLGN_R_PALETTE[activeRibbonBin] ?? UNKNOWN_COLOR,
           value: activeRibbonPeak,
         },
         geometry: {
@@ -280,8 +281,9 @@ export function buildTelemetryRibbonGeoJson(
     // Preserve peaks by taking the maximum of segment endpoints
     const v0 = sampleMetricValue(soa, i, metricKey);
     const v1 = sampleMetricValue(soa, i + 1, metricKey);
-    const segVal = Math.max(v0, v1);
-    const bin = quantizeMetricBin(segVal, meta);
+    const known = Number.isFinite(v0) && Number.isFinite(v1);
+    const segVal = known ? Math.max(v0, v1) : 0;
+    const bin = known ? quantizeMetricBin(segVal, meta) : UNKNOWN_BIN;
 
     if (activeRibbonCoords && activeRibbonBin === bin) {
       activeRibbonCoords.push([lon1, lat1]);

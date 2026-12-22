@@ -8,6 +8,7 @@ import { packToSoA, type ProcessedFrameInput } from '../../src/core/soa.ts';
 import {
   buildTelemetryRibbonGeoJson,
   RDYLGN_R_PALETTE,
+  UNKNOWN_COLOR,
 } from '../../src/ui/mapView.ts';
 
 function makeSoA(
@@ -101,6 +102,18 @@ describe('mapView — buildTelemetryRibbonGeoJson (RdYlGn_r & IS_TUNNEL_DR)', ()
     const preBin = res.ribbon.features[0]?.properties.bin ?? -1;
     const postBin = res.ribbon.features[1]?.properties.bin ?? -1;
     expect(postBin).toBeGreaterThan(preBin);
+  });
+
+  it('gives a slope that is not known a neutral colour, never the green of a flat road (issue #73)', () => {
+    const soa = makeSoA([
+      { t: 0.0, lat: 41.15, lon: -8.61, roadGradePct: 0 },
+      { t: 0.2, lat: 41.1501, lon: -8.61, roadGradePct: 0 },
+      { t: 0.4, lat: 41.1502, lon: -8.61, roadGradePct: Number.NaN },
+      { t: 0.6, lat: 41.1503, lon: -8.61, roadGradePct: Number.NaN },
+    ]);
+    const { features } = buildTelemetryRibbonGeoJson(soa, 'roadGradePct').ribbon;
+    expect(features.map((f) => f.properties.color)).toEqual([RDYLGN_R_PALETTE[0], UNKNOWN_COLOR]);
+    expect(features.every((f) => Number.isFinite(f.properties.value))).toBe(true);
   });
 
   it('suporta todas as métricas do RibbonMetric sem NaN e ignora coordenadas (0, 0)', () => {

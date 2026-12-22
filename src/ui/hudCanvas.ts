@@ -17,10 +17,12 @@ import type { SampleFrame } from '../core/interpolator.ts';
 import type { DynamicKammLimitsResult } from '../core/kamm.ts';
 import type { TelemetryPipelineSummary } from '../core/pipeline.ts';
 import type { DrivingSkillPillar } from '../core/scoring.ts';
+import type { SlopeCheck } from '../core/slopeValidation.ts';
 import { TRACK_FLAG, type TelemetryTrackSoA } from '../core/soa.ts';
 import type { ResolvedVehicleSpecs } from '../core/vehicleSpecs.ts';
 import { gradeVersionTag, missingGradeReason } from './gradeLabel.ts';
 import { RDYLGN_R_PALETTE } from './mapView.ts';
+import { describeSlope, formatSlope, slopeTag, slopeTitle } from './slopeLabel.ts';
 
 const GRAVITY_MS2 = 9.80665;
 const RAD_TO_DEG = 180 / Math.PI;
@@ -189,6 +191,8 @@ export interface HudCanvasOptions {
 export interface HudCanvasController {
   /** `regraded`: the same trip with other limits, so the panel and the chart stay as they are. */
   setSessionData(data: HudSessionData, options?: { regraded?: boolean }): void;
+  /** Shows another slope for the same trip: `track` differs from the session's in nothing else. */
+  setSlope(track: TelemetryTrackSoA, check: SlopeCheck): void;
   updateFrame(tSec: number, frame: SampleFrame | null): void;
   /** Adds a row above the deck, which stays when the deck is collapsed. */
   addRow(row: HTMLElement): void;
@@ -206,6 +210,8 @@ export function createHudCanvas(options: HudCanvasOptions): HudCanvasController 
   const { container } = options;
   let collapsed = options.initialCollapsed ?? true;
   let session: HudSessionData | null = null;
+  let slope: SlopeCheck | null = null;
+  let gradeOption: HTMLOptionElement | null = null;
   let lastTimeSec = 0;
   let lastFrame: SampleFrame | null = null;
   let selectedChannel: string = 'builtin:kamm';
@@ -312,9 +318,8 @@ export function createHudCanvas(options: HudCanvasOptions): HudCanvasController 
     shell.classList.toggle('is-collapsed', collapsed);
     toggleIcon.textContent = collapsed ? '▲' : '▼';
     toggleBtn.setAttribute('aria-expanded', String(!collapsed));
-    if (!collapsed) {
-      redrawAllCanvases(lastTimeSec, lastFrame);
-    }
+    // The values were not kept up to date while the panel was closed
+    if (!collapsed) updateFrame(lastTimeSec, lastFrame);
   }
 
   toggleBtn.addEventListener('click', () => {
@@ -784,7 +789,11 @@ export function createHudCanvas(options: HudCanvasOptions): HudCanvasController 
       ctx.strokeStyle = '#f8fafc';
       ctx.lineWidth = 1.2;
       ctx.stroke();
-      sparkValReadout.textContent = `${curVal.toFixed(2)}${data.unit}`;
+      // The slope reads exactly as in the header, with the mark of a value that is no fact
+      sparkValReadout.textContent =
+        selectedChannel === 'builtin:grade'
+          ? `${formatSlope(lastFrame?.roadGradePct ?? curVal, slope)}%`
+          : `${curVal.toFixed(2)}${data.unit}`;
     } else {
       sparkValReadout.textContent = '—';
     }
@@ -868,6 +877,7 @@ export function createHudCanvas(options: HudCanvasOptions): HudCanvasController 
       const opt = document.createElement('option');
       opt.value = b.value;
       opt.textContent = `${b.label} (${b.unit})`;
+      if (b.value === 'builtin:grade') gradeOption = opt;
       builtinGroup.append(opt);
     }
     sparkSelect.append(builtinGroup);
@@ -878,6 +888,15 @@ export function createHudCanvas(options: HudCanvasOptions): HudCanvasController 
 
     // Auto-expand HUD once a CSV session is loaded
     setCollapsed(false);
+  }
+
+  function setSlope(track: TelemetryTrackSoA, check: SlopeCheck): void {
+    slope = check;
+    if (session) session = { ...session, track };
+    cachedSparkKey = '';
+    kpiGrade.label.textContent = slopeTitle(check);
+    kpiGrade.root.title = describeSlope(check);
+    if (gradeOption) gradeOption.textContent = `Declive (%) · ${slopeTag(check)}`;
   }
 
   // -------------------------------------------------------------------------
@@ -897,7 +916,7 @@ export function createHudCanvas(options: HudCanvasOptions): HudCanvasController 
 
       kpiSpeed.val.textContent = speedKmh.toFixed(1);
       kpiKamm.val.textContent = frame.kammIndex.toFixed(2);
-      kpiGrade.val.textContent = `${frame.roadGradePct >= 0 ? '+' : ''}${frame.roadGradePct.toFixed(1)}`;
+      kpiGrade.val.textContent = formatSlope(frame.roadGradePct, slope);
       kpiSteer.val.textContent = `${steerDeg >= 0 ? '+' : ''}${steerDeg.toFixed(1)}`;
       kpiAttitude.val.textContent = `${rollDeg >= 0 ? '+' : ''}${rollDeg.toFixed(1)}° / ${pitchDeg >= 0 ? '+' : ''}${pitchDeg.toFixed(1)}°`;
     }
@@ -911,6 +930,7 @@ export function createHudCanvas(options: HudCanvasOptions): HudCanvasController 
 
   return {
     setSessionData,
+    setSlope,
     updateFrame,
     addRow: (row) => toggleBtn.after(row),
     setCollapsed,
@@ -923,9 +943,10 @@ function createHudKpi(
   label: string,
   initialVal: string,
   unit: string,
-): { root: HTMLElement; val: HTMLElement } {
+): { root: HTMLElement; label: HTMLElement; val: HTMLElement } {
   const root = el('div', 'hud-kpi');
-  root.append(el('span', 'hud-kpi__label', label));
+  const labelEl = el('span', 'hud-kpi__label', label);
+  root.append(labelEl);
   const row = el('div', 'hud-kpi__row');
   const val = el('span', 'hud-kpi__val tabular-nums', initialVal);
   row.append(val);
@@ -933,5 +954,5 @@ function createHudKpi(
     row.append(el('span', 'hud-kpi__unit', unit));
   }
   root.append(row);
-  return { root, val };
+  return { root, label: labelEl, val };
 }
