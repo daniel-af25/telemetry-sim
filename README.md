@@ -178,16 +178,16 @@ Grades compare drivers and cars, so the values of two cars are never mixed.
 
 ## Trip Report
 
-**Criar relatório…** in the side panel opens a preview with the privacy options. **Imprimir** prints it, also to PDF, and **Guardar ficheiro** saves the same page as one `.html` file that needs no network and has no scripts. It has the grade with its version, the pillars, the limits, the main values, the incidents, drawings of the route, speed, grip use and G-G, the car with the source of its values, and the data-quality conclusion. It can be read in black and white.
+**Criar relatório…** in the side panel opens a preview with the privacy options. **Imprimir** prints it, also to PDF, and **Guardar ficheiro** saves the same page as one `.html` file that needs no network and has no scripts. It has the grade with its version, the pillars, the limits, the main values, the incidents (at most 24, with the number of missing ones), drawings of the route, speed, grip use and G-G, the car with the source of its values, and the data-quality conclusion. It can be read in black and white.
 
 By default the report protects the places where the trip starts and ends:
 
-- **What is hidden:** the driver's name, the time of day, and every part of the route in a zone around both ends, also when the trip passes there on the way. The zone is a circle whose centre is moved away from the place at random, so its edge is 200 to 500 m from the place, and it is then rounded outwards to a grid of about 100 m. It is always the same for one trip.
+- **What is hidden:** the driver's name, the time of day, and every part of the route in a zone around both ends, also when the trip passes there on the way. The zone is a circle whose centre is moved away from the place at random, so its edge is 200 to 500 m from the place, and it is then rounded outwards to a grid of about 100 m. One trip always gets the same zones, whatever its calibration, and a wider zone is moved away from the narrower one, so several reports of one trip say no more than the narrowest. Only where GPS was missing at an end can the calibration move the extra zone around the estimated place.
 - **What the values refer to:** distance, durations, peaks, incidents, times and charts are those of the shown part, with time counted from where it begins. Distance is rounded to 0.1 km and durations to a minute. Grade, pillars and data quality are those of the whole trip, so the pillars are rounded to 5 and the quality reasons have no numbers.
 - **The drawing** is turned, and has no coordinates, map, scale or north arrow.
 - **Options:** hide more (up to 2 km), show everything, or show the driver's name. The preview then warns, and a report of the whole route says so at the top. Protection is on again each time the preview opens.
 
-**Limits:** someone who knows the area can still recognize the shape of a route. Stops on the way are not hidden. Several reports of trips from the same place narrow down where it is, so hide more for those. A trip that is too short to protect gets a report without the route, charts and incidents.
+**Limits:** the 200 m are the distance to the drawn route, not how closely someone can guess the place. One report of a round trip shows the hidden zone from two sides, which puts the place within about 150 m of the middle of the zone. For round trips choose 500 m to 1 km (within about 250 m) or 1 to 2 km (about 500 m). Someone who knows the area can still recognize the shape of a route. Stops on the way are not hidden. Several reports of trips from the same place narrow down where it is, so hide more for those. A trip that is too short to protect gets a report without the route, charts and incidents.
 
 ---
 
