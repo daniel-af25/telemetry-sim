@@ -128,6 +128,14 @@ describe('the margin of error', () => {
     expect(describeMargin({ status: 'failed' })[0]).toContain('Não foi possível');
   });
 
+  it('says why there are no probabilities', () => {
+    const margin = ready(53, 100);
+    if (margin.status === 'ready') margin.result.gradeProbabilities = [];
+    const text = describeMargin(margin).join(' ');
+    expect(text).toContain('não são fiáveis');
+    expect(text).not.toContain('A+');
+  });
+
   it('says that nothing changes a grade without a width', () => {
     expect(describeMargin(ready(37, 37, null))[0]).toContain('não mudam esta nota');
   });

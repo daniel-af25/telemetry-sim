@@ -195,12 +195,27 @@ export interface HudCanvasOptions {
   initialCollapsed?: boolean;
 }
 
+/** What the HUD says about the margin of the grade: beside the grade, and on demand. */
+export function hudMarginTexts(
+  summary: Parameters<typeof gradeText>[0],
+  margin: ScoreUncertaintyState,
+): { badge: string; title: string; pillarTitles: string[] } {
+  return {
+    badge: gradeText(summary, margin),
+    title: describeMargin(margin).join('\n'),
+    pillarTitles:
+      margin.status === 'ready'
+        ? margin.result.pillars.map((pillar) => `Margem de erro (90%): ${formatInterval(pillar)}`)
+        : [],
+  };
+}
+
 export interface HudCanvasController {
   /** `regraded`: the same trip with other limits, so the panel and the chart stay as they are. */
   setSessionData(data: HudSessionData, options?: { regraded?: boolean }): void;
-  /** Shows another slope for the same trip: `track` differs from the session's in nothing else. */
   /** The margin of the grade on screen, also while it is being calculated. */
   setScoreUncertainty(margin: ScoreUncertaintyState): void;
+  /** Shows another slope for the same trip: `track` differs from the session's in nothing else. */
   setSlope(track: TelemetryTrackSoA, check: SlopeCheck): void;
   updateFrame(tSec: number, frame: SampleFrame | null): void;
   /** Adds a row above the deck, which stays when the deck is collapsed. */
@@ -908,12 +923,11 @@ export function createHudCanvas(options: HudCanvasOptions): HudCanvasController 
       globalScoreBadge.title = '';
       return;
     }
-    globalScoreBadge.textContent = gradeText(session.summary, margin);
-    globalScoreBadge.title = describeMargin(margin).join('\n');
-    const intervals = margin.status === 'ready' ? margin.result.pillars : [];
+    const texts = hudMarginTexts(session.summary, margin);
+    globalScoreBadge.textContent = texts.badge;
+    globalScoreBadge.title = texts.title;
     [...pillarsList.children].forEach((row, k) => {
-      const interval = intervals[k];
-      row.setAttribute('title', interval ? `Margem de erro (90%): ${formatInterval(interval)}` : '');
+      row.setAttribute('title', texts.pillarTitles[k] ?? '');
     });
   }
 

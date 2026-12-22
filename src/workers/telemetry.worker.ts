@@ -9,8 +9,8 @@
  * - `SIMULATE_LIMIT`: the highest speed the car could hold along the trip on screen.
  * - `COMPARE_TRIPS`: compares trips that were graded before.
  *   A ghost also needs the route of the main trip, and is refused when they share no road.
- * - `SCORE_UNCERTAINTY`: the margin of the grade, sent by itself after the main trip.
  *   A trip that was replaced while it waited for the catalog is skipped.
+ * - `SCORE_UNCERTAINTY`: the margin of the grade, sent by itself after the main trip.
  *
  * Typecheck & build:
  *   npm run typecheck && npm run build

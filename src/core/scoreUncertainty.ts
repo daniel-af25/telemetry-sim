@@ -61,8 +61,9 @@ export const ERROR_SIZES = {
   offsetXyG: 0.005,
   /** No calibration touches this axis. Measured at rest: 0.966 g on both trips instead of 1 g. */
   offsetZG: 0.034,
-  /** Measured at rest, after the calibration. */
-  offsetGyroDps: 0.05,
+  /** Measured at rest, after the calibration: the mean of a stop differs from 0 by about this. */
+  offsetYawDps: 0.1,
+  offsetPitchDps: 0.2,
   /** ±3 % typical, one value per axis. */
   scaleAccel: 0.03,
   /** ±3 % at most. */
@@ -126,6 +127,8 @@ const DEFAULT_SEED = 90;
 export const CONFIDENCE = 0.9;
 /** Found by the coverage on trips with a known truth: see `findInterval` and the README. */
 const UPWARD_REACH = 2;
+/** A grade inside the interval with less than this is a contradiction. */
+const MIN_GRADE_SHARE = 0.01;
 
 export interface ScoreInterval {
   low: number;
@@ -138,6 +141,7 @@ export interface ScoreUncertainty {
   interval: ScoreInterval;
   /** In the order of the pillars. */
   pillars: ScoreInterval[];
+  /** Empty when they are too uncertain to show. */
   gradeProbabilities: Array<{ grade: OverallScoreResult['grade']; probability: number }>;
   /** `null` when the interval has no width. */
   mainSource: ErrorSource | null;
@@ -163,8 +167,8 @@ export interface UncertaintyOptions {
   amplitude?: number;
 }
 
-/** The scores of one evaluation: the grade first, then the pillars. */
-type Scores = number[];
+/** The scores of the pillars, in their order. */
+type Pillars = number[];
 
 export interface UncertaintyJob {
   /** Does one repetition. `true` when it was the last one. */
@@ -182,11 +186,20 @@ export function createUncertaintyJob(
   const { repetitions = REPETITIONS, sourceRepetitions = SOURCE_REPETITIONS } = options;
   const { seed = DEFAULT_SEED, amplitude = 1 } = options;
   const evaluate = createEvaluator(input);
-  const shown: Scores = [input.summary.finalScore, ...input.pillars.map((p) => p.score)];
+  const shown = input.summary.finalScore;
 
-  const lowest = findLowestScores(input);
+  const lowest = findLowestPillars(input);
+  const recorded = evaluate(createRandom(seed, 0), [], 0);
+  const cut = (pillars: Pillars): Pillars =>
+    pillars.map((score, k) => Math.max(lowest[k]!, Math.min(100, score)));
+  /** As far on the other side of the recording, and further upwards: see `findInterval`. */
+  const mirror = (pillars: Pillars): Pillars =>
+    pillars.map((score, k) => {
+      const distance = recorded[k]! - score;
+      return recorded[k]! + (distance > 0 ? UPWARD_REACH : 1) * distance;
+    });
 
-  const together: Scores[] = [];
+  const together: Pillars[] = [];
   const alone = ERROR_SOURCES.map((source) => ({ source, sum: 0 }));
   const total = repetitions + (sourceRepetitions > 0 ? alone.length * sourceRepetitions : 0);
   let done = 0;
@@ -199,12 +212,15 @@ export function createUncertaintyJob(
         } else {
           const k = done - repetitions;
           const entry = alone[Math.floor(k / sourceRepetitions)]!;
-          const [score = 0] = evaluate(
+          const pillars = evaluate(
             createRandom(seed, repetitions + (k % sourceRepetitions)),
             [entry.source],
             amplitude,
           );
-          entry.sum += Math.abs(score - shown[0]!);
+          // With the mirror image, because a pillar at its lowest hides what lowers it further
+          for (const side of [pillars, mirror(pillars)]) {
+            entry.sum += Math.abs(toScore(cut(side)) - shown);
+          }
         }
         done += 1;
       }
@@ -213,17 +229,24 @@ export function createUncertaintyJob(
 
     result() {
       if (done < total) return null;
-      const intervals = shown.map((value, k) => 
-        findInterval(value, together.map((s) => s[k]!), lowest[k]),
-      );
-      const { low, high } = intervals[0]!;
+      const repeated = together.map(cut);
+      const mirrored = together.map((pillars) => cut(mirror(pillars)));
+      const scores = repeated.map(toScore);
+      const mirroredScores = mirrored.map(toScore);
+      const interval = findInterval(shown, scores, mirroredScores);
       const main = alone.reduce((a, b) => (b.sum > a.sum ? b : a));
       return {
-        score: shown[0]!,
-        interval: intervals[0]!,
-        pillars: intervals.slice(1),
-        gradeProbabilities: findGradeProbabilities(shown[0]!, together.map((s) => s[0]!)),
-        mainSource: main.sum > 0 && low < high ? main.source : null,
+        score: shown,
+        interval,
+        pillars: input.pillars.map(({ score }, k) =>
+          findInterval(
+            score,
+            repeated.map((pillars) => pillars[k]!),
+            mirrored.map((pillars) => pillars[k]!),
+          ),
+        ),
+        gradeProbabilities: findGradeProbabilities(interval, [...scores, ...mirroredScores]),
+        mainSource: main.sum > 0 && interval.low < interval.high ? main.source : null,
         repetitions,
       };
     },
@@ -241,53 +264,72 @@ export function estimateScoreUncertainty(
 }
 
 /**
- * The interval from the 5th to the 95th percentile, widened by its mirror image around the score.
+ * The interval from the 5th to the 95th percentile, of the repetitions and of their mirror image,
+ * whichever reaches further.
  *
  * The recording already holds one set of errors, and the repetitions add another. Both push quiet
  * driving over a threshold more often than they hide an incident, so the repetitions lie too low and
  * the percentiles alone often leave out the true score. How far they fall below the recording tells
  * how far the recording may have fallen below the truth. The first set of errors costs more than the
- * second one, because the pillars have a floor and close events merge, so upwards that distance
- * counts `UPWARD_REACH` times.
+ * second one, because close events merge, so upwards that distance counts `UPWARD_REACH` times.
+ *
+ * The mirror image is taken of the pillars before their lowest score applies. A pillar that is at its
+ * lowest in every repetition would otherwise look certain, however far the errors moved it.
  */
-export function findInterval(score: number, repeated: readonly number[], floor = 0): ScoreInterval {
-  const sorted = [...repeated].sort((a, b) => a - b);
+export function findInterval(
+  score: number,
+  repeated: readonly number[],
+  mirrored: readonly number[],
+): ScoreInterval {
   const tail = (1 - CONFIDENCE) / 2;
-  const p05 = sorted[Math.floor(tail * (sorted.length - 1))] ?? score;
-  const p95 = sorted[Math.ceil((1 - tail) * (sorted.length - 1))] ?? score;
+  const [p05 = score, p95 = score] = findPercentiles(repeated, tail);
+  const [m05 = score, m95 = score] = findPercentiles(mirrored, tail);
   return {
-    low: Math.max(Math.min(floor, score), Math.min(p05, 2 * score - p95)),
-    high: Math.min(100, Math.max(p95, score + UPWARD_REACH * (score - p05))),
+    low: Math.min(score, p05, m05),
+    high: Math.max(score, p95, m95, Math.min(100, score + UPWARD_REACH * (score - p05))),
   };
 }
 
-/** Half from the repetitions and half from their mirror image, for the same reason. */
-function findGradeProbabilities(
-  shown: number,
-  repeated: readonly number[],
-): ScoreUncertainty['gradeProbabilities'] {
-  const counts = new Map(GRADES.map((grade) => [grade, 0]));
-  for (const score of repeated) {
-    for (const value of [score, Math.max(0, Math.min(100, 2 * shown - score))]) {
-      const { grade } = computeOverallScore([
-        { name: '', desc: '', score: value, grade: '', color: '' },
-      ]);
-      counts.set(grade, counts.get(grade)! + 1);
-    }
-  }
-  return GRADES.map((grade) => ({
-    grade,
-    probability: counts.get(grade)! / (2 * repeated.length),
-  }));
+/** The lower and the upper one, both rounded outwards. */
+function findPercentiles(values: readonly number[], tail: number): number[] {
+  const sorted = [...values].sort((a, b) => a - b);
+  const last = sorted.length - 1;
+  return sorted.length === 0
+    ? []
+    : [sorted[Math.floor(tail * last)]!, sorted[Math.ceil((1 - tail) * last)]!];
 }
 
+/**
+ * From the same scores as the interval. Empty when a grade inside the interval was hardly ever
+ * reached: the two would contradict each other, and the probabilities are the weaker ones.
+ */
+function findGradeProbabilities(
+  interval: ScoreInterval,
+  scores: readonly number[],
+): ScoreUncertainty['gradeProbabilities'] {
+  const counts = new Map(GRADES.map((grade) => [grade, 0]));
+  for (const score of scores) counts.set(toGrade(score), counts.get(toGrade(score))! + 1);
+  const best = GRADES.indexOf(toGrade(interval.high));
+  const worst = GRADES.indexOf(toGrade(interval.low));
+  const inside = GRADES.slice(best, worst + 1);
+  if (inside.some((grade) => counts.get(grade)! < MIN_GRADE_SHARE * scores.length)) return [];
+  return GRADES.map((grade) => ({ grade, probability: counts.get(grade)! / scores.length }));
+}
+
+function rate(pillars: Pillars): OverallScoreResult {
+  return computeOverallScore(
+    pillars.map((score) => ({ name: '', desc: '', score, grade: '', color: '' })),
+  );
+}
+const toScore = (pillars: Pillars): number => rate(pillars).score;
+const toGrade = (score: number): OverallScoreResult['grade'] => rate([score]).grade;
+
 /** The lowest scores there are, from more incidents of each category than any trip has. */
-function findLowestScores(input: UncertaintyInput): Scores {
+function findLowestPillars(input: UncertaintyInput): Pillars {
   const worst = Object.values(PILLAR_CATEGORY_MAP)
     .flat()
     .map((category) => ({ category, points: 1e6 }) as Incident);
-  const pillars = computeDrivingSkillPillars(input.samplesIso, worst);
-  return [computeOverallScore(pillars).score, ...pillars.map((p) => p.score)];
+  return computeDrivingSkillPillars(input.samplesIso, worst).map((p) => p.score);
 }
 
 export interface Random {
@@ -326,7 +368,8 @@ export function createRandom(seed: number, repetition: number): Random {
   return { uniform, normal };
 }
 
-type Evaluate = (random: Random, sources: readonly ErrorSource[], amplitude: number) => Scores;
+/** The pillars without their lowest score. */
+type Evaluate = (random: Random, sources: readonly ErrorSource[], amplitude: number) => Pillars;
 
 function createEvaluator(input: UncertaintyInput): Evaluate {
   const { samplesIso, vehicleSpecs, tripMode, summary } = input;
@@ -339,8 +382,7 @@ function createEvaluator(input: UncertaintyInput): Evaluate {
       summary.totalDistanceKm * share,
       summary.movingDurationSec,
     );
-    const pillars = computeDrivingSkillPillars(buffer, incidents, distanceKm);
-    return [computeOverallScore(pillars).score, ...pillars.map((p) => p.score)];
+    return computeDrivingSkillPillars(buffer, incidents, distanceKm, false).map((p) => p.score);
   };
 }
 
@@ -364,8 +406,8 @@ export function perturbSamples(
   const offsetX = constant('offset', E.offsetXyG * GRAVITY_MS2);
   const offsetY = constant('offset', E.offsetXyG * GRAVITY_MS2);
   const offsetZ = constant('offset', E.offsetZG * GRAVITY_MS2);
-  const offsetYaw = constant('offset', E.offsetGyroDps * DEG_TO_RAD);
-  const offsetPitch = constant('offset', E.offsetGyroDps * DEG_TO_RAD);
+  const offsetYaw = constant('offset', E.offsetYawDps * DEG_TO_RAD);
+  const offsetPitch = constant('offset', E.offsetPitchDps * DEG_TO_RAD);
   const scaleX = 1 + constant('scale', E.scaleAccel);
   const scaleY = 1 + constant('scale', E.scaleAccel);
   const scaleZ = 1 + constant('scale', E.scaleAccel);

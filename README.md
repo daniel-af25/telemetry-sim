@@ -158,12 +158,12 @@ A grade is shown with a 90% interval, for example `100 (97 a 100) · A+`, in the
 
 **It covers the measurement only.** It does not say whether the grade is a good one: the scoring rules and thresholds are still provisional. It also does not cover the grip of the road, which is your setting, the formula that turns the car into limits, vibration while driving (it counts as motion), late or missing GPS positions, or the damping of short shocks by the 200 ms averages.
 
-**Method** (`src/core/scoreUncertainty.ts`): the real evaluation runs 400 times on the same trip, each time with another set of plausible errors taken out, and 100 times more for each source alone. It takes about a second in the worker, after the trip is on screen, and stops when the trip or a setting changes. The random numbers are fixed, so a trip always gets the same margin. Other numbers move a bound by at most 3 points on the two recorded trips.
+**Method** (`src/core/scoreUncertainty.ts`): the real evaluation runs 400 times on the same trip, each time with another set of plausible errors taken out, and 100 times more for each source alone. It takes about a second in the worker, after the trip is on screen, and stops when the trip or a setting changes. The random numbers are fixed, so a trip always gets the same margin. Other numbers move a bound by at most 3 points on the two recorded trips, and by up to 10 points at grip 0.25.
 
 | Source | Errors, as one standard deviation | From |
 | :--- | :--- | :--- |
 | Noise, new in each row | 0.003 g; 0.1 °/s of yaw, 0.3 °/s of pitch | Recorded trips, standing still |
-| Offset | 0.005 g (vertical 0.034 g); 0.05 °/s | MPU-6050 data sheet for 10 °C; vertical and gyroscope at rest |
+| Offset | 0.005 g (vertical 0.034 g); 0.1 °/s of yaw, 0.2 °/s of pitch | MPU-6050 data sheet for 10 °C; vertical and gyroscope at rest |
 | Scale | 3% per axis; gyroscope ±3% at most | MPU-6050 data sheet |
 | Tilt of the board and the road | roll 1.5°, pitch 0.1°, turned 1.7°; a slow drift of 1.5° | What is left after the calibration of the recorded trips |
 | GPS speed | slow drift of 0.15 m/s; late by 0.1 to 0.3 s | NEO-6 data sheet; `docs/AUDIT.md` A-32 |
@@ -172,7 +172,22 @@ A grade is shown with a 90% interval, for example `100 (97 a 100) · A+`, in the
 
 Offset, scale and tilt are the same for a whole trip. A value you typed does not vary. The drift of 20 s and its use for the GPS are estimates.
 
-**Correction for a bias:** the recording already has errors, and adding more pushes quiet driving over a threshold more often than it hides an incident. The repetitions therefore score too low, and in tests with a known truth their plain percentiles held the true score only 77% of the time on the recorded trips. The interval adds their mirror image around the grade, twice as far upwards. With that it held the true score in 96 to 99% of 1,000 recordings with simulated errors, and in 88% in the worst case, with many events close to a threshold. It is therefore usually a little too wide. These tests use the errors of the table: if one of them is wrong, so is the coverage. The probabilities of the letters are only a guide when many events are close to a threshold.
+**Correction for a bias:** the recording already has errors, and adding more pushes quiet driving over a threshold more often than it hides an incident. The repetitions therefore score too low. The interval adds their mirror image around the grade, twice as far upwards. The mirror image is taken of the pillars before their lowest score (20 or 25) applies, because a pillar at its lowest hides how far the errors moved it.
+
+**How often it holds the true score,** in tests with a known truth and simulated errors:
+
+| Trips | True score inside |
+| :--- | ---: |
+| Recorded trips as the truth, grip 0.95 to 0.25, both modes | 99% (lowest case 95%) |
+| Simulated ordinary drives | 97 to 100% |
+| Slippery road with several pillars at their lowest | 100% |
+| Every event at 90 to 99% of a limit, grip 0.95 | 90% |
+| The same, grip 0.55 | 67% |
+| The same, grip 0.25 | 12% |
+
+It is usually a little too wide. **It is too narrow for a drive that stays just under the limits all the time**, above all on a slippery road, where the errors are as large as the distance to the limit: the true score is then better than the interval says. These tests use the errors of the table: if one of them is wrong, so is the coverage.
+
+The probability of each letter comes from the same scores as the interval. It is left out when a letter inside the interval was almost never reached, because the two would contradict each other.
 
 The [comparison](#trip-comparison) of trips does not calculate intervals. It says that a difference between grades may not be real when they overlap.
 
@@ -485,6 +500,7 @@ src/
 │   └── telemetry.worker.ts      # Lazy 25k catalog search (< 5 ms) & zero-copy CSV processing
 ├── state/
 │   ├── appStore.ts              # Lightweight typed pub/sub store for cold UI/session state
+│   ├── scoreMargin.ts           # Keeps the margin of error with the grade it belongs to
 │   ├── slopeChecker.ts          # Keeps the shown slope checked while trips and network change
 │   ├── tripRequests.ts          # Which trip and ghost are shown, which file is pending and which answer counts
 │   ├── sessionStorage.ts        # Trips saved in the browser: IndexedDB, compression, format checks

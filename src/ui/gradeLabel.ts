@@ -91,7 +91,11 @@ export function describeResult({
       ? 'Margem de erro (90%): os erros de medição previstos não mudam esta nota.'
       : `Margem de erro (90%): nota entre ${interval.low} e ${interval.high}.`,
     ...(gradeProbabilities
-      ? [`Probabilidade de cada classe: ${describeProbabilities(gradeProbabilities)}.`]
+      ? [
+          gradeProbabilities.length > 0
+            ? `Probabilidade de cada classe: ${describeProbabilities(gradeProbabilities)}.`
+            : 'Com tantos eventos perto dos limites, as probabilidades de cada classe não são fiáveis.',
+        ]
       : []),
     ...(mainSource ? [`Maior fonte de erro: ${SOURCE_LABELS[mainSource]}.`] : []),
     MARGIN_SCOPE,

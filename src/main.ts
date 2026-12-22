@@ -17,6 +17,7 @@ import {
 } from './core/vehicleSpecs.ts';
 import { createAppStore } from './state/appStore.ts';
 import { createPlaybackClock } from './state/playbackClock.ts';
+import { createScoreMargin } from './state/scoreMargin.ts';
 import { createBrowserTripStorage } from './state/sessionStorage.ts';
 import { createSlopeChecker } from './state/slopeChecker.ts';
 import { createTripRequests, type AcceptedTrip, type TripChoices } from './state/tripRequests.ts';
@@ -160,8 +161,7 @@ const trips = createTripRequests(() => {
 });
 let currentTrack: TelemetryTrackSoA | null = null;
 let latestFrame: SampleFrame | null = null;
-/** The request that gave the grade on screen. */
-let shownRequestId: string | null = null;
+const scoreMargin = createScoreMargin(store);
 
 // The road slope is checked against the terrain after the trip is on screen
 const slopeChecker = createSlopeChecker({
@@ -683,6 +683,7 @@ clock.onTick((tSec, frame) => {
 function applyPrimaryTrack(
   payload: ProcessedTrackPayload,
   accepted: AcceptedTrip,
+  requestId: string,
 ): void {
   const { newTrip, vehicle, vehicleReplaced, payloadKg, calibrationMode } = accepted;
   // The same trip graded again leaves playback, a recording and the panels as they are
@@ -714,7 +715,7 @@ function applyPrimaryTrack(
     incidents: payload.incidents,
     pillars: payload.pillars,
     summary: payload.summary,
-    scoreUncertainty: { status: payload.summary.isSufficientData ? 'calculating' : 'none' },
+    scoreUncertainty: scoreMargin.gradeShown(requestId, payload.summary.isSufficientData),
     dataQuality: { ...payload.dataQuality, slope: slope.status },
     ...(newTrip ? { showDoubtful: false } : {}),
     shownCalibrationMode: calibrationMode,
@@ -793,7 +794,8 @@ worker.addEventListener('message', (event: MessageEvent<WorkerResponse>) => {
   if (
     ghostCar.handleResponse(msg) ||
     comparison.handleResponse(msg) ||
-    limitSpeed.handleResponse(msg)
+    limitSpeed.handleResponse(msg) ||
+    scoreMargin.handleResponse(msg)
   ) {
     return;
   }
@@ -817,21 +819,10 @@ worker.addEventListener('message', (event: MessageEvent<WorkerResponse>) => {
       const accepted = trips.accept(msg.requestId);
       if (accepted) {
         controls.setProgress(null, 1);
-        shownRequestId = msg.requestId;
-        applyPrimaryTrack(msg.payload, accepted);
+        applyPrimaryTrack(msg.payload, accepted, msg.requestId);
       }
       break;
     }
-
-    // The margin of an older grade is never shown beside a newer one
-    case 'SCORE_UNCERTAINTY':
-      if (msg.requestId !== shownRequestId) break;
-      store.setState({
-        scoreUncertainty: msg.uncertainty
-          ? { status: 'ready', result: msg.uncertainty }
-          : { status: 'failed' },
-      });
-      break;
 
     // An error changes only the state of the request that caused it
     case 'ERROR': {
@@ -846,7 +837,8 @@ worker.addEventListener('message', (event: MessageEvent<WorkerResponse>) => {
       const refused = trips.refuse(msg.requestId);
       if (!refused) break;
       controls.setProgress(null, 0);
-      if (refused.regrade) {
+      const needsMargin = scoreMargin.fileRefused();
+      if (refused.regrade || needsMargin) {
         processTrip(msg.message);
         break;
       }
@@ -865,9 +857,7 @@ worker.addEventListener('error', (err) => {
   ghostCar.workerFailed();
   comparison.workerFailed();
   limitSpeed.workerFailed();
-  if (store.getState().scoreUncertainty.status === 'calculating') {
-    store.setState({ scoreUncertainty: { status: 'failed' } });
-  }
+  scoreMargin.workerFailed();
   controls.setProgress(null, 0);
   store.setState({
     isLoading: false,
