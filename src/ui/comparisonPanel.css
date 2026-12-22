@@ -1,0 +1,263 @@
+/* Comparison of several trips, over the map. The frame and the header are those of the lab. */
+.comparison__body {
+  gap: 14px;
+}
+
+.comparison__side {
+  width: 264px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+}
+
+.comparison__picker {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+  min-height: 90px;
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.comparison__choices {
+  margin: 0;
+  padding: 0;
+  min-height: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.comparison__choice {
+  display: flex;
+  gap: 8px;
+  padding: 6px 4px;
+  border-top: 1px solid rgba(148, 163, 184, 0.12);
+  cursor: pointer;
+}
+
+.comparison__choice:has(input:disabled) {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.comparison__choice-text,
+.comparison__trip,
+.comparison__data {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.comparison__choice-text .field-hint,
+.comparison__trip .field-hint,
+.comparison__data .field-hint {
+  display: block;
+}
+
+.comparison__choice-name {
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.comparison__letter {
+  display: inline-block;
+  min-width: 18px;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: rgba(56, 189, 248, 0.2);
+  color: var(--accent-cyan);
+  font-weight: 800;
+  text-align: center;
+}
+
+.comparison__drawing {
+  flex-shrink: 0;
+}
+
+.comparison__drawing svg {
+  display: block;
+  width: 100%;
+  max-height: 32vh;
+  border: 1px solid var(--panel-border);
+  border-radius: var(--radius-sm);
+  background: rgba(12, 20, 39, 0.85);
+}
+
+.road-part {
+  cursor: pointer;
+}
+
+.road-part polyline {
+  fill: none;
+  stroke-linejoin: round;
+}
+
+.road-part__target {
+  stroke: transparent;
+  stroke-width: 14;
+}
+
+.road-part__line {
+  stroke: #64748b;
+  stroke-width: 2.5;
+}
+
+.road-part.is-clear .road-part__line {
+  stroke: var(--accent-amber);
+}
+
+.road-part:hover .road-part__line {
+  stroke-width: 4;
+}
+
+.road-part.is-selected .road-part__line {
+  stroke-width: 6;
+  filter: drop-shadow(0 0 2px #ffffff);
+}
+
+.road-start {
+  fill: var(--text-primary);
+  pointer-events: none;
+}
+
+.comparison__main {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.comparison__choices,
+.comparison__main,
+.comparison__scroller {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.3) transparent;
+}
+
+.comparison__status {
+  font-size: 12px;
+  color: var(--accent-cyan);
+}
+
+.comparison__results {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.comparison__results.is-stale {
+  opacity: 0.45;
+}
+
+.comparison__scroller {
+  overflow-x: auto;
+}
+
+.comparison__table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.comparison__table caption {
+  padding: 4px 0;
+  text-align: left;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.comparison__table :is(th, td) {
+  padding: 4px 8px;
+  border-top: 1px solid rgba(148, 163, 184, 0.12);
+  text-align: left;
+  vertical-align: top;
+  font-weight: 400;
+}
+
+.comparison__table thead th {
+  border-top: 0;
+  color: var(--text-secondary);
+  font-size: 10.5px;
+  white-space: nowrap;
+}
+
+.comparison__trip {
+  min-width: 170px;
+}
+
+.comparison__data {
+  min-width: 170px;
+}
+
+.comparison__rank,
+.comparison__score {
+  font-size: 13px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.comparison__table .is-excluded {
+  color: var(--text-secondary);
+}
+
+.comparison__metrics {
+  display: flex;
+  flex-wrap: wrap;
+  width: fit-content;
+}
+
+.comparison__parts tbody tr {
+  cursor: pointer;
+}
+
+.comparison__parts tbody tr:hover {
+  background: rgba(148, 163, 184, 0.08);
+}
+
+.comparison__parts tbody tr.is-selected {
+  background: rgba(56, 189, 248, 0.16);
+}
+
+.comparison__part {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.comparison__table .is-fastest {
+  color: var(--accent-emerald);
+  font-weight: 700;
+}
+
+.comparison__table .is-slower {
+  color: var(--accent-amber);
+}
+
+.comparison__table .is-same {
+  color: var(--text-muted);
+}
+
+.comparison__parts tfoot :is(th, td) {
+  border-top: 2px solid var(--panel-border);
+  font-weight: 700;
+}
+
+.comparison__detail td {
+  white-space: nowrap;
+}
+
+.comparison :is(button, input):focus-visible {
+  outline: 2px solid var(--accent-cyan);
+  outline-offset: 2px;
+}
