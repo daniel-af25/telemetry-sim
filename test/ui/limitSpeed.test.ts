@@ -6,7 +6,7 @@
  * Run:
  *   npx vitest run test/ui/limitSpeed.test.ts
  */
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DataQualityReport } from '../../src/core/dataQuality.ts';
 import { alignTrips } from '../../src/core/ghostSync.ts';
 import { computeDynamicKammLimits } from '../../src/core/kamm.ts';
@@ -16,9 +16,11 @@ import type { SlopeCheck } from '../../src/core/slopeValidation.ts';
 import { resolveVehicleSpecs } from '../../src/core/vehicleSpecs.ts';
 import { createAppStore, type AppStore } from '../../src/state/appStore.ts';
 import { createGhostCar, type GhostCar } from '../../src/ui/ghostCar.ts';
+import { createGhostPanel } from '../../src/ui/ghostPanel.ts';
 import { describeSpeedDifference, describeTimeDifference } from '../../src/ui/ghostLabels.ts';
 import { createLimitSpeed, type LimitSpeed } from '../../src/ui/limitSpeed.ts';
 import {
+  CORNER_NOTE,
   describeCorner,
   describeEstimate,
   describeLimit,
@@ -214,6 +216,92 @@ describe('the simulated car as the ghost', () => {
   });
 });
 
+describe('the chart of the ghost', () => {
+  /** Just enough of an element: it has a width only while nothing around it is hidden. */
+  class FakeElement extends EventTarget {
+    parent: FakeElement | null = null;
+    names = new Set<string>();
+    style = { setProperty() {} };
+    textContent = '';
+    strokes = 0;
+    classList = {
+      toggle: (name: string, on: boolean) => void (on ? this.names.add(name) : this.names.delete(name)),
+      add: (name: string) => void this.names.add(name),
+      remove: (name: string) => void this.names.delete(name),
+    };
+    set className(value: string) {
+      this.names = new Set(value.split(' '));
+    }
+    get isShown(): boolean {
+      return !this.names.has('is-hidden') && (this.parent?.isShown ?? true);
+    }
+    get clientWidth(): number {
+      return this.isShown ? 300 : 0;
+    }
+    append(...nodes: (FakeElement | string)[]): void {
+      for (const node of nodes) if (typeof node !== 'string') node.parent = this;
+    }
+    replaceChildren(): void {}
+    setAttribute(): void {}
+    getAttribute(): null {
+      return null;
+    }
+    getContext() {
+      const none = () => {};
+      return {
+        setTransform: none, beginPath: none, moveTo: none, lineTo: none, setLineDash: none,
+        stroke: () => void this.strokes++,
+      };
+    }
+  }
+  afterEach(() => void vi.unstubAllGlobals());
+
+  it('is drawn again when a second trip takes the place of the simulation', () => {
+    let canvas = new FakeElement();
+    vi.stubGlobal('document', {
+      createElement: (tag: string) => {
+        const node = new FakeElement();
+        if (tag === 'canvas') canvas = node;
+        return node;
+      },
+    });
+    vi.stubGlobal('window', { devicePixelRatio: 1 });
+    // The row is hidden and shown again before the browser looks at sizes, so this never fires
+    vi.stubGlobal('ResizeObserver', class { observe() {} });
+    const real = createGhostPanel({ onFile() {}, onVisibleChange() {}, onRemove() {}, onSeek() {} });
+    store.setState({
+      vehicleSpecs: SPECS,
+      summary: { finalScore: 88, isSufficientData: true } as TelemetryPipelineSummary,
+    });
+    ghost = createGhostCar({
+      store, getTimeSec: () => 0, post: (request) => ghostSent.push(request),
+      nextRequestId: () => `g-${ghostSent.length}`, car, route, panel: real,
+    });
+    limit = createLimitSpeed({
+      store, post: (request) => sent.push(request), nextRequestId: () => 'limit', ghost,
+    });
+    show(0.95, true);
+    answer();
+    limit.setPlaying(true);
+    const drawn = canvas.strokes;
+    expect(drawn).toBeGreaterThan(0);
+    ghost.openFile('csv', 'b.csv');
+    ghost.handleResponse({
+      type: 'PROCESSED_GHOST',
+      requestId: ghostSent.at(-1)!.requestId,
+      payload: {
+        track: DRIVE.track,
+        vehicleSpecs: SPECS,
+        summary: { finalScore: 70, isSufficientData: true } as TelemetryPipelineSummary,
+        dataQuality: { level: 'good', reasons: [], calibration: { method: 'csv_compensated' } } as unknown as DataQualityReport,
+        alignment: alignTrips(DRIVE.track, DRIVE.track),
+      },
+    });
+    expect(canvas.isShown).toBe(true);
+    expect(canvas.strokes).toBeGreaterThan(drawn);
+  });
+});
+
 describe('what the user reads', () => {
   const result = simulateLimitSpeed({
     track: DRIVE.track,
@@ -232,7 +320,11 @@ describe('what the user reads', () => {
     expect(describeLimit(result, 'physical')).toMatch(/^Limite conhecido em 100% do percurso\. Ficaste sempre abaixo dele\. Em movimento: .* no limite\.$/);
     const { road, levels } = result;
     const stuck = { ...result, levels: { ...levels, mode: { ...levels.mode, exceededM: 0.01, impassableM: 12 } } };
-    expect(describeLimit(stuck, 'mode')).toMatch(/menos de 0,1%.*12 m.*não há tempo total/);
+    expect(describeLimit(stuck, 'mode')).toMatch(/menos de 0,1%.*12 m.*limites do modo.*não há tempo total/);
+    // Only the physical limit says what the car could not do
+    expect(describeLimit(stuck, 'mode')).not.toContain('o carro não conseguiria');
+    const stuckOnIce = { ...result, levels: { ...levels, physical: { ...levels.physical, impassableM: 12 } } };
+    expect(describeLimit(stuckOnIce, 'physical')).toContain('o carro não conseguiria subir ou travar');
     expect(describeLimit({ ...result, road: { ...road, knownM: 0 } }, 'mode')).toContain('Não há nenhum troço');
   });
 
@@ -240,6 +332,10 @@ describe('what the user reads', () => {
     const [first] = result.corners;
     expect(describeCorner({ ...first!, isPartial: true }, 'physical')[0]).toBe('1 ↰ esquerda *');
     expect(describeCorner(first!, 'mode')).toHaveLength(5);
+    const held = { ...first!, isPartial: false, isHeldBack: { physical: false, mode: true } };
+    expect(describeCorner(held, 'mode')[0]).toContain('*');
+    expect(describeCorner(held, 'physical')[0]).not.toContain('*');
+    expect(CORNER_NOTE).toContain('Não é a curva que decide');
     expect(result.estimates.map(describeEstimate).every((text) => text.includes('estimado'))).toBe(true);
   });
 

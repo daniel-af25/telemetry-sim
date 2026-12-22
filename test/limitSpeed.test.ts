@@ -144,6 +144,42 @@ describe('the friction ellipse', () => {
     expect(right.some((v, i) => v < speedMs[i]! - 0.5)).toBe(true);
   });
 
+  it.each([0.95, 0.55, 0.25, 0.15])('holds on steep winding slopes too, up and down, at grip %d', (surfaceG) => {
+    const limits: LimitGrip[] = [
+      { surfaceG, mode: null },
+      limitGrip(computeDynamicKammLimits({ ...SPECS, surfaceGrip: surfaceG }, 'road'), 'mode'),
+    ];
+    for (const grip of limits) {
+      const most = grip.mode ?? { accelG: surfaceG, brakeG: surfaceG, latG: surfaceG };
+      for (const drivetrain of ['FWD', 'RWD', 'AWD'] as const) {
+        for (let k = 0; k < 12; k++) {
+          const car = { ...REAL, drivetrain };
+          const shape = road(600, (m) => Math.sin(m / (18 + 4 * k)) ** 3 / (10 + 6 * k), 0, 2.5);
+          const grade = shape.distM.map((m) => 0.18 * Math.sin(m / 70 + k));
+          const { speedMs, impassable } = solveLimitSpeed({ ...shape, grade }, car, grip, FREE);
+          for (let i = 1; i < speedMs.length; i++) {
+            if (impassable[i - 1] || impassable[i]) continue;
+            const [v0, v1] = [speedMs[i - 1]!, speedMs[i]!];
+            const slope = (grade[i - 1]! + grade[i]!) / 2;
+            const cos = 1 / Math.hypot(1, slope);
+            const drag = (0.6 * car.dragAreaM2 * Math.max(v0, v1) ** 2) / car.massKg;
+            const others = drag + G * cos * slope;
+            const accel = (v1 ** 2 - v0 ** 2) / 5;
+            const braking = Math.max(0, -accel - others);
+            const driving = Math.max(0, accel + others + G * cos * car.rollingResistance);
+            for (const [v, j] of [[v0, i - 1], [v1, i]] as const) {
+              const lat = v ** 2 * Math.abs(shape.curvature[j]!);
+              for (const [force, axisG] of [[braking, most.brakeG], [driving, most.accelG]] as const) {
+                if (force === 0) continue;
+                expect(Math.hypot(force / (axisG * G), lat / (most.latG * G))).toBeLessThan(1 + 1e-3 + (1 / cos - 1));
+              }
+            }
+          }
+        }
+      }
+    }
+  });
+
   it('leaves 60% along the road when cornering takes 80%', () => {
     const v = 10;
     const point = { curvature: (0.8 * 0.95 * G) / v ** 2, grade: 0 };
@@ -177,6 +213,19 @@ describe('monotony', () => {
       const slower = solve(REAL, gripFor(surfaceG));
       expectNowhereFaster(slower, faster);
       faster = slower;
+    }
+  });
+
+  it('a little less grip is nowhere faster on any slope and in any corner', () => {
+    for (let k = 0; k < 12; k++) {
+      const shape = road(500, (m) => Math.sin(m / (15 + 5 * k)) ** 3 / (8 + 9 * k), 0, 2.5);
+      const hilly = { ...shape, grade: shape.distM.map((m) => 0.2 * Math.sin(m / 60 + k)) };
+      let faster: Float64Array | null = null;
+      for (let surfaceG = 0.6; surfaceG > 0.1; surfaceG -= 0.02) {
+        const slower: Float64Array = solveLimitSpeed(hilly, REAL, { surfaceG, mode: null }, FREE).speedMs;
+        if (faster) expectNowhereFaster(slower, faster);
+        faster = slower;
+      }
     }
   });
 
@@ -264,6 +313,34 @@ describe('the recorded route', () => {
       expect(sorted[Math.floor(0.95 * sorted.length)]).toBeLessThan(margin);
     }
     expect(rms(cornerErrors(driveRoad(ROAD)))).toBeLessThan(0.02);
+  });
+
+  it('does not flatten junction turns, and changes smoothly with the radius', () => {
+    const cornerSpeedFor = (radiusM: number): number => {
+      const turn = roadWithCorners([radiusM]);
+      const { corners } = simulate(driveRoad(turn, { speedMs: 5 }));
+      return corners[0]!.simulated.physical.lowestMs;
+    };
+    // The margins of the README. The gentle start and end of so short a turn leave little of it.
+    for (const [radiusM, margin] of [[7, 0.15], [8, 0.12], [10, 0.08], [12, 0.08]] as const) {
+      expect(cornerSpeedFor(radiusM) / Math.sqrt(0.95 * G * radiusM) - 1).toBeLessThan(margin);
+    }
+    let before = cornerSpeedFor(8);
+    for (let radiusM = 9; radiusM <= 40; radiusM++) {
+      const speed = cornerSpeedFor(radiusM);
+      expect(Math.abs(speed / before - 1)).toBeLessThan(0.12);
+      before = speed;
+    }
+  });
+
+  it('marks a corner whose speed is set by a stop nearby, and no other', () => {
+    const stopM = ROAD.corners[0]!.atM - 32;
+    const { corners } = simulate(driveRoad(ROAD, { stop: { atM: stopM, sec: 5 } }));
+    const [near] = corners;
+    expect(near).toMatchObject({ isHeldBack: { physical: true, mode: true } });
+    const free = simulate(driveRoad(ROAD)).corners[0]!;
+    expect(near!.simulated.physical.lowestMs).toBeLessThan(0.97 * free.simulated.physical.lowestMs);
+    for (const corner of corners.slice(1)) expect(corner.isHeldBack).toEqual({ physical: false, mode: false });
   });
 
   it('finds the corners, with the recorded and the simulated speed and time', () => {

@@ -249,7 +249,7 @@ export interface RoadStretch {
 
 export interface SolvedStretch {
   speedMs: Float64Array;
-  /** 1 where the car could not hold the road even at walking pace, as on an icy slope. */
+  /** 1 where the car could not climb, or would roll away whatever it does, as on an icy slope. */
   impassable: Uint8Array;
 }
 
@@ -257,8 +257,9 @@ export interface SolvedStretch {
  * The highest speed at every point: the corners, then backwards for braking, then forwards for
  * acceleration. The car enters and leaves at most at the given speeds.
  *
- * Each step solves for the faster of its two speeds with the tighter of its two curvatures. So the
- * ellipse holds at both ends, and more grip or power can never give a lower speed anywhere.
+ * Each step uses the faster of its two speeds and the tighter of its two curvatures. So the ellipse
+ * holds at both ends, and more grip or power can never give a lower speed anywhere. In a corner on a
+ * slope the tyres also have to hold the car against the slope, which `slopeReserve` keeps free.
  */
 export function solveLimitSpeed(
   road: RoadStretch,
@@ -273,7 +274,6 @@ export function solveLimitSpeed(
     curvature: road.curvature[i] ?? 0,
     grade: road.grade[i] ?? 0,
   });
-  for (let i = 0; i < n; i++) speedMs[i] = Math.min(MAX_SPEED_MS, cornerSpeed(pointAt(i), grip));
   if (n === 0) return { speedMs, impassable };
 
   /** The highest speed up to `most` from which `accelAt` leads to or comes from `otherMs`. */
@@ -285,7 +285,7 @@ export function solveLimitSpeed(
     accelAt: (speed: number) => number,
   ): number => {
     const isReachable = (v: number): boolean =>
-      v * v - 2 * stepM * accelAt(v) <= otherMs * otherMs;
+      v * v - 2 * stepM * accelAt(Math.max(v, otherMs)) <= otherMs * otherMs;
     if (isReachable(most)) return most;
     if (!isReachable(MIN_SPEED_MS)) {
       impassable[i] = 1;
@@ -311,6 +311,16 @@ export function solveLimitSpeed(
     speedMs[i] = Math.max(MIN_SPEED_MS, Math.min(speedMs[i] ?? 0, ms));
   };
 
+  for (let i = 0; i < n; i++) speedMs[i] = Math.min(MAX_SPEED_MS, cornerSpeed(pointAt(i), grip));
+  for (let i = 0; i < n - 1; i++) {
+    const { step, point } = between(i);
+    const most = Math.min(MAX_SPEED_MS, cornerSpeed(point, grip)) * slopeReserve(car, point, grip, step);
+    speedMs[i] = Math.min(speedMs[i] ?? 0, most);
+    speedMs[i + 1] = Math.min(speedMs[i + 1] ?? 0, most);
+    // Even at walking pace the brakes cannot hold it here, so no speed is within the limits
+    if (brakeAccel(car, point, grip, MIN_SPEED_MS) < 0) impassable[i] = impassable[i + 1] = 1;
+  }
+
   limitEnd(n - 1, ends.exitMs);
   for (let i = n - 2; i >= 0; i--) {
     const { step, point } = between(i);
@@ -326,6 +336,46 @@ export function solveLimitSpeed(
   return { speedMs, impassable };
 }
 
+/** No car has a braking limit this many times its cornering limit (0.85 g against 0.38 g). */
+const MAX_AXIS_RATIO = 2.25;
+
+/**
+ * Share of the corner speed at which the tyres can still hold the car on a slope. At the corner speed
+ * itself nothing is left, so it would roll faster downhill or slower uphill. Where the grip cannot
+ * hold it at any speed, only as much is kept free as one step needs to stay within the ellipse. The
+ * mode also limits how fast the car may gain speed, so there it has to be held downhill: otherwise
+ * the share is 0.
+ */
+function slopeReserve(car: LimitCar, point: RoadPoint, grip: LimitGrip, stepM: number): number {
+  const cos = cosOf(point.grade);
+  const surfaceMs2 = grip.surfaceG * GRAVITY_MS2 * cos;
+  const alongSlope = GRAVITY_MS2 * point.grade * cos;
+  const uphill =
+    alongSlope +
+    GRAVITY_MS2 * cos * car.rollingResistance +
+    dragAccel(car, Math.min(MAX_SPEED_MS, cornerSpeed(point, grip)));
+  const curvature = Math.abs(point.curvature);
+  const held = (neededMs2: number, limitMs2: number): number =>
+    neededMs2 >= limitMs2 ? 0 : Math.sqrt(1 - (Math.max(0, neededMs2) / limitMs2) ** 2);
+  const share = (driveMs2: number, brakeMs2: number, axisRatio: number, mustHold: boolean): number => {
+    // Below this share, a faster start of a step never means a slower end
+    const steady = 1 / Math.sqrt(1 + (2 * stepM * curvature * axisRatio) ** 2);
+    const down = held(-alongSlope, brakeMs2);
+    return Math.sqrt(
+      Math.min(Math.max(steady, held(uphill, driveMs2)), mustHold ? down : Math.max(steady, down)),
+    );
+  };
+  const physical = share(surfaceMs2 * tractionShare(car, grip.surfaceG), surfaceMs2, 1, false);
+  if (!grip.mode) return physical;
+  const { accelG, brakeG, latG } = grip.mode;
+  // Seen from the lower corner speed of the mode, the surface has this much more to give
+  const spare = Math.sqrt(Math.max(1, (grip.surfaceG * cos) / latG));
+  return Math.min(
+    physical * spare,
+    share(accelG * GRAVITY_MS2, brakeG * GRAVITY_MS2, MAX_AXIS_RATIO, true),
+  );
+}
+
 // ---------------------------------------------------------------------------
 // The recorded road
 // ---------------------------------------------------------------------------
@@ -337,13 +387,19 @@ export type LimitTrack = Pick<
 
 const SHAPE_STEP_M = 5;
 /**
- * Curvature is the turn of the gyro over 20 m, without the offset that the GPS heading shows over
- * 200 m to each side. Measured on a synthetic road with 15 to 150 m corners at 5 Hz (5 m of drifting
+ * Curvature is the turn of the gyro over 20 m (less in tight turns, more in gentle bends), without the offset that the GPS heading shows over
+ * 200 m to each side. With 20 m everywhere, measured on a synthetic road with 15 to 150 m corners at 5 Hz (5 m of drifting
  * GPS error, gyro noise of 0.9 °/s and offset of 0.3 °/s), the RMS error of the corner speed was
  * 2.3%, against 2.9% without the offset removed, 6.4% for yaw rate over speed, 16% for the GPS path
  * over 20 m and 25% over 40 m. At 0.2 times the speed it was 4.6, 8.0, 20, 25 and 28%.
  */
 const TURN_HALF_STEPS = 2;
+/** 20 m would flatten a junction turn. Where the road turns this much in them, only 10 m count. */
+const TIGHT_HALF_STEPS = 1;
+const TIGHT_TURN_RAD = [20, 30].map((deg) => (deg * Math.PI) / 180) as [number, number];
+/** In a gentle bend the noise is as large as the turn. With less than this in every 20 m, 60 m count. */
+const GENTLE_HALF_STEPS = 6;
+const GENTLE_TURN_RAD = [3, 5].map((deg) => (deg * Math.PI) / 180) as [number, number];
 const HEADING_HALF_STEPS = 4;
 const OFFSET_HALF_STEPS = 40;
 /** Fewer steps are too short to tell an offset from the error of the GPS. */
@@ -376,6 +432,10 @@ export interface RowRange {
   fromRow: number;
   toRow: number;
 }
+
+/** 0 up to the first value, 1 from the second one on. */
+const fade = (value: number, [from, to]: readonly [number, number]): number =>
+  Math.max(0, Math.min(1, (value - from) / (to - from)));
 
 const clampIndex = (i: number, last: number): number => Math.max(0, Math.min(last, i));
 
@@ -490,7 +550,26 @@ function findCurvature(
   }
   const steady = smooth(ahead);
 
+  const lengthM = (dist[dist.length - 1] ?? 0) - startM;
+  /** Turn and curvature over the steps to each side of every point, with the offset removed. */
+  const turnOver = (halfSteps: number): { rad: Float64Array; perM: Float64Array } => {
+    const rad = new Float64Array(last + 1);
+    const perM = new Float64Array(last + 1);
+    for (let i = 0; i <= last; i++) {
+      // Near an end the window gets shorter on both sides, or it would lean towards the middle
+      const half = Math.max(1, Math.min(halfSteps, i, last - i));
+      const a = clampIndex(i - half, last);
+      const b = clampIndex(i + half, last);
+      rad[i] = at(gyro, b) - at(gyro, a) + (offsets[i] ?? 0) * (at(sec, b) - at(sec, a));
+      // The last step may reach past the end of the segment
+      const drivenM = Math.min(b * SHAPE_STEP_M, lengthM) - a * SHAPE_STEP_M;
+      perM[i] = drivenM > 0 ? (rad[i] ?? 0) / drivenM : 0;
+    }
+    return { rad, perM };
+  };
+
   const curvature = new Float64Array(last + 1);
+  const offsets = new Float64Array(last + 1);
   const doubtful = new Uint8Array(last + 1);
   for (let i = 0; i <= last; i++) {
     const change = (half: number): { rad: number; sec: number; steps: number } => {
@@ -503,14 +582,24 @@ function findCurvature(
       far.steps >= MIN_OFFSET_STEPS && far.sec > 0
         ? Math.max(-MAX_OFFSET_RAD_S, Math.min(MAX_OFFSET_RAD_S, far.rad / far.sec))
         : 0;
-    const a = clampIndex(i - TURN_HALF_STEPS, last);
-    const b = clampIndex(i + TURN_HALF_STEPS, last);
-    const turned = at(gyro, b) - at(gyro, a) + offset * (at(sec, b) - at(sec, a));
-    // The last step may reach past the end of the segment
-    const lengthM = Math.min(b * SHAPE_STEP_M, (dist[dist.length - 1] ?? 0) - startM) - a * SHAPE_STEP_M;
-    curvature[i] = lengthM > 0 ? turned / lengthM : 0;
+    offsets[i] = offset;
     const near = change(AGREE_HALF_STEPS);
     if (Math.abs(near.rad - offset * near.sec) > MAX_DISAGREEMENT_RAD) doubtful[i] = 1;
+  }
+
+  // The three windows fade into each other, so that the speed has no step where they change
+  const tight = turnOver(TIGHT_HALF_STEPS);
+  const normal = turnOver(TURN_HALF_STEPS);
+  const gentle = turnOver(GENTLE_HALF_STEPS);
+  for (let i = 0; i <= last; i++) {
+    let sharpest = 0;
+    for (let k = Math.max(0, i - GENTLE_HALF_STEPS); k <= Math.min(last, i + GENTLE_HALF_STEPS); k++) {
+      sharpest = Math.max(sharpest, Math.abs(normal.rad[k] ?? 0));
+    }
+    const toTight = fade(Math.abs(normal.rad[i] ?? 0), TIGHT_TURN_RAD);
+    const toNormal = fade(sharpest, GENTLE_TURN_RAD);
+    const wide = (gentle.perM[i] ?? 0) * (1 - toNormal) + (normal.perM[i] ?? 0) * toNormal;
+    curvature[i] = wide * (1 - toTight) + (tight.perM[i] ?? 0) * toTight;
   }
   return { curvature, doubtful };
 }
@@ -548,7 +637,7 @@ export interface LimitProfile {
   rowSpeedMs: Float32Array;
   /** Time on the known road. */
   knownSec: number;
-  /** Known road where the car could not hold even walking pace. */
+  /** Known road where the car could not climb, or would roll away whatever it does. */
   impassableM: number;
   /** Known road where the recorded speed was above this limit. */
   exceededM: number;
@@ -564,6 +653,11 @@ export interface LimitCorner {
   startSec: number;
   /** The car stopped in it, or part of it is unknown: the simulation repeats that part. */
   isPartial: boolean;
+  /**
+   * The simulated car is slower here than the road allows, because it leaves a stop or an unknown
+   * stretch nearby, or has to slow down for one.
+   */
+  isHeldBack: Record<LimitLevel, boolean>;
   /** Without the time standing still. */
   recorded: CornerPass;
   simulated: Record<LimitLevel, CornerPass>;
@@ -593,6 +687,8 @@ export interface LimitSpeedInput {
   kammLimits: KammLimits;
 }
 
+/** A corner this much slower than it would be with free ends is not set by the road. */
+const HELD_BACK_SHARE = 0.03;
 /** Noise of the recorded speed: a smaller excess proves nothing. */
 const SPEED_NOISE_MS = 0.3;
 /** This close to the end of a known stretch, the limit says more about that end than about the road. */
@@ -649,15 +745,15 @@ export function simulateLimitSpeed(input: LimitSpeedInput): LimitSpeedResult {
     usesSlope: gradePct !== null,
   };
 
-  const levels = {
-    physical: simulateLevel(track, recorded, road, car, limitGrip(kammLimits, 'physical')),
-    mode: simulateLevel(track, recorded, road, car, limitGrip(kammLimits, 'mode')),
-  };
+  const physical = simulateLevel(track, recorded, road, car, limitGrip(kammLimits, 'physical'));
+  const mode = simulateLevel(track, recorded, road, car, limitGrip(kammLimits, 'mode'));
+  const levels = { physical: physical.profile, mode: mode.profile };
+  const freeMs = { physical: physical.freeMs, mode: mode.freeMs };
   return {
     road,
     levels,
     recordedKnownSec,
-    corners: segments.length > 0 ? findCorners(track, recorded, levels) : [],
+    corners: segments.length > 0 ? findCorners(track, recorded, road, levels, freeMs) : [],
     estimates,
   };
 }
@@ -668,9 +764,11 @@ function simulateLevel(
   road: LimitRoad,
   car: LimitCar,
   grip: LimitGrip,
-): LimitProfile {
+): { profile: LimitProfile; freeMs: Float64Array } {
   const n = track.length;
   const speedMs = new Float64Array(road.distM.length);
+  /** The same with nothing to start from or slow down for at the ends of the stretches. */
+  const freeMs = new Float64Array(road.distM.length);
   const rowLimitMs = new Float32Array(n).fill(Number.NaN);
   const rowSpeedMs = Float32Array.from(track.speedMs);
   const rowSec = new Float64Array(n);
@@ -691,17 +789,18 @@ function simulateLevel(
     const from = road.starts[index] ?? 0;
     const to = road.starts[index + 1] ?? road.distM.length;
     const dist = road.distM.subarray(from, to);
-    const solved = solveLimitSpeed(
-      {
-        distM: dist,
-        curvature: road.curvature.subarray(from, to),
-        grade: road.grade.subarray(from, to),
-      },
-      car,
-      grip,
-      { entryMs: track.speedMs[fromRow] ?? 0, exitMs: track.speedMs[toRow] ?? 0 },
-    );
+    const stretch = {
+      distM: dist,
+      curvature: road.curvature.subarray(from, to),
+      grade: road.grade.subarray(from, to),
+    };
+    const solved = solveLimitSpeed(stretch, car, grip, {
+      entryMs: track.speedMs[fromRow] ?? 0,
+      exitMs: track.speedMs[toRow] ?? 0,
+    });
     speedMs.set(solved.speedMs, from);
+    const free = solveLimitSpeed(stretch, car, grip, { entryMs: Infinity, exitMs: Infinity });
+    freeMs.set(free.speedMs, from);
 
     const speedSq = solved.speedMs.map((v) => v * v);
     const speedAt = (at: number): number => Math.sqrt(interpolate(dist, speedSq, at));
@@ -730,13 +829,18 @@ function simulateLevel(
     knownSec += secAt[dist.length - 1] ?? 0;
   });
   passUntil(n - 1);
-  return { speedMs, rowLimitMs, rowSec, rowSpeedMs, knownSec, impassableM, exceededM };
+  return {
+    profile: { speedMs, rowLimitMs, rowSec, rowSpeedMs, knownSec, impassableM, exceededM },
+    freeMs,
+  };
 }
 
 function findCorners(
   track: LimitTrack,
   { distM, movingSec, segments, stretches }: RecordedRoad,
+  road: LimitRoad,
   levels: Record<LimitLevel, LimitProfile>,
+  freeMs: Record<LimitLevel, Float64Array>,
 ): LimitCorner[] {
   const corners: LimitCorner[] = [];
   /** Moving time per row of the simulated car, which stands still when the recorded one does. */
@@ -780,6 +884,16 @@ function findCorners(
         sec: during(simulatedSec.find((s) => s.level === level)?.moving ?? movingSec),
         lowestMs: lowest(levels[level].rowSpeedMs),
       });
+      const isHeldBack = (level: LimitLevel): boolean => {
+        let least = Infinity;
+        let leastFree = Infinity;
+        road.distM.forEach((at, i) => {
+          if (at < a || at > b) return;
+          least = Math.min(least, levels[level].speedMs[i] ?? Infinity);
+          leastFree = Math.min(leastFree, freeMs[level][i] ?? Infinity);
+        });
+        return least < (1 - HELD_BACK_SHARE) * leastFree;
+      };
       corners.push({
         kind,
         number: corners.length + 1,
@@ -789,6 +903,7 @@ function findCorners(
         isPartial: !stretches.some(
           (s) => (distM[s.fromRow] ?? 0) <= a + 1e-6 && (distM[s.toRow] ?? 0) >= b - 1e-6,
         ),
+        isHeldBack: { physical: isHeldBack('physical'), mode: isHeldBack('mode') },
         recorded: { sec: during(movingSec), lowestMs: lowest(track.speedMs) },
         simulated: { physical: pass('physical'), mode: pass('mode') },
       });
