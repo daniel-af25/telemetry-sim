@@ -208,3 +208,31 @@ describe('unusual trips', () => {
     expect(render(tunnel, OPEN)).toMatch(/Falha de GPS de 49,8 s seguidos/);
   });
 });
+
+describe('the margin of the grade', () => {
+  const uncertainty = {
+    score: source.summary.finalScore,
+    interval: { low: 81, high: 97 },
+    pillars: source.pillars.map(() => ({ low: 63, high: 99 })),
+    gradeProbabilities: [{ grade: 'A' as const, probability: 0.73 }],
+    mainSource: 'tilt' as const,
+    repetitions: 400,
+  };
+
+  it('is shown with its meaning, and without exact details in a protected report', () => {
+    const margin = render({ ...source, uncertainty });
+    expect(margin).toContain('margem: 81 a 97');
+    expect(margin).toContain('continua provisória');
+    expect(margin).not.toContain('63 a 99');
+    expect(margin).not.toContain('A 73%');
+    const open = render({ ...source, uncertainty }, OPEN);
+    expect(open).toContain('63 a 99');
+    expect(open).toContain('A 73%');
+  });
+
+  it('is missing until it is calculated, and without a grade', () => {
+    expect(file).toContain('ainda não foi calculada');
+    const summary = { ...source.summary, isSufficientData: false };
+    expect(render({ ...source, uncertainty, summary })).not.toContain('margem');
+  });
+});

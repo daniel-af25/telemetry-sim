@@ -5,7 +5,14 @@
  *   npx vitest run test/ui/gradeLabel.test.ts
  */
 import { describe, expect, it } from 'vitest';
-import { gradeOverlayLine, gradeVersionTag, missingGradeReason } from '../../src/ui/gradeLabel.ts';
+import type { ScoreUncertaintyState } from '../../src/state/appStore.ts';
+import {
+  describeMargin,
+  gradeOverlayLine,
+  gradeText,
+  gradeVersionTag,
+  missingGradeReason,
+} from '../../src/ui/gradeLabel.ts';
 
 const graded = {
   isSufficientData: true,
@@ -78,5 +85,58 @@ describe('missingGradeReason', () => {
         dataQuality: { gradeWithheldReasons: [] },
       }),
     ).toBe('');
+  });
+});
+
+describe('the margin of error', () => {
+  const ready = (
+    low: number,
+    high: number,
+    mainSource: 'tilt' | null = 'tilt',
+  ): ScoreUncertaintyState => ({
+    status: 'ready',
+    result: {
+      score: high,
+      interval: { low, high },
+      pillars: [],
+      gradeProbabilities: [
+        { grade: 'A+', probability: 0.998 },
+        { grade: 'A', probability: 0.002 },
+        { grade: 'B', probability: 0 },
+      ],
+      mainSource,
+      repetitions: 400,
+    },
+  });
+  const top = { ...graded, finalScore: 100, grade: 'A+' } as const;
+
+  it('stands next to the grade as an interval, never as plus or minus', () => {
+    expect(gradeText(top, ready(96, 100))).toBe('100 (96 a 100) · A+');
+    expect(gradeText(top)).toBe('100/100 (A+)');
+    expect(gradeText(top, { status: 'calculating' })).toBe('100/100 (A+)');
+    expect(gradeText(withheld, ready(96, 100))).toBe('Sem nota');
+  });
+
+  it('explains itself on demand, also that the grade stays provisional', () => {
+    const text = describeMargin(ready(96, 100)).join(' ');
+    expect(text).toContain('nota entre 96 e 100');
+    expect(text).toContain('A+ >99%, A <1%, B 0%');
+    expect(text).toContain('inclinação da placa e da estrada');
+    expect(text).toContain('continua provisória');
+    expect(text).not.toContain('±');
+    expect(describeMargin({ status: 'none' })).toEqual([]);
+    expect(describeMargin({ status: 'failed' })[0]).toContain('Não foi possível');
+  });
+
+  it('says why there are no probabilities', () => {
+    const margin = ready(53, 100);
+    if (margin.status === 'ready') margin.result.gradeProbabilities = [];
+    const text = describeMargin(margin).join(' ');
+    expect(text).toContain('não são fiáveis');
+    expect(text).not.toContain('A+');
+  });
+
+  it('says that nothing changes a grade without a width', () => {
+    expect(describeMargin(ready(37, 37, null))[0]).toContain('não mudam esta nota');
   });
 });

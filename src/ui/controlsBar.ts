@@ -16,8 +16,15 @@ import type { AppState, CameraMode, RibbonMetric } from '../state/appStore.ts';
 import type { PlaybackRate } from '../state/playbackClock.ts';
 import type { VehicleSummary, WorkerProgressStage } from '../workers/protocol.ts';
 import type { BlackBoxWindow } from './blackboxPanel.ts';
+import { PILLAR_LABELS } from './comparisonLabels.ts';
 import { createDebouncedEdit } from './debouncedEdit.ts';
-import { gradeVersionTag, missingGradeReason } from './gradeLabel.ts';
+import {
+  describeMargin,
+  formatInterval,
+  gradeText,
+  gradeVersionTag,
+  missingGradeReason,
+} from './gradeLabel.ts';
 import { isControl, nextOptionIndex, timelineKeyTarget } from './keyboard.ts';
 import {
   getRibbonMetricMeta,
@@ -151,6 +158,7 @@ export function createControlsBar(
   let isScrubbing = false;
   let searchDebounceTimer: ReturnType<typeof setTimeout> | null = null;
   let hasTrackLoaded = false;
+  let shownMargin: AppState['scoreUncertainty'] | null = null;
   let shownSlope: SlopeCheck | null = null;
   let catalogReady = false;
   let catalogFailed = false;
@@ -668,6 +676,11 @@ export function createControlsBar(
   const statIncidents = createSummaryCard('INCIDENTES', '—');
   summaryGrid.append(statScore.root, statLimits.root, statDist.root, statIncidents.root);
 
+  // The margin of the grade, on demand
+  const marginDetails = el('details', 'quality-details is-hidden');
+  const marginText = el('div', 'field-hint');
+  marginDetails.append(el('summary', undefined, 'Margem de erro da nota'), marginText);
+
   const warningBanner = el('div', 'alert-banner alert-banner--warn is-hidden');
   const slopeWarning = el('div', 'alert-banner alert-banner--warn is-hidden');
 
@@ -695,7 +708,7 @@ export function createControlsBar(
     ),
   );
 
-  summarySection.append(summaryGrid, warningBanner, slopeWarning, calibrationBlock);
+  summarySection.append(summaryGrid, marginDetails, warningBanner, slopeWarning, calibrationBlock);
 
   sidePanel.append(uploadSection, vehicleSection, visual3DSection, physicsSection, summarySection);
   sideShell.append(sidePanel, collapseBtn);
@@ -888,6 +901,20 @@ export function createControlsBar(
     slopeWarning.classList.toggle('is-hidden', !untrusted);
   }
 
+  function showMargin({ scoreUncertainty, pillars }: Readonly<AppState>): void {
+    if (scoreUncertainty === shownMargin) return;
+    shownMargin = scoreUncertainty;
+    const lines = describeMargin(scoreUncertainty);
+    if (scoreUncertainty.status === 'ready') {
+      const intervals = scoreUncertainty.result.pillars.map(
+        (interval, k) => `${PILLAR_LABELS[k] ?? ''} ${formatInterval(interval)}`,
+      );
+      if (pillars.length > 0) lines.splice(1, 0, `Pilares: ${intervals.join(', ')}.`);
+    }
+    marginText.replaceChildren(...lines.map((line) => el('p', undefined, line)));
+    marginDetails.classList.toggle('is-hidden', lines.length === 0);
+  }
+
   function syncState(state: Readonly<AppState>): void {
     syncSlope(state);
     hasTrackLoaded = state.summary !== null;
@@ -943,11 +970,7 @@ export function createControlsBar(
 
     // Summary KPIs
     if (state.summary) {
-      if (state.summary.isSufficientData) {
-        statScore.val.textContent = `${state.summary.finalScore}/100 (${state.summary.grade})`;
-      } else {
-        statScore.val.textContent = 'Sem nota';
-      }
+      statScore.val.textContent = gradeText(state.summary, state.scoreUncertainty);
       statScoreVersion.textContent =
         gradeVersionTag(state.summary) || missingGradeReason(state.summary);
       statDist.val.textContent = `${state.summary.totalDistanceKm.toFixed(2)} km`;
@@ -960,6 +983,8 @@ export function createControlsBar(
     }
 
     statScoreVersion.classList.toggle('is-hidden', statScoreVersion.textContent === '');
+
+    showMargin(state);
 
     if (state.kammLimits) {
       statLimits.val.textContent =

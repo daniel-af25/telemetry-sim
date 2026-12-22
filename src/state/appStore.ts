@@ -11,6 +11,7 @@ import type { DataQualityReport } from '../core/dataQuality.ts';
 import type { DynamicKammLimitsResult } from '../core/kamm.ts';
 import type { LimitLevel, LimitSpeedResult } from '../core/limitSpeed.ts';
 import type { TelemetryPipelineSummary } from '../core/pipeline.ts';
+import type { ScoreUncertainty } from '../core/scoreUncertainty.ts';
 import type { DrivingSkillPillar, Incident } from '../core/scoring.ts';
 import type { SlopeCheck } from '../core/slopeValidation.ts';
 import type { TripMode } from '../core/types.ts';
@@ -45,6 +46,11 @@ export interface LimitSpeedState {
   message: string | null;
 }
 
+/** The margin of the grade on screen. `none`: there is no grade. */
+export type ScoreUncertaintyState =
+  | { status: 'none' | 'calculating' | 'failed' }
+  | { status: 'ready'; result: ScoreUncertainty };
+
 export interface AppState {
   sessionId: string | null;
   driverName: string | null;
@@ -62,6 +68,8 @@ export interface AppState {
   incidents: Incident[];
   pillars: DrivingSkillPillar[];
   summary: TelemetryPipelineSummary | null;
+  /** Always of `summary`: it starts over in the same change. */
+  scoreUncertainty: ScoreUncertaintyState;
   /** How far the trip on screen can be trusted. */
   dataQuality: DataQualityReport | null;
   /** The stretches with estimated or missing data are marked on the map. */
@@ -112,6 +120,7 @@ function createDefaultState(): AppState {
     incidents: [],
     pillars: [],
     summary: null,
+    scoreUncertainty: { status: 'none' },
     dataQuality: null,
     showDoubtful: false,
     calibrationMode: 'auto',

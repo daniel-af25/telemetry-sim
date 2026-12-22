@@ -36,7 +36,7 @@ https://github.com/user-attachments/assets/06fbfd61-6547-4625-a162-fbc65d86253c
 | **Re-grade with Other Limits** | Judges the same recorded drive again (nothing is simulated) when changing **surface grip (`μ`)** (Dry / Wet / Ice presets), **payload mass (kg)**, **Kamm envelope mode** (Road vs. Competition), or the **car** (25k catalog autocomplete), which replaces the CSV car. Playback, recording, camera, chart and incident selection stay as they are. The calibration method (LABSIS compensation or raw recalibration) is chosen below the session summary, and the active one is shown in the data-quality section. |
 | **Data Quality** | One conclusion on how far a trip can be trusted, with its reasons, every number behind it, and the doubtful stretches marked on the map (see [Data quality panel](#data-quality-panel)). |
 | **Black Box Incident Replay (`0.25×`)** | Collapsible incident list ordered by severity (`points DESC, excessRatio DESC`), unified Pillar/Category filter, numbered Canvas pins on the map, and 1-click **Black Box Jump** (`t - 3.0 s`, `0.25×` slow-motion, Chase camera, `[t - 3 s, t + 2 s]` timeline highlight). |
-| **HiDPI Telemetry HUD** | Collapsible bottom deck featuring a **Dual Asymmetric G-G Diagram** (dashed safety envelope + physical `μ` circle + 2.0 s trail + edge clamp), **4-wheel `Fz` load bars** (`kN`, estimated `%` grip and `LIFT!` alert), **5 Driving Skill Pillars** (marked provisional, with the reason, when the trip has no grade), live KPIs, and dynamic **extra-channel sparklines**. |
+| **HiDPI Telemetry HUD** | Collapsible bottom deck featuring a **Dual Asymmetric G-G Diagram** (dashed safety envelope + physical `μ` circle + 2.0 s trail + edge clamp), **4-wheel `Fz` load bars** (`kN`, estimated `%` grip and `LIFT!` alert), **5 Driving Skill Pillars** with the grade and its [margin of error](#margin-of-error) (marked provisional, with the reason, when the trip has no grade), live KPIs, and dynamic **extra-channel sparklines**. |
 | **Live Engineering Lab (`Lab 2D/3D`)** | Full-viewport engineering mode toggled from the top bar — switches live between a **2D Top-Down Lab** (Canvas HiDPI scaled car, tire force vectors, grip discs, clickable time-series scrub, mini ENU map, G-G, `Fz` bars, input bars) and a **3D Isometric/Perspective Lab** (Three.js true orthographic isometric default, `coolwarm` suspension struts, spinning wheels, orbit/zoom, Chase lock, and HUD). |
 | **Ghost Car** | A second trip on the same road, as a translucent car with its own model, with the time and speed difference at each place, a clickable chart along the shared road and both grades (see [Ghost Car](#ghost-car)). |
 | **Margin to the Limit** | The highest speed the car could hold along the recorded route with the chosen grip, load, mode or car, as a map color, a chart, a table of corners and a simulated ghost car. A safety margin, never a recommended speed (see [Margin to the Limit](#margin-to-the-limit)). |
@@ -151,6 +151,45 @@ Grades compare drivers and cars, so the values of two cars are never mixed.
 - **Bumps:** a vertical deviation over 0.80 g with a pitch rate over 18 °/s above 35 km/h. Pitch is the `gyro_x` channel and roll is `gyro_y`; their bias is removed only when raw recalibration has a stationary tare. A sample that also exceeds the friction envelope counts as that manoeuvre, not as a bump. Current firmware averages 40 readings per row, which hides most bumps.
 - **One incident per event:** an event that starts at most 1.0 s after the last one joins it, keeping the most severe; a recording gap always separates them. Times keep the fraction of a second, and only the label is rounded.
 - **On the map:** an incident without a GPS fix is pinned on the reconstructed trajectory. A trip without any fix has no pins.
+
+### Margin of Error
+
+A grade is shown with a 90% interval, for example `100 (97 a 100) · A+`, in the HUD, the session summary and the [report](#trip-report). **Margem de erro da nota** in the session summary opens the interval of each pillar, the probability of each letter and the source of error that matters most. The grade itself never changes, and a trip without a grade has no margin.
+
+**It covers the measurement only.** It does not say whether the grade is a good one: the scoring rules and thresholds are still provisional. It also does not cover the grip of the road, which is your setting, the formula that turns the car into limits, vibration while driving (it counts as motion), late or missing GPS positions, or the damping of short shocks by the 200 ms averages.
+
+**Method** (`src/core/scoreUncertainty.ts`): the real evaluation runs 400 times on the same trip, each time with another set of plausible errors taken out, and 100 times more for each source alone. It takes about a second in the worker, after the trip is on screen, and stops when the trip or a setting changes. The random numbers are fixed, so a trip always gets the same margin. Other numbers move a bound by at most 3 points on the two recorded trips, and by up to 10 points at grip 0.25.
+
+| Source | Errors, as one standard deviation | From |
+| :--- | :--- | :--- |
+| Noise, new in each row | 0.003 g; 0.1 °/s of yaw, 0.3 °/s of pitch | Recorded trips, standing still |
+| Offset | 0.005 g (vertical 0.034 g); 0.1 °/s of yaw, 0.2 °/s of pitch | MPU-6050 data sheet for 10 °C; vertical and gyroscope at rest |
+| Scale | 3% per axis; gyroscope ±3% at most | MPU-6050 data sheet |
+| Tilt of the board and the road | roll 1.5°, pitch 0.1°, turned 1.7°; a slow drift of 1.5° | What is left after the calibration of the recorded trips |
+| GPS speed | slow drift of 0.15 m/s; late by 0.1 to 0.3 s | NEO-6 data sheet; `docs/AUDIT.md` A-32 |
+| Car, from the CSV or the catalog | mass 22 kg, power ±5% at most, tyre width 3%, payload 7 kg | EU and UN rules for these values; versions of one model in the catalog |
+| Car, default values | mass 25%, power 55%, tyre width 13%, payload 37.5 kg, any common body | Spread of the catalog; recorded trips |
+
+Offset, scale and tilt are the same for a whole trip. A value you typed does not vary. The drift of 20 s and its use for the GPS are estimates.
+
+**Correction for a bias:** the recording already has errors, and adding more pushes quiet driving over a threshold more often than it hides an incident. The repetitions therefore score too low. The interval adds their mirror image around the grade, twice as far upwards. The mirror image is taken of the pillars before their lowest score (20 or 25) applies, because a pillar at its lowest hides how far the errors moved it.
+
+**How often it holds the true score,** in tests with a known truth and simulated errors:
+
+| Trips | True score inside |
+| :--- | ---: |
+| Recorded trips as the truth, grip 0.95 to 0.25, both modes | 99% (lowest case 95%) |
+| Simulated ordinary drives | 97 to 100% |
+| Slippery road with several pillars at their lowest | 100% |
+| Every event at 90 to 99% of a limit, grip 0.95 | 90% |
+| The same, grip 0.55 | 67% |
+| The same, grip 0.25 | 12% |
+
+It is usually a little too wide. **It is too narrow for a drive that stays just under the limits all the time**, above all on a slippery road, where the errors are as large as the distance to the limit: the true score is then better than the interval says. These tests use the errors of the table: if one of them is wrong, so is the coverage.
+
+The probability of each letter comes from the same scores as the interval. It is left out when a letter inside the interval was almost never reached, because the two would contradict each other.
+
+The [comparison](#trip-comparison) of trips does not calculate intervals. It says that a difference between grades may not be real when they overlap.
 
 ---
 
@@ -274,7 +313,7 @@ These numbers come from synthetic trips. They have not been checked with real tr
 
 ## Trip Report
 
-**Criar relatório…** in the side panel opens a preview with the privacy options. **Imprimir** prints it, also to PDF, and **Guardar ficheiro** saves the same page as one `.html` file that needs no network and has no scripts. It has the grade with its version, the pillars, the limits, the main values, the incidents (at most 24, with the number of missing ones), drawings of the route, speed, grip use and G-G, the car with the source of its values, and the data-quality conclusion. It can be read in black and white.
+**Criar relatório…** in the side panel opens a preview with the privacy options. **Imprimir** prints it, also to PDF, and **Guardar ficheiro** saves the same page as one `.html` file that needs no network and has no scripts. It has the grade with its version and margin of error, the pillars, the limits, the main values, the incidents (at most 24, with the number of missing ones), drawings of the route, speed, grip use and G-G, the car with the source of its values, and the data-quality conclusion. It can be read in black and white.
 
 By default the report protects the places where the trip starts and ends:
 
@@ -458,6 +497,7 @@ src/
 │   ├── kamm.ts                  # Kamm v2.2 friction circle & tire size parser
 │   ├── loadTransfer.ts          # 4-wheel Fz/Fx/Fy, yawMoment & Block C low-speed steering
 │   ├── scoring.ts               # 7-category incidents, ISO slip, 5 Driving Skill Pillars & grades
+│   ├── scoreUncertainty.ts      # Margin of error of the grade: repeated evaluation with plausible errors
 │   ├── pipeline.ts              # End-to-end headless orchestrator (runTelemetryPipeline)
 │   ├── dataQuality.ts           # Report and conclusion on how far a trip can be trusted
 │   ├── kinematics.ts            # WGS84 <-> ENU projection, complementary yaw, tunnel loop-closure & trip distance
@@ -474,6 +514,7 @@ src/
 │   └── telemetry.worker.ts      # Lazy 25k catalog search (< 5 ms) & zero-copy CSV processing
 ├── state/
 │   ├── appStore.ts              # Lightweight typed pub/sub store for cold UI/session state
+│   ├── scoreMargin.ts           # Keeps the margin of error with the grade it belongs to
 │   ├── slopeChecker.ts          # Keeps the shown slope checked while trips and network change
 │   ├── tripRequests.ts          # Which trip and ghost are shown, which file is pending and which answer counts
 │   ├── sessionStorage.ts        # Trips saved in the browser: IndexedDB, compression, format checks
@@ -511,7 +552,7 @@ src/
 │   ├── reportView.ts            # Report preview with privacy options, print & file
 │   ├── reportHtml.ts            # The report as one HTML file with SVG drawings
 │   ├── vehicleSources.ts        # Where each vehicle value came from, for the side panel
-│   ├── gradeLabel.ts            # Scoring version next to a grade, or the reason why there is none
+│   ├── gradeLabel.ts            # Grade with its version and margin of error, or the reason why there is none
 │   ├── calibrationLabel.ts      # Calibration method behind the values on screen
 │   ├── payloadField.ts          # Payload input: ignores an empty field while typing
 │   ├── debouncedEdit.ts         # Applies only the last of several quick changes
@@ -554,4 +595,5 @@ All modules downstream of `src/core/calibration.ts` operate strictly in SI (`m`,
 - [x] **Phase 8.3:** Trips saved in the browser.
 - [x] **Phase 8.4:** Trip report to print or share, with the start and end hidden.
 - [x] **Phase 8.7:** Simulated speed limit of the car along the recorded route.
+- [x] **Phase 8.8:** Margin of error of the grade.
 - [x] **Phase 4.5:** Real 3D car models (`.glb`) by car and body style, with the simple car as fallback.

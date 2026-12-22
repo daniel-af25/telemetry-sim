@@ -10,6 +10,7 @@
  * - `COMPARE_TRIPS`: compares trips that were graded before.
  *   A ghost also needs the route of the main trip, and is refused when they share no road.
  *   A trip that was replaced while it waited for the catalog is skipped.
+ * - `SCORE_UNCERTAINTY`: the margin of the grade, sent by itself after the main trip.
  *
  * Typecheck & build:
  *   npm run typecheck && npm run build
@@ -19,8 +20,17 @@ import { alignTrips, extractRoute, MIN_SHARED_M, type RouteTrack } from '../core
 import { computeKammIndex } from '../core/kamm.ts';
 import { reconstructKinematics, type KinematicPoint } from '../core/kinematics.ts';
 import { simulateLimitSpeed } from '../core/limitSpeed.ts';
-import { runTelemetryPipeline, type PipelineOptions } from '../core/pipeline.ts';
+import {
+  runTelemetryPipeline,
+  type PipelineOptions,
+  type TelemetryPipelineResult,
+} from '../core/pipeline.ts';
 import { evaluateIncidentSlip, type Incident } from '../core/scoring.ts';
+import {
+  createUncertaintyJob,
+  type UncertaintyInput,
+  type UncertaintyJob,
+} from '../core/scoreUncertainty.ts';
 import { compareTrips } from '../core/sessionComparison.ts';
 import {
   getTransferables,
@@ -41,6 +51,7 @@ import type {
   ProcessedComparisonPayload,
   ProcessGhostCsvRequest,
   ProcessPrimaryCsvRequest,
+  ScoreUncertaintyResponse,
   VehicleIndexFile,
   VehicleSummary,
   WorkerPipelineOptions,
@@ -54,6 +65,8 @@ const DEFAULT_CATALOG_URL = `${import.meta.env.BASE_URL}data/vehicles.index.json
 const DEFAULT_SEARCH_LIMIT = 30;
 /** Longest a trip waits for the catalog before it is processed without identifying its car. */
 const CATALOG_WAIT_MS = 8000;
+/** Longest that the margin of the grade keeps other messages waiting. */
+const UNCERTAINTY_SLICE_MS = 20;
 
 export interface IndexedCatalog {
   byId: Map<number, VehicleSummary>;
@@ -157,6 +170,7 @@ export function processCsvToTrack(
   options: Omit<PipelineOptions, 'catalogEntry'> | undefined,
   catalogEntry: Partial<VehicleCatalogEntry> | undefined,
   onProgress?: (stage: WorkerProgressStage, progress: number, message?: string) => void,
+  onGraded?: (pipeline: TelemetryPipelineResult) => void,
 ): ProcessedTrackPayload {
   onProgress?.('parsing', 0.1, 'Parsing telemetry CSV');
 
@@ -165,6 +179,8 @@ export function processCsvToTrack(
     ...options,
     catalogEntry: catalogEntry ?? null,
   });
+
+  onGraded?.(pipeline);
 
   onProgress?.('kinematics', 0.65, 'Reconstructing ENU trajectory & tunnels');
   const kinematics = reconstructKinematics(pipeline.samplesIso);
@@ -270,6 +286,47 @@ export function processGhostCsv(
   };
 }
 
+export interface UncertaintyRunner {
+  /** Replaces the calculation that is running, whose answer is then never sent. */
+  start(requestId: string, input: UncertaintyInput): void;
+}
+
+/** Calculates the margin of a grade in short slices, with room for other messages in between. */
+export function createUncertaintyRunner(
+  post: (message: ScoreUncertaintyResponse) => void,
+  schedule: (slice: () => void) => void = (slice) => void setTimeout(slice, 0),
+  sliceMs = UNCERTAINTY_SLICE_MS,
+): UncertaintyRunner {
+  let active: { requestId: string } | null = null;
+
+  return {
+    start(requestId, input) {
+      const run = { requestId };
+      active = run;
+      if (!input.summary.isSufficientData) return;
+      let job: UncertaintyJob | null = null;
+
+      const slice = (): void => {
+        if (active !== run) return;
+        try {
+          job ??= createUncertaintyJob(input);
+          const until = performance.now() + sliceMs;
+          while (job && !job.step()) {
+            if (performance.now() < until) continue;
+            schedule(slice);
+            return;
+          }
+          post({ type: 'SCORE_UNCERTAINTY', requestId, uncertainty: job?.result() ?? null });
+        } catch {
+          post({ type: 'SCORE_UNCERTAINTY', requestId, uncertainty: null });
+        }
+        active = null;
+      };
+      schedule(slice);
+    },
+  };
+}
+
 // ---------------------------------------------------------------------------
 // Dedicated Web Worker Runtime Loop
 // ---------------------------------------------------------------------------
@@ -308,6 +365,8 @@ function send(msg: WorkerResponse, transfer?: Transferable[]): void {
     workerScope.postMessage(msg);
   }
 }
+
+const uncertaintyRunner = createUncertaintyRunner(send);
 
 async function fetchCatalog(url: string): Promise<IndexedCatalog> {
   let indexFile: VehicleIndexFile;
@@ -421,12 +480,16 @@ function handleProcessPrimary({
   vehicleId,
   options,
 }: ProcessPrimaryCsvRequest): void {
+  let graded: TelemetryPipelineResult | undefined;
   const payload = processCsvToTrack(
     csvText,
     withCatalog(options),
     selectedEntry(vehicleId),
     (stage, progress, message) => {
       send({ type: 'PROGRESS', requestId, stage, progress, ...(message ? { message } : {}) });
+    },
+    (pipeline) => {
+      graded = pipeline;
     },
   );
 
@@ -444,6 +507,10 @@ function handleProcessPrimary({
     },
     transferables,
   );
+  // A refused file never gets here, so the trip that stays on screen still gets its margin
+  if (graded) {
+    uncertaintyRunner.start(requestId, { ...graded, tripMode: options?.tripMode ?? 'road' });
+  }
 }
 
 if (workerScope) {
