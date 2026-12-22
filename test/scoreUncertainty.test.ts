@@ -186,11 +186,12 @@ describe('the margin of a grade', () => {
     }
   });
 
-  it('holds the true score of at least 90 % of the recordings', () => {
-    let recordings = 0;
-    let held = 0;
-    for (const vigour of [0.33, 0.38, 0.45]) {
-      for (let i = 0; i < 16; i++) {
+  it.each([0.33, 0.38, 0.45])(
+    'holds the true score of nine in ten recordings, with typical peaks of %f g',
+    (vigour) => {
+      const recordings = 16;
+      let held = 0;
+      for (let i = 0; i < recordings; i++) {
         const truth = makeDrive(100 + i, vigour);
         const trueScore = grade(truth).summary.finalScore;
         // A recording is the truth with one set of errors
@@ -198,12 +199,12 @@ describe('the margin of a grade', () => {
         const random = createRandom(500 + i, 0);
         perturbSamples(truth, recorded, random, ERROR_SOURCES, -1);
         const { interval } = estimate(grade(recorded, varyCar(KNOWN_CAR, random, -1)), { seed: i });
-        recordings += 1;
         if (trueScore >= interval.low && trueScore <= interval.high) held += 1;
       }
-    }
-    expect(held / recordings).toBeGreaterThanOrEqual(0.9);
-  });
+      expect(held / recordings).toBeGreaterThanOrEqual(0.9);
+    },
+    20_000,
+  );
 });
 
 describe('findInterval', () => {
