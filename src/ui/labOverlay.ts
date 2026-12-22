@@ -12,6 +12,7 @@ import type { SampleFrame } from '../core/interpolator.ts';
 import type { TelemetryTrackSoA } from '../core/soa.ts';
 import type { KammLimits } from '../core/types.ts';
 import type { ResolvedVehicleSpecs } from '../core/vehicleSpecs.ts';
+import { isTextEntry } from './keyboard.ts';
 import { computeLabRunScales } from './labTelemetryMath.ts';
 import {
   createTopDownLab,
@@ -59,10 +60,15 @@ function el<K extends keyof HTMLElementTagNameMap>(
   return node;
 }
 
-function isEditableTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  const tag = target.tagName;
-  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable;
+/** Name of the view on screen, for the badge. */
+export function labViewLabel(view: {
+  is3D: boolean;
+  isIsometric: boolean;
+  isChase: boolean;
+}): string {
+  if (!view.is3D) return 'LAB 2D • TOP-DOWN';
+  const projection = view.isIsometric ? 'ISOMÉTRICO' : 'PERSPETIVA';
+  return `LAB 3D • ${projection}${view.isChase ? ' • CHASE' : ''}`;
 }
 
 /**
@@ -75,6 +81,7 @@ export function createLabOverlay(options: LabOverlayOptions): LabOverlayControll
   let exaggerate = options.initialExaggerate ?? 4.0;
   let lastTimeSec = 0;
   let lastFrame: SampleFrame | null = null;
+  let focusBeforeOpen: Element | null = null;
 
   const overlay = el('section', 'lab-overlay glass-panel is-hidden');
   overlay.setAttribute('aria-label', 'Lab Dinâmico de Engenharia 2D/3D');
@@ -84,7 +91,7 @@ export function createLabOverlay(options: LabOverlayOptions): LabOverlayControll
   // -------------------------------------------------------------------------
   const header = el('div', 'lab-header');
   const titleGroup = el('div', 'lab-header__left');
-  const modeBadge = el('span', 'lab-mode-badge', 'LAB 3D • ISOMÉTRICO');
+  const modeBadge = el('span', 'lab-mode-badge');
   const sessionTitleEl = el('span', 'lab-header__session', 'Sem sessão carregada');
   titleGroup.append(modeBadge, sessionTitleEl);
 
@@ -182,6 +189,11 @@ export function createLabOverlay(options: LabOverlayOptions): LabOverlayControll
 
   function sync3DControls(): void {
     const isIso = view3dLab.isIsometric();
+    modeBadge.textContent = labViewLabel({
+      is3D,
+      isIsometric: isIso,
+      isChase: view3dLab.isChase(),
+    });
     isoBtn.classList.toggle('is-active', isIso);
     perspBtn.classList.toggle('is-active', !isIso);
     chase3DBtn.classList.toggle('is-active', view3dLab.isChase());
@@ -190,7 +202,6 @@ export function createLabOverlay(options: LabOverlayOptions): LabOverlayControll
   }
 
   function syncActiveView(): void {
-    modeBadge.textContent = is3D ? 'LAB 3D • ISOMÉTRICO' : 'LAB 2D • TOP-DOWN';
     controls2D.classList.toggle('is-hidden', is3D);
     controls3D.classList.toggle('is-hidden', !is3D);
     topDownLab.element.classList.toggle('is-hidden', is3D);
@@ -227,7 +238,7 @@ export function createLabOverlay(options: LabOverlayOptions): LabOverlayControll
 
   // Keyboard shortcuts when overlay is open: Escape closes; C & P control 3D camera
   const onKeyDown = (e: KeyboardEvent) => {
-    if (!open || isEditableTarget(e.target)) return;
+    if (!open || isTextEntry(e.target)) return;
     if (e.key === 'Escape') {
       e.preventDefault();
       options.onClose();
@@ -247,8 +258,12 @@ export function createLabOverlay(options: LabOverlayOptions): LabOverlayControll
   syncActiveView();
 
   function setOpen(nextOpen: boolean): void {
+    if (nextOpen && !open) focusBeforeOpen = document.activeElement;
+    // Closing hides the focused button, so the focus goes back to where it was
+    const loseFocus = !nextOpen && overlay.contains(document.activeElement);
     open = nextOpen;
     overlay.classList.toggle('is-hidden', !open);
+    if (loseFocus && focusBeforeOpen instanceof HTMLElement) focusBeforeOpen.focus();
     if (open) {
       syncActiveView();
     }

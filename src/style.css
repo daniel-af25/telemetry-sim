@@ -172,6 +172,16 @@ body,
   border: 1px solid rgba(245, 158, 11, 0.4);
 }
 
+.offline-notice {
+  position: absolute;
+  top: 72px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 16;
+  background: var(--panel-bg-strong);
+  pointer-events: none;
+}
+
 .session-badge {
   color: var(--text-secondary);
   font-size: 12px;
@@ -336,15 +346,21 @@ body,
   color: var(--accent-cyan);
 }
 
-.seg-btn:focus-visible,
-.icon-btn:focus-visible,
-.mode-3d-btn:focus-visible,
-.preset-btn:focus-visible,
-.play-btn:focus-visible,
-.primary-btn:focus-visible,
-.collapse-toggle:focus-visible {
+button:focus-visible,
+.drop-zone:focus-visible,
+.telemetry-input:focus-visible,
+.telemetry-slider:focus-visible {
   outline: 2px solid var(--accent-cyan);
   outline-offset: 2px;
+}
+
+/* Inside, because these reach the edge of a box that cuts off what is outside */
+.blackbox-card:focus-visible,
+.maplibregl-canvas:focus-visible,
+.maplibregl-map button:focus-visible,
+.maplibregl-map a:focus-visible {
+  outline: 2px solid var(--accent-cyan);
+  outline-offset: -3px;
 }
 
 .icon-btn {
@@ -426,6 +442,18 @@ body,
 
 .side-shell.is-collapsed {
   transform: translateX(-324px);
+}
+
+/* A closed drawer is only moved off the screen: once there, Tab must skip it */
+.side-shell.is-collapsed .side-panel,
+.blackbox-shell.is-collapsed .blackbox-panel {
+  visibility: hidden;
+  transition: visibility 0s 0.22s;
+}
+
+/* The lab covers these */
+#app:has(.lab-overlay:not(.is-hidden)) :is(.side-shell, .hud-shell, .blackbox-shell) {
+  visibility: hidden;
 }
 
 .side-panel {
@@ -516,7 +544,6 @@ body,
 .drop-zone:focus-visible {
   border-color: var(--accent-cyan);
   background: rgba(56, 189, 248, 0.1);
-  outline: none;
 }
 
 .drop-zone__title {
@@ -568,7 +595,6 @@ body,
 }
 
 .telemetry-input:focus {
-  outline: none;
   border-color: var(--accent-cyan);
 }
 
@@ -618,8 +644,14 @@ body,
   cursor: pointer;
 }
 
-.autocomplete-item:hover {
+.autocomplete-item:hover,
+.autocomplete-item.is-active {
   background: rgba(56, 189, 248, 0.16);
+}
+
+.autocomplete-item.is-active {
+  outline: 2px solid var(--accent-cyan);
+  outline-offset: -2px;
 }
 
 .autocomplete-item__title {
@@ -1403,6 +1435,22 @@ body,
   font-weight: 700;
   color: var(--accent-cyan);
   white-space: nowrap;
+}
+
+.hud-col__note,
+.hud-pillars-note {
+  font-size: 9px;
+  line-height: 1.3;
+  color: var(--text-muted);
+}
+
+.hud-pillars-note {
+  color: var(--accent-amber);
+}
+
+.hud-pillars-list.is-provisional {
+  opacity: 0.45;
+  filter: grayscale(1);
 }
 
 .hud-canvas {

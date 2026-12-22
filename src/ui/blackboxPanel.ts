@@ -340,6 +340,7 @@ export function createBlackboxPanel(
   let activeFilter: IncidentFilter = { category: 'all', pillar: 'all' };
   let activeFilteredIndex = -1;
   let mapListenersBound = false;
+  let cards: HTMLButtonElement[] = [];
 
   // -------------------------------------------------------------------------
   // DOM Structure (100% textContent / sanitized)
@@ -536,6 +537,9 @@ export function createBlackboxPanel(
   }
 
   function renderList(): void {
+    // The cards are built again, so the focused one gives its focus to the card in its place
+    const focusedCard = cards.findIndex((card) => card === document.activeElement);
+    cards = [];
     listEl.replaceChildren();
     const total = allIncidents.length;
     const shown = filteredIncidents.length;
@@ -584,6 +588,8 @@ export function createBlackboxPanel(
       li.append(btn);
 
       listEl.append(li);
+      cards.push(btn);
+      if (i === focusedCard) btn.focus({ preventScroll: true });
     }
   }
 

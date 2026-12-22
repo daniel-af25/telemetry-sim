@@ -218,7 +218,7 @@ describe('labTelemetryMath — escalas, dinâmica de frame e colormaps', () => {
       LIMITS,
       scales,
     );
-    expect(airborne.wheels.RL.stateLabel).toBe('no ar');
+    expect(airborne.wheels.RL.stateLabel).toBe('no ar est.');
 
     // Slip state
     const slipping = computeLabFrameDynamics(
@@ -227,7 +227,7 @@ describe('labTelemetryMath — escalas, dinâmica de frame e colormaps', () => {
       LIMITS,
       scales,
     );
-    expect(slipping.wheels.FL.stateLabel).toBe('slip');
+    expect(slipping.wheels.FL.stateLabel).toBe('slip est.');
 
     // Limit state (gripUse >= 0.98)
     const atLimit = computeLabFrameDynamics(
@@ -236,7 +236,7 @@ describe('labTelemetryMath — escalas, dinâmica de frame e colormaps', () => {
       LIMITS,
       scales,
     );
-    expect(atLimit.wheels.FR.stateLabel).toBe('limite');
+    expect(atLimit.wheels.FR.stateLabel).toBe('limite est.');
   });
 
   it('devolve cores válidas em gripColorHex e coolwarmColorHex nos extremos e fora de gama', () => {

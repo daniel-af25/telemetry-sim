@@ -38,7 +38,8 @@ export const GG_TRAIL_SEC = 2.0;
 export type LabWheelId = 'FL' | 'FR' | 'RL' | 'RR';
 export const LAB_WHEEL_IDS: readonly LabWheelId[] = ['FL', 'FR', 'RL', 'RR'] as const;
 
-export type LabWheelStateLabel = '' | 'no ar' | 'slip' | 'limite';
+/** Slip is detected for the whole car, and the wheel loads come from a model: all are estimates. */
+export type LabWheelStateLabel = '' | 'no ar est.' | 'slip est.' | 'limite est.';
 
 export interface LabRunScales {
   staticFzFL: number;
@@ -353,11 +354,11 @@ export function computeLabFrameDynamics(
 
     let stateLabel: LabWheelStateLabel = '';
     if (fz <= 0) {
-      stateLabel = 'no ar';
+      stateLabel = 'no ar est.';
     } else if (frame.isSlip) {
-      stateLabel = 'slip';
+      stateLabel = 'slip est.';
     } else if (gripUse >= 0.98) {
-      stateLabel = 'limite';
+      stateLabel = 'limite est.';
     }
 
     wheels[id] = {
