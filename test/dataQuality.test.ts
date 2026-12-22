@@ -7,7 +7,11 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { stretchSec, type DataQualityReport } from '../src/core/dataQuality.ts';
+import {
+  MAX_DOUBTFUL_STRETCH_SEC,
+  stretchSec,
+  type DataQualityReport,
+} from '../src/core/dataQuality.ts';
 import { extractRoute } from '../src/core/ghostSync.ts';
 import type { VehicleCatalogEntry } from '../src/core/vehicleCatalog.ts';
 import { processCsvToTrack, processGhostCsv } from '../src/workers/telemetry.worker.ts';
@@ -109,6 +113,38 @@ describe('problems and their duration', () => {
     expect(at(60_000).totalSec).toBeCloseTo(20, 6);
     expect(at(1000)).toMatchObject({ count: 1 });
     expect(at(1000).totalSec).toBeCloseTo(21, 6);
+  });
+
+  it('counts an outage on both sides of a recording gap as one', () => {
+    // 20 s without GPS, 15 s without recording and 20 s without GPS, in a long trip
+    const at = (outageRows: number, gapMs: number) =>
+      assess(
+        (i) => ({
+          ...(within(i, 500, 500 + 2 * outageRows) ? NO_FIX : {}),
+          timestamp_ms: BASE_MS + i * 200 + (i >= 500 + outageRows ? gapMs : 0),
+        }),
+        6000,
+      );
+    const report = at(100, 15_000);
+    expect(stretchSec(report.gps.outages.longest!)).toBeLessThan(MAX_DOUBTFUL_STRETCH_SEC);
+    expect(stretchSec(report.gaps.longest!)).toBeLessThan(MAX_DOUBTFUL_STRETCH_SEC);
+    expect(report.unmeasured).toMatchObject({ count: 1 });
+    expect(report.unmeasured.totalSec).toBeCloseTo(55, 6);
+    expect(report).toMatchObject({ level: 'reservations', reasons: ['long_gps_outage'] });
+
+    expect(at(20, 15_000).level).toBe('good');
+    // The gap alone is the reason here
+    expect(at(20, 40_000).reasons).toEqual(['recording_gaps']);
+  });
+
+  it('has reservations about an estimated speed although every position was measured', () => {
+    const withoutSpeed = (rows: number) =>
+      assess((i) => (within(i, 300, 300 + rows) ? { speed_kmh: '' } : {}));
+    const report = withoutSpeed(140);
+    expect(report.gps.coverage).toBe(1);
+    expect(report.speed.estimatedRows).toBe(140);
+    expect(report).toMatchObject({ level: 'reservations', reasons: ['estimated_speed'] });
+    expect(withoutSpeed(80).level).toBe('good');
   });
 
   it.each([

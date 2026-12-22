@@ -2456,6 +2456,16 @@ button:focus-visible,
   background: var(--key-color);
 }
 
+.ghost-chart:focus-visible {
+  outline: 2px solid var(--accent-cyan);
+  outline-offset: 2px;
+}
+
+/* The values need the room */
+.ghost-chart__legend:has(.ghost-chart__pointed:not(:empty)) .ghost-chart__note {
+  display: none;
+}
+
 .ghost-chart__pointed {
   margin-left: auto;
   color: var(--text-primary);

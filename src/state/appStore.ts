@@ -46,6 +46,8 @@ export interface AppState {
   exaggerate: number;
   is3D: boolean;
   labViewOpen: boolean;
+  /** The comparison of several trips covers the map. */
+  comparisonOpen: boolean;
   incidents: Incident[];
   pillars: DrivingSkillPillar[];
   summary: TelemetryPipelineSummary | null;
@@ -92,6 +94,7 @@ function createDefaultState(): AppState {
     exaggerate: 4,
     is3D: true,
     labViewOpen: false,
+    comparisonOpen: false,
     incidents: [],
     pillars: [],
     summary: null,

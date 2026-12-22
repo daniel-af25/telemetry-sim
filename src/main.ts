@@ -5,6 +5,7 @@
  * native video recorder (`videoRecorder.ts`), and controls bar (`controlsBar.ts`).
  */
 import './style.css';
+import './ui/comparisonPanel.css';
 import { longestStretch } from './core/dataQuality.ts';
 import { createInterpolator, type SampleFrame } from './core/interpolator.ts';
 import type { SlopeCheck } from './core/slopeValidation.ts';
@@ -24,6 +25,7 @@ import {
   type BlackboxPanelController,
 } from './ui/blackboxPanel.ts';
 import { createCarLookPanel, loadCarLook, saveCarLook } from './ui/carLookPanel.ts';
+import { createComparisonPanel } from './ui/comparisonPanel.ts';
 import { createControlsBar } from './ui/controlsBar.ts';
 import { createDataQualityPanel } from './ui/dataQualityPanel.ts';
 import { createGhostCar } from './ui/ghostCar.ts';
@@ -38,6 +40,7 @@ import { createSavedTrips } from './ui/savedTrips.ts';
 import { createSessionsPanel } from './ui/sessionsPanel.ts';
 import { createTerrainHeights, mayRequestTerrain } from './ui/terrainHeights.ts';
 import { createThreeVehicleLayer, placeCarOnTop } from './ui/threeLayer.ts';
+import { createTripComparison } from './ui/tripComparison.ts';
 import { createVehicleRigFactory } from './ui/vehicleRigFactory.ts';
 import {
   createTripVideoRecorder,
@@ -356,6 +359,7 @@ const controls = createControlsBar(appRoot, store.getState(), {
 
   onToggleLabView(open) {
     if (clock.getDurationSec() <= 0) return;
+    if (open) setComparisonOpen(false);
     store.setState({ labViewOpen: open });
     labOverlay.setOpen(open);
   },
@@ -409,8 +413,8 @@ const controls = createControlsBar(appRoot, store.getState(), {
 // Sync cold UI state whenever AppStore changes
 store.subscribe((state) => {
   controls.syncState(state);
-  // The lab covers the map, so Tab skips it
-  mapContainer.inert = state.labViewOpen;
+  // The lab and the comparison cover the map, so Tab skips it
+  mapContainer.inert = state.labViewOpen || state.comparisonOpen;
 });
 controls.syncState(store.getState());
 
@@ -504,7 +508,46 @@ const ghostCar = createGhostCar({
   panel: ghostPanel,
 });
 
-// 5f. Trips saved in the browser
+// 5f. Several trips compared, in total and per part of the road
+const tripStorage = createBrowserTripStorage();
+const comparisonPanel = createComparisonPanel(appRoot, {
+  onOpenChange(open) {
+    controls.flushEdits();
+    setComparisonOpen(open);
+  },
+  onToggleTrip: (id) => comparison.toggleTrip(id),
+  onReplay(id, sec) {
+    savedTrips.cancelOpening('main');
+    void comparison.replay(id, sec);
+  },
+});
+const comparison = createTripComparison({
+  store,
+  storage: tripStorage,
+  panel: comparisonPanel,
+  post: postWorker,
+  nextRequestId: () => nextRequestId('comparison'),
+  getScreenChoices: () => trips.shownChoices(),
+  openMain: openTrip,
+  showAt(sec) {
+    setComparisonOpen(false);
+    store.setState({ cameraMode: 'chase' });
+    mapView.setCameraMode('chase');
+    threeLayer.setCameraMode('chase');
+    clock.seek(sec);
+  },
+});
+
+function setComparisonOpen(open: boolean): void {
+  if (open && store.getState().labViewOpen) {
+    store.setState({ labViewOpen: false });
+    labOverlay.setOpen(false);
+  }
+  store.setState({ comparisonOpen: open });
+  comparison.setOpen(open);
+}
+
+// 5g. Trips saved in the browser
 const sessionsPanel = createSessionsPanel({
   onSave: () => {
     controls.flushEdits();
@@ -517,11 +560,17 @@ const sessionsPanel = createSessionsPanel({
   onRename: (id, name) => void savedTrips.rename(id, name),
   onRemove: (id) => void savedTrips.remove(id),
 });
+controls.addSection(comparisonPanel.section);
 controls.addSection(sessionsPanel.section);
 const savedTrips = createSavedTrips({
-  storage: createBrowserTripStorage(),
+  storage: tripStorage,
   store,
-  panel: sessionsPanel,
+  panel: {
+    render(view) {
+      sessionsPanel.render(view);
+      comparison.setSavedTrips(view);
+    },
+  },
   getChoices: () => trips.shownChoices(),
   openMain: openTrip,
   openGhost: (csvText, fileName, choices) => ghostCar.openFile(csvText, fileName, choices),
@@ -537,7 +586,7 @@ const carLookPanel = createCarLookPanel({
 });
 controls.addSection(carLookPanel.section);
 
-// 5g. How far the trip on screen can be trusted
+// 5h. How far the trip on screen can be trusted
 const dataQualityPanel = createDataQualityPanel({
   onHighlightChange: (showDoubtful) => store.setState({ showDoubtful }),
   onJumpToLongest() {
@@ -670,12 +719,14 @@ function applyPrimaryTrack(
   ghostCar.mainTripShown(payload.track, { isNew: newTrip !== null, calibrationMode });
   savedTrips.mainTripShown(payload, accepted);
   clock.seek(newTrip ? 0 : clock.getTimeSec());
+  // Last, because it may show another time
+  comparison.mainTripShown(accepted);
 }
 
 worker.addEventListener('message', (event: MessageEvent<WorkerResponse>) => {
   const msg = event.data;
   if (!msg || typeof msg !== 'object') return;
-  if (ghostCar.handleResponse(msg)) return;
+  if (ghostCar.handleResponse(msg) || comparison.handleResponse(msg)) return;
 
   switch (msg.type) {
     case 'CATALOG_LOADED':
@@ -731,6 +782,7 @@ worker.addEventListener('message', (event: MessageEvent<WorkerResponse>) => {
 worker.addEventListener('error', (err) => {
   trips.abort();
   ghostCar.workerFailed();
+  comparison.workerFailed();
   controls.setProgress(null, 0);
   store.setState({
     isLoading: false,

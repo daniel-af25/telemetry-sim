@@ -39,6 +39,7 @@ https://github.com/user-attachments/assets/06fbfd61-6547-4625-a162-fbc65d86253c
 | **HiDPI Telemetry HUD** | Collapsible bottom deck featuring a **Dual Asymmetric G-G Diagram** (dashed safety envelope + physical `μ` circle + 2.0 s trail + edge clamp), **4-wheel `Fz` load bars** (`kN`, estimated `%` grip and `LIFT!` alert), **5 Driving Skill Pillars** (marked provisional, with the reason, when the trip has no grade), live KPIs, and dynamic **extra-channel sparklines**. |
 | **Live Engineering Lab (`Lab 2D/3D`)** | Full-viewport engineering mode toggled from the top bar — switches live between a **2D Top-Down Lab** (Canvas HiDPI scaled car, tire force vectors, grip discs, clickable time-series scrub, mini ENU map, G-G, `Fz` bars, input bars) and a **3D Isometric/Perspective Lab** (Three.js true orthographic isometric default, `coolwarm` suspension struts, spinning wheels, orbit/zoom, Chase lock, and HUD). |
 | **Ghost Car** | A second trip on the same road, as a translucent car with its own model, with the time and speed difference at each place, a clickable chart along the shared road and both grades (see [Ghost Car](#ghost-car)). |
+| **Trip Comparison** | Two to six trips side by side: grade, pillars and incidents in total, and time, speed and grip on each corner and straight of the road they share (see [Trip Comparison](#trip-comparison)). |
 | **Saved Trips** | Trips are saved in the browser when you ask, and open again without the CSV, as the main trip or as the ghost (see [Saved Trips](#saved-trips)). |
 | **Video Export** | Native 30 FPS **WebM video recorder** with embedded telemetry HUD watermark. |
 
@@ -88,7 +89,7 @@ The load, slip and grip use of each wheel are **estimates** from a model of the 
 | Reservation | Limit |
 | :--- | :--- |
 | Rows without a measured GPS position | more than 5% |
-| One GPS outage, or one recording gap | longer than 30 s |
+| One GPS outage, one recording gap, or both in a row | longer than 30 s |
 | Recording gaps together | more than 5% of the trip |
 | Rows with an estimated speed, when the GPS coverage is not already a reason | more than 5% |
 | Rows without a trustworthy IMU reading | 25 or more (5 s) |
@@ -99,7 +100,7 @@ The load, slip and grip use of each wheel are **estimates** from a model of the 
 
 **These limits are choices and have not been validated** with labelled drives. The geometry is estimated for every car, so it is listed but never lowers the conclusion. Default tyres do: across the catalog, the default size moves the limits by 4% in the median and by up to 16%. The slope is listed too, but no grade uses it. The conclusion never changes a grade.
 
-While the GPS time stands still, the position is an old one and counts as not measured. A recording gap over 2 s splits a GPS outage in two; the gap is listed on its own.
+While the GPS time stands still, the position is an old one and counts as not measured. A recording gap over 2 s splits a GPS outage in two in the list, but the 30 s limit counts the outage and the gap together.
 
 **Destacar no mapa** marks every stretch with estimated or missing data: a pink band where data was estimated, a dashed line across a recording gap, and a dot where each stretch starts. The second button jumps to the longest one. The ghost has its own conclusion in its section, and a saved trip gets one when it is opened.
 
@@ -159,7 +160,42 @@ Grades compare drivers and cars, so the values of two cars are never mixed.
 - **Differences:** both are taken at the same place. The time counts from the start of the stretch, with and without the time spent standing still (below 2 km/h). When both cars waited within 20 m of each other, for example at a traffic light, the waits are compared with each other.
 - **Ghost car:** it is where the second trip was after the same time since the stretch began. Outside the shared road it is hidden, and the HUD says *sem troço comum*.
 - **Grades:** both trips are graded with the same mode, grip, calibration and scoring version, each with the car and payload of its own CSV, or those it was [saved](#saved-trips) with. Changing the car or payload changes only the main trip. The grades are for the whole trips, not only the shared road.
-- **Accuracy:** without GPS errors the time difference is exact to about 0.02 s. A GPS error of 4 m per axis in both trips typically adds 0.4 s at 50 km/h, and up to about 1.5 s for a moment. It cannot be removed, so small differences mean little. This was measured with synthetic trips; there are no real trips on the same road yet.
+- **Accuracy:** without GPS errors the time difference is exact to about 0.02 s. A GPS error of 4 m per axis in both trips typically adds 0.4 s at 50 km/h, and up to about 1.5 s for a moment. It cannot be removed, so a difference under about 1 s is marked as within the GPS error. This was measured with synthetic trips; there are no real trips on the same road yet.
+- **Warnings:** the section says for how long either trip had no measured speed, because a stop in that time counts as driving in the difference without stops, and when the two trips were calibrated with different methods.
+- **Loading** can be cancelled, also while the file is still being read.
+
+---
+
+## Trip Comparison
+
+**Comparar viagens** in the side panel compares two to six trips: the one on screen and any of the [saved](#saved-trips) ones. They are graded one after the other with the current mode, grip, calibration and scoring version, each with its own car and payload. The trip on screen, playback and a recording go on meanwhile.
+
+- **Which trips count:** a trip that is *Insuficiente para comparar*, or was graded with another scoring version, mode, grip or calibration, is listed with the reason and never ranked. The reservations of the others are shown. Default vehicle values are no reservation when all compared trips use the same car with the same values and limits.
+- **Totals:** place, grade, pillars, incidents, distance and moving time of the whole trips. Equal grades share a place. Grades are provisional.
+- **Common road:** found like that of the ghost car, for all trips at once. A trip that shares no road with the others, or would leave less than half of the longest road that two trips share, only takes part in the totals, with a warning that the roads differ.
+- **Corners and straights** come only from the shape of the road, averaged over the trips. A corner has a radius under 250 m, turns by at least 30° and is at least 30 m long. A straight under 50 m belongs to the corners next to it. They are numbered in driving order. A corner close to these limits can be found in one comparison and not in another, but all trips of one comparison have the same parts.
+- **Values of each part:** time without stops, average and lowest speed, highest use of the car's own limits, braking and lateral g, incidents, and time standing still. The time is not judged where more than 5% of it, or either end, has no measured data; it is then marked *est.*
+- **Stops:** braking for a red light and pulling away cost seconds that are not standing still. So a trip that stopped on a part, or next to it and braked or pulled away on it, is not judged there, and the panel says so, for example *Sem comparação: B parou aqui*. The other trips are still compared. The row for the whole common road adds up only the parts where no trip stopped and says how many are missing. If they are less than half of the road, nobody wins it. Driving off from the start, or halting at the end, counts for nobody when all trips do it. Slow traffic without a full stop is not recognized: a trip that had to slow down there looks like the slower drive.
+- **Order:** the results do not depend on the order of the trips or on which one is on screen.
+- **Part in the replay:** a part chosen in the table (also with `↑` / `↓`) or in the drawing is marked in both, and **Ver** shows it in the replay. For a trip that is not on screen, **Abrir e ver** opens it first.
+
+**Clear differences.** A trip is called faster only when its lead is more than 3 standard deviations of what the GPS error causes on that part (up to 4.3 with six trips, because more pairs are compared). Otherwise it says *Sem diferença clara*. With 4 m of error per axis, a synthetic trip that was 10% faster gave:
+
+| Part | Error of the time difference (RMS) | Lead needed on average |
+| :--- | ---: | ---: |
+| Corner of about 80 m, open road at 50 km/h | 0.11 s | 0.4 s |
+| Corner of about 80 m, town at 30 km/h | 0.19 s | 0.6 s |
+| Over 400 m, open road at 50 km/h | 0.41 s | 1.5 s |
+| Over 400 m, town at 30 km/h | 0.84 s | 3.6 s |
+
+Between trips driven at the same speed, this share of the parts showed a clear difference by chance:
+
+| GPS error per axis | Two trips | Six trips |
+| :--- | ---: | ---: |
+| 4 m, as assumed | 0.1% | 0.0% |
+| 6 m | 3.9% | 4.4% |
+
+These numbers come from synthetic trips. They have not been checked with real trips on one road, and a GPS with a larger error would need larger limits.
 
 ---
 
@@ -275,7 +311,8 @@ Open **http://localhost:5173** and:
 - `Space` — Activate the focused control, or Play / Pause when none has focus
 - `←` / `→` and `Page Down` / `Page Up` on the timeline — Move by 1 s and 10 s; `Home` / `End` go to the start and the end
 - `↑` / `↓`, `Enter` and `Esc` in the car search — Move through the results, choose one, close the list
-- `Esc` — Close the `Lab 2D/3D` overlay
+- `←` / `→`, `Page Down` / `Page Up`, `Home` / `End` on the ghost chart — Move along the shared road
+- `Esc` — Close the `Lab 2D/3D` overlay or the trip comparison
 - `C` / `P` — Toggle `Chase` / `Isometric ↔ Perspective` camera inside the 3D Lab
 
 ---
