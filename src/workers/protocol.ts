@@ -15,6 +15,7 @@ import type { Wgs84Coord } from '../core/kinematics.ts';
 import type { CsvProfile, ParsedSessionVehicleMeta } from '../core/parser.ts';
 import type { PipelineOptions, TelemetryPipelineSummary } from '../core/pipeline.ts';
 import type { DrivingSkillPillar, Incident } from '../core/scoring.ts';
+import type { ComparableTrip, ComparisonSettings, TripComparison } from '../core/sessionComparison.ts';
 import type { TelemetryTrackSoA } from '../core/soa.ts';
 import type {
   VehicleIndexFile,
@@ -79,12 +80,21 @@ export interface ProcessComparisonCsvRequest {
   options?: WorkerPipelineOptions;
 }
 
+/** Compares trips that were graded before. Many long ones would freeze the page. */
+export interface CompareTripsRequest {
+  type: 'COMPARE_TRIPS';
+  requestId: string;
+  trips: ComparableTrip[];
+  settings: ComparisonSettings;
+}
+
 export type WorkerRequest =
   | LoadCatalogRequest
   | SearchVehiclesRequest
   | ProcessPrimaryCsvRequest
   | ProcessGhostCsvRequest
-  | ProcessComparisonCsvRequest;
+  | ProcessComparisonCsvRequest
+  | CompareTripsRequest;
 
 // ---------------------------------------------------------------------------
 // Responses (Worker -> Main Thread)
@@ -159,6 +169,12 @@ export interface ProcessedComparisonResponse {
   payload: ProcessedComparisonPayload;
 }
 
+export interface TripsComparedResponse {
+  type: 'TRIPS_COMPARED';
+  requestId: string;
+  comparison: TripComparison;
+}
+
 export interface ErrorResponse {
   type: 'ERROR';
   requestId: string;
@@ -173,4 +189,5 @@ export type WorkerResponse =
   | ProcessedTrackResponse
   | ProcessedGhostResponse
   | ProcessedComparisonResponse
+  | TripsComparedResponse
   | ErrorResponse;

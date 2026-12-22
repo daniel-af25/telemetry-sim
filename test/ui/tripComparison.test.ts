@@ -8,13 +8,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createAppStore, type AppStore } from '../../src/state/appStore.ts';
 import { createTripStorage, type TripPreview, type TripStorage } from '../../src/state/sessionStorage.ts';
+import { compareTrips } from '../../src/core/sessionComparison.ts';
 import type { TripChoices } from '../../src/state/tripRequests.ts';
 import {
   createTripComparison,
   type ComparisonView,
   type TripComparisonController,
 } from '../../src/ui/tripComparison.ts';
-import type { ProcessComparisonCsvRequest } from '../../src/workers/protocol.ts';
+import type { CompareTripsRequest, ProcessComparisonCsvRequest } from '../../src/workers/protocol.ts';
 import { processCsvToTrack } from '../../src/workers/telemetry.worker.ts';
 import { labsisCsv } from '../audit/helpers.ts';
 import { createMemoryRecords, type MemoryRecords } from '../fixtures/tripRecords.ts';
@@ -38,11 +39,25 @@ let records: MemoryRecords;
 let storage: TripStorage;
 let comparison: TripComparisonController;
 let view: ComparisonView;
+/** The trips to grade. Comparing them is answered at once, unless a test holds it back. */
 let sent: ProcessComparisonCsvRequest[];
+let compared: CompareTripsRequest[];
+let holdComparison: boolean;
 let screenChoices: TripChoices;
 let shownId: string | null;
 const openMain = vi.fn();
 const showAt = vi.fn();
+
+function answerComparison(request = compared.at(-1)!): void {
+  // The worker gets a copy
+  const { trips, settings } = structuredClone(request);
+  const { requestId } = request;
+  comparison.handleResponse({
+    type: 'TRIPS_COMPARED',
+    requestId,
+    comparison: compareTrips(trips, settings),
+  });
+}
 
 async function saveTrip(name: string, choices: Partial<TripChoices> = {}, rows?: number) {
   const csvText = csv(name, rows);
@@ -79,6 +94,8 @@ beforeEach(() => {
   let clock = 0;
   storage = createTripStorage(records, () => 1000 - ++clock);
   sent = [];
+  compared = [];
+  holdComparison = false;
   answered = 0;
   shownId = null;
   screenChoices = { vehicle: null, payloadKg: null };
@@ -87,7 +104,14 @@ beforeEach(() => {
     store,
     storage,
     panel: { render: (next) => (view = next) },
-    post: (request) => sent.push(request),
+    post: (request) => {
+      if (request.type === 'PROCESS_COMPARISON_CSV') {
+        sent.push(request);
+        return;
+      }
+      compared.push(request);
+      if (!holdComparison) queueMicrotask(() => answerComparison(request));
+    },
     nextRequestId: () => `comparison-${++id}`,
     getScreenChoices: () => screenChoices,
     openMain,
@@ -235,12 +259,36 @@ describe('grading', () => {
 });
 
 describe('trips that change or fail', () => {
+  it('ignores a comparison that was replaced, and tries a failed one again', async () => {
+    const [a, , c] = await compareSaved('a', 'b', 'c');
+    holdComparison = true;
+    for (let i = 0; i < 3; i++) {
+      await vi.waitFor(() => expect(sent.length).toBeGreaterThan(i));
+      answer(sent[i]);
+    }
+    await vi.waitFor(() => expect(compared).toHaveLength(1));
+    expect(view.progress).toEqual({ done: 3, total: 3 });
+    comparison.toggleTrip(c!);
+    expect(compared).toHaveLength(2);
+    answerComparison(compared[0]);
+    expect(view.result).toBeNull();
+    comparison.workerFailed();
+    await vi.waitFor(() => expect(view.message).toContain('falhou'));
+    expect(view).toMatchObject({ progress: null, result: null });
+
+    holdComparison = false;
+    comparison.setOpen(false);
+    comparison.setOpen(true);
+    await vi.waitFor(() => expect(view.result?.trips[0]!.id).toBe(a));
+    expect(sent).toHaveLength(3);
+  });
+
   it('drops a deleted trip without grading the others again', async () => {
     const [a, b, c] = await compareSaved('a', 'b', 'c');
     await answerAll(3);
     await storage.remove(b!);
     await listTrips();
-    expect(view.result!.trips.map(({ id }) => id)).toEqual([a, c]);
+    await vi.waitFor(() => expect(view.result!.trips.map(({ id }) => id)).toEqual([a, c]));
     expect(sent).toHaveLength(3);
     await storage.remove(c!);
     await listTrips();

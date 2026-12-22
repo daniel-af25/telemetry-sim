@@ -6,6 +6,7 @@
  * - `PROCESS_PRIMARY_CSV` / `PROCESS_GHOST_CSV`: runs `pipeline.ts` + `kinematics.ts` + `packToSoA()`
  *   and returns `TelemetryTrackSoA` via `postMessage(msg, getTransferables(track))` (zero-copy).
  * - `PROCESS_COMPARISON_CSV`: the same for one trip of a comparison, on requests of its own.
+ * - `COMPARE_TRIPS`: compares trips that were graded before.
  *   A ghost also needs the route of the main trip, and is refused when they share no road.
  *   A trip that was replaced while it waited for the catalog is skipped.
  *
@@ -18,6 +19,7 @@ import { computeKammIndex } from '../core/kamm.ts';
 import { reconstructKinematics, type KinematicPoint } from '../core/kinematics.ts';
 import { runTelemetryPipeline, type PipelineOptions } from '../core/pipeline.ts';
 import { evaluateIncidentSlip, type Incident } from '../core/scoring.ts';
+import { compareTrips } from '../core/sessionComparison.ts';
 import {
   getTransferables,
   packToSoA,
@@ -455,6 +457,13 @@ if (workerScope) {
             break;
           case 'SEARCH_VEHICLES':
             await handleSearchVehicles(req.requestId, req.query, req.limit);
+            break;
+          case 'COMPARE_TRIPS':
+            send({
+              type: 'TRIPS_COMPARED',
+              requestId: req.requestId,
+              comparison: compareTrips(req.trips, req.settings),
+            });
             break;
           case 'PROCESS_PRIMARY_CSV':
           case 'PROCESS_GHOST_CSV':

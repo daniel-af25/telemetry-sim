@@ -11,7 +11,6 @@
  */
 import { SCORING_VERSION } from '../core/scoring.ts';
 import {
-  compareTrips,
   MAX_COMPARED_TRIPS,
   MIN_COMPARED_TRIPS,
   type ComparableTrip,
@@ -22,6 +21,7 @@ import type { AppStore } from '../state/appStore.ts';
 import { describeStorageError, type TripStorage } from '../state/sessionStorage.ts';
 import type { AcceptedTrip, TripChoices } from '../state/tripRequests.ts';
 import type {
+  CompareTripsRequest,
   ProcessComparisonCsvRequest,
   ProcessedComparisonPayload,
   WorkerResponse,
@@ -71,7 +71,7 @@ export interface TripComparisonOptions {
   store: AppStore;
   storage: Pick<TripStorage, 'load'> | null;
   panel: { render(view: Readonly<ComparisonView>): void };
-  post(request: ProcessComparisonCsvRequest): void;
+  post(request: ProcessComparisonCsvRequest | CompareTripsRequest): void;
   nextRequestId(): string;
   /** The latest car and payload for the trip on screen. */
   getScreenChoices(): TripChoices;
@@ -91,6 +91,34 @@ export interface TripComparisonController {
   /** Whether the message was for a trip of the comparison. */
   handleResponse(message: WorkerResponse): boolean;
   workerFailed(): void;
+}
+
+type ComparisonResponse = Extract<
+  WorkerResponse,
+  { type: 'PROCESSED_COMPARISON' | 'TRIPS_COMPARED' }
+>;
+
+/** Only what the comparison reads, because all of it is copied to the worker. */
+function forWorker({
+  id,
+  settings,
+  track: { length, t, lat, lon, speedMs, flags, ax, ay, kammIndex },
+  summary: { finalScore, scoringVersion },
+  incidents,
+  vehicleSpecs,
+  kammLimits,
+  dataQuality: { level, reasons, calibration },
+}: GradedTrip): ComparableTrip {
+  return {
+    id,
+    settings,
+    track: { length, t, lat, lon, speedMs, flags, ax, ay, kammIndex },
+    summary: { finalScore, scoringVersion },
+    incidents,
+    vehicleSpecs,
+    kammLimits,
+    dataQuality: { level, reasons, calibration },
+  };
 }
 
 export function createTripComparison(options: TripComparisonOptions): TripComparisonController {
@@ -114,7 +142,7 @@ export function createTripComparison(options: TripComparisonOptions): TripCompar
   let wantedKey = '';
   let waiting: {
     requestId: string;
-    resolve(payload: ProcessedComparisonPayload): void;
+    resolve(message: ComparisonResponse): void;
     reject(error: Error): void;
   } | null = null;
   /** A trip that is being opened for the replay. */
@@ -146,23 +174,49 @@ export function createTripComparison(options: TripComparisonOptions): TripCompar
     return view.choices.filter(({ id }) => view.selected.has(id)).map(({ id }) => id);
   }
 
-  function grade(csvText: string, { vehicle, payloadKg }: TripChoices): Promise<ProcessedComparisonPayload> {
+  /** Sends one request and waits for its answer. */
+  function ask(
+    toRequest: (requestId: string) => ProcessComparisonCsvRequest | CompareTripsRequest,
+  ): Promise<ComparisonResponse> {
     const requestId = options.nextRequestId();
-    const { tripMode, surfaceGrip, calibrationMode } = getSettings();
     return new Promise((resolve, reject) => {
       waiting = { requestId, resolve, reject };
-      options.post({
-        type: 'PROCESS_COMPARISON_CSV',
-        requestId,
-        csvText,
-        ...(vehicle ? { vehicleId: vehicle.id } : {}),
-        options: {
-          tripMode,
-          calibrationMode,
-          vehicleOverrides: { surfaceGrip, ...(payloadKg !== null ? { payloadKg } : {}) },
-        },
-      });
+      options.post(toRequest(requestId));
     });
+  }
+
+  async function grade(
+    csvText: string,
+    { vehicle, payloadKg }: TripChoices,
+  ): Promise<ProcessedComparisonPayload> {
+    const { tripMode, surfaceGrip, calibrationMode } = getSettings();
+    const answer = await ask((requestId) => ({
+      type: 'PROCESS_COMPARISON_CSV',
+      requestId,
+      csvText,
+      ...(vehicle ? { vehicleId: vehicle.id } : {}),
+      options: {
+        tripMode,
+        calibrationMode,
+        vehicleOverrides: { surfaceGrip, ...(payloadKg !== null ? { payloadKg } : {}) },
+      },
+    }));
+    if (answer.type !== 'PROCESSED_COMPARISON') throw new Error('Resposta inesperada.');
+    return answer.payload;
+  }
+
+  async function compare(
+    trips: readonly GradedTrip[],
+    settings: ComparisonSettings,
+  ): Promise<TripComparison> {
+    const answer = await ask((requestId) => ({
+      type: 'COMPARE_TRIPS',
+      requestId,
+      trips: trips.map(forWorker),
+      settings,
+    }));
+    if (answer.type !== 'TRIPS_COMPARED') throw new Error('Resposta inesperada.');
+    return answer.comparison;
   }
 
   /** `null` when the run was replaced while the trip was read. */
@@ -218,8 +272,15 @@ export function createTripComparison(options: TripComparisonOptions): TripCompar
         failures.push({ id: trip.id, message: describeFailure(error) });
       }
     }
-    const result = { settings, trips, comparison: compareTrips(trips, settings) };
-    show({ progress: null, failures, result });
+    show({ progress: { done: wanted.length, total: wanted.length } });
+    try {
+      const comparison = await compare(trips, settings);
+      if (thisRun === run) show({ progress: null, failures, result: { settings, trips, comparison } });
+    } catch (error) {
+      if (thisRun !== run) return;
+      show({ progress: null, failures, result: null, message: describeFailure(error) });
+      wantedKey = '';
+    }
   }
 
   /** The trips to choose from. A trip that is gone leaves the comparison. */
@@ -334,11 +395,11 @@ export function createTripComparison(options: TripComparisonOptions): TripCompar
     },
 
     handleResponse(message) {
-      if (message.type === 'PROCESSED_COMPARISON') {
+      if (message.type === 'PROCESSED_COMPARISON' || message.type === 'TRIPS_COMPARED') {
         if (message.requestId !== waiting?.requestId) return true;
         const { resolve } = waiting;
         waiting = null;
-        resolve(message.payload);
+        resolve(message);
         return true;
       }
       if (message.type !== 'ERROR' || message.requestId !== waiting?.requestId) return false;
