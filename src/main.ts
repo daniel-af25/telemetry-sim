@@ -160,6 +160,8 @@ const trips = createTripRequests(() => {
 });
 let currentTrack: TelemetryTrackSoA | null = null;
 let latestFrame: SampleFrame | null = null;
+/** The request that gave the grade on screen. */
+let shownRequestId: string | null = null;
 
 // The road slope is checked against the terrain after the trip is on screen
 const slopeChecker = createSlopeChecker({
@@ -640,6 +642,12 @@ store.subscribe((state) => dataQualityPanel.syncState(state));
 const reportView = createReportView(appRoot);
 controls.addSection(reportView.section);
 
+store.subscribe(({ scoreUncertainty }, previous) => {
+  if (scoreUncertainty === previous.scoreUncertainty) return;
+  hudCanvas.setScoreUncertainty(scoreUncertainty);
+  reportView.setScoreUncertainty(scoreUncertainty);
+});
+
 // Single 60 FPS hot path driven by master PlaybackClock
 clock.onTick((tSec, frame) => {
   const rawDt = tSec - lastTickSec;
@@ -706,6 +714,7 @@ function applyPrimaryTrack(
     incidents: payload.incidents,
     pillars: payload.pillars,
     summary: payload.summary,
+    scoreUncertainty: { status: payload.summary.isSufficientData ? 'calculating' : 'none' },
     dataQuality: { ...payload.dataQuality, slope: slope.status },
     ...(newTrip ? { showDoubtful: false } : {}),
     shownCalibrationMode: calibrationMode,
@@ -808,10 +817,21 @@ worker.addEventListener('message', (event: MessageEvent<WorkerResponse>) => {
       const accepted = trips.accept(msg.requestId);
       if (accepted) {
         controls.setProgress(null, 1);
+        shownRequestId = msg.requestId;
         applyPrimaryTrack(msg.payload, accepted);
       }
       break;
     }
+
+    // The margin of an older grade is never shown beside a newer one
+    case 'SCORE_UNCERTAINTY':
+      if (msg.requestId !== shownRequestId) break;
+      store.setState({
+        scoreUncertainty: msg.uncertainty
+          ? { status: 'ready', result: msg.uncertainty }
+          : { status: 'failed' },
+      });
+      break;
 
     // An error changes only the state of the request that caused it
     case 'ERROR': {
@@ -845,6 +865,9 @@ worker.addEventListener('error', (err) => {
   ghostCar.workerFailed();
   comparison.workerFailed();
   limitSpeed.workerFailed();
+  if (store.getState().scoreUncertainty.status === 'calculating') {
+    store.setState({ scoreUncertainty: { status: 'failed' } });
+  }
   controls.setProgress(null, 0);
   store.setState({
     isLoading: false,

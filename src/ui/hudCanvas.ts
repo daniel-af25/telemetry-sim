@@ -20,7 +20,14 @@ import type { DrivingSkillPillar } from '../core/scoring.ts';
 import type { SlopeCheck } from '../core/slopeValidation.ts';
 import { TRACK_FLAG, type TelemetryTrackSoA } from '../core/soa.ts';
 import type { ResolvedVehicleSpecs } from '../core/vehicleSpecs.ts';
-import { gradeVersionTag, missingGradeReason } from './gradeLabel.ts';
+import {
+  describeMargin,
+  formatInterval,
+  gradeText,
+  gradeVersionTag,
+  missingGradeReason,
+} from './gradeLabel.ts';
+import type { ScoreUncertaintyState } from '../state/appStore.ts';
 import { RDYLGN_R_PALETTE } from './mapView.ts';
 import { describeSlope, formatSlope, slopeTag, slopeTitle } from './slopeLabel.ts';
 
@@ -192,6 +199,8 @@ export interface HudCanvasController {
   /** `regraded`: the same trip with other limits, so the panel and the chart stay as they are. */
   setSessionData(data: HudSessionData, options?: { regraded?: boolean }): void;
   /** Shows another slope for the same trip: `track` differs from the session's in nothing else. */
+  /** The margin of the grade on screen, also while it is being calculated. */
+  setScoreUncertainty(margin: ScoreUncertaintyState): void;
   setSlope(track: TelemetryTrackSoA, check: SlopeCheck): void;
   updateFrame(tSec: number, frame: SampleFrame | null): void;
   /** Adds a row above the deck, which stays when the deck is collapsed. */
@@ -211,6 +220,7 @@ export function createHudCanvas(options: HudCanvasOptions): HudCanvasController 
   let collapsed = options.initialCollapsed ?? true;
   let session: HudSessionData | null = null;
   let slope: SlopeCheck | null = null;
+  let margin: ScoreUncertaintyState = { status: 'none' };
   let gradeOption: HTMLOptionElement | null = null;
   let lastTimeSec = 0;
   let lastFrame: SampleFrame | null = null;
@@ -818,7 +828,7 @@ export function createHudCanvas(options: HudCanvasOptions): HudCanvasController 
 
     // 1. Global Score Badge and, without a grade, the reason
     if (data.summary.isSufficientData) {
-      globalScoreBadge.textContent = `${data.summary.finalScore}/100 (${data.summary.grade})`;
+      globalScoreBadge.textContent = gradeText(data.summary);
       globalScoreBadge.classList.remove('is-insufficient');
     } else {
       globalScoreBadge.textContent = 'SEM NOTA';
@@ -854,6 +864,8 @@ export function createHudCanvas(options: HudCanvasOptions): HudCanvasController 
       pillarsList.append(row);
     }
 
+    setScoreUncertainty(margin);
+
     if (regraded) return;
 
     // 4. Populate Extra Channels selector dynamically (sanitized via textContent)
@@ -888,6 +900,21 @@ export function createHudCanvas(options: HudCanvasOptions): HudCanvasController 
 
     // Auto-expand HUD once a CSV session is loaded
     setCollapsed(false);
+  }
+
+  function setScoreUncertainty(next: ScoreUncertaintyState): void {
+    margin = next;
+    if (!session?.summary.isSufficientData) {
+      globalScoreBadge.title = '';
+      return;
+    }
+    globalScoreBadge.textContent = gradeText(session.summary, margin);
+    globalScoreBadge.title = describeMargin(margin).join('\n');
+    const intervals = margin.status === 'ready' ? margin.result.pillars : [];
+    [...pillarsList.children].forEach((row, k) => {
+      const interval = intervals[k];
+      row.setAttribute('title', interval ? `Margem de erro (90%): ${formatInterval(interval)}` : '');
+    });
   }
 
   function setSlope(track: TelemetryTrackSoA, check: SlopeCheck): void {
@@ -930,6 +957,7 @@ export function createHudCanvas(options: HudCanvasOptions): HudCanvasController 
 
   return {
     setSessionData,
+    setScoreUncertainty,
     setSlope,
     updateFrame,
     addRow: (row) => toggleBtn.after(row),

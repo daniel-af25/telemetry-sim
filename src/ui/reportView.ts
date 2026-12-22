@@ -16,6 +16,7 @@ import {
   type ReportOptions,
   type ReportSource,
 } from '../core/reportData.ts';
+import type { ScoreUncertaintyState } from '../state/appStore.ts';
 import { describeRange, renderReportHtml, REPORT_FILE_NAME } from './reportHtml.ts';
 
 /** `null` switches the protection off. */
@@ -36,6 +37,8 @@ export interface ReportView {
   readonly section: HTMLElement;
   /** `isNew` is false when the trip on screen was graded again. */
   mainTripShown(source: ReportSource, options: { isNew: boolean }): void;
+  /** The margin of that trip's grade. An open report shows it at once. */
+  setScoreUncertainty(margin: ScoreUncertaintyState): void;
 }
 
 function el<K extends keyof HTMLElementTagNameMap>(
@@ -177,6 +180,11 @@ export function createReportView(container: HTMLElement): ReportView {
       if (!dialog.open) return;
       if (isNew) resetOptions();
       render();
+    },
+    setScoreUncertainty(margin) {
+      if (!source || margin.status !== 'ready') return;
+      source = { ...source, uncertainty: margin.result };
+      if (dialog.open) render();
     },
   };
 }

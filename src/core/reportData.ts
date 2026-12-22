@@ -28,6 +28,7 @@ import {
 import { enuToWgs84, wgs84ToEnu, type EnuCoord, type Wgs84Coord } from './kinematics.ts';
 import type { TelemetryPipelineSummary } from './pipeline.ts';
 import { MIN_SUFFICIENT_MOVING_SEC, type DrivingSkillPillar, type Incident } from './scoring.ts';
+import type { ErrorSource, ScoreInterval, ScoreUncertainty } from './scoreUncertainty.ts';
 import { TRACK_FLAG, type TelemetryTrackSoA } from './soa.ts';
 import type { IncidentCategory, KammLimits, TripMode } from './types.ts';
 import type { ResolvedVehicleSpecs } from './vehicleSpecs.ts';
@@ -90,6 +91,8 @@ export interface ReportSource {
   driverName: string | null;
   tripMode: TripMode;
   recordedAtMs: number | null;
+  /** The margin of the grade, once it is calculated. */
+  uncertainty?: ScoreUncertainty | null;
 }
 
 export type RoutePoint = readonly [x: number, y: number];
@@ -149,6 +152,13 @@ export interface ReportData {
   recordedAt: string | null;
   tripMode: TripMode;
   grade: { score: number; letter: string; scoringVersion: string } | null;
+  /** `null` without a grade, and until it is calculated. */
+  margin: {
+    interval: ScoreInterval;
+    mainSource: ErrorSource | null;
+    /** Exact numbers about the whole trip, so a protected report goes without them. */
+    details: Pick<ScoreUncertainty, 'gradeProbabilities' | 'pillars'> | null;
+  } | null;
   /** Why there is no grade. `movedEnough`: only the measured speed is missing. */
   gradeBlockers: GradeBlocker[];
   movedEnough: boolean;
@@ -543,6 +553,19 @@ export function buildReportData(
     grade: summary.isSufficientData
       ? { score: summary.finalScore, letter: summary.grade, scoringVersion: summary.scoringVersion }
       : null,
+    margin:
+      summary.isSufficientData && source.uncertainty
+        ? {
+            interval: source.uncertainty.interval,
+            mainSource: source.uncertainty.mainSource,
+            details: hidden
+              ? null
+              : {
+                  gradeProbabilities: source.uncertainty.gradeProbabilities,
+                  pillars: source.uncertainty.pillars,
+                },
+          }
+        : null,
     gradeBlockers: findGradeBlockers(summary),
     movedEnough: summary.movingDurationSec >= MIN_SUFFICIENT_MOVING_SEC,
     pillars: summary.isSufficientData

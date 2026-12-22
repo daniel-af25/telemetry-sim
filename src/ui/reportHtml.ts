@@ -20,7 +20,7 @@ import {
 } from '../core/reportData.ts';
 import type { IncidentCategory, KammLimits } from '../core/types.ts';
 import { describeReason, LEVEL_LABELS } from './dataQualityPanel.ts';
-import { describeBlocker } from './gradeLabel.ts';
+import { describeBlocker, describeResult, formatInterval } from './gradeLabel.ts';
 import { escapeHtml } from './sanitize.ts';
 import { describeDuration } from './savedTripLabels.ts';
 import { describeVehicleSources } from './vehicleSources.ts';
@@ -410,7 +410,7 @@ function describeFigures(shown: ShownPart, isProtected: boolean): string {
 }
 
 function describeGrade(data: ReportData): string {
-  const { grade, pillars, gradeBlockers, movedEnough, hidden } = data;
+  const { grade, margin, pillars, gradeBlockers, movedEnough, hidden } = data;
   if (!grade) {
     const reasons = gradeBlockers.map((blocker) =>
       describeBlocker(blocker, movedEnough ? Infinity : 0),
@@ -421,17 +421,25 @@ function describeGrade(data: ReportData): string {
     );
   }
   const bars = pillars.map(
-    ({ name, score }) =>
+    ({ name, score }, k) =>
       `<tr><th scope="row">${escapeHtml(PILLAR_LABELS[name] ?? name)}</th>` +
       `<td class="bar"><svg viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true">` +
       `<rect width="100" height="6" fill="${GRID}"/><rect width="${score}" height="6" fill="#1c5cab"/></svg></td>` +
-      `<td class="number">${hidden ? '≈ ' : ''}${score}</td></tr>`,
+      `<td class="number">${hidden ? '≈ ' : ''}${score}</td>` +
+      (margin?.details?.pillars[k]
+        ? `<td class="interval">${formatInterval(margin.details.pillars[k])}</td></tr>`
+        : '</tr>'),
   );
+  const marginText = margin
+    ? describeResult({ ...margin, ...margin.details }).join(' ')
+    : 'A margem de erro da nota ainda não foi calculada.';
   return (
     '<section class="grade"><div class="grade__score">' +
     `<b>${grade.score}<small>/100</small></b><strong>${escapeHtml(grade.letter)}</strong>` +
+    (margin ? `<span>margem: ${formatInterval(margin.interval)}</span>` : '') +
     `<span>versão ${escapeHtml(grade.scoringVersion)} · provisória</span></div>` +
-    `<table class="pillars">${bars.join('')}</table></section>`
+    `<table class="pillars">${bars.join('')}</table></section>` +
+    `<p class="note">${escapeHtml(marginText)}</p>`
   );
 }
 
@@ -518,6 +526,7 @@ th{font-weight:600;text-align:left}
 .pillars th{width:150px;font-weight:400}
 .pillars td,.pillars th{padding:1.5px 0}
 .pillars svg{height:7px}
+.interval{width:62px;text-align:right;color:${MUTED};font-size:11px;font-variant-numeric:tabular-nums}
 .number{width:44px;text-align:right;font-variant-numeric:tabular-nums}
 .figures{display:grid;grid-template-columns:repeat(4,1fr);gap:7px 12px;margin:8px 0}
 .figures dt{color:${MUTED};font-size:11px}

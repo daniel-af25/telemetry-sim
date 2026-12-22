@@ -21,6 +21,11 @@ import { formatSeconds } from './ghostLabels.ts';
 
 export const NO_CLEAR_DIFFERENCE = 'Sem diferença clara';
 
+/** The intervals are not calculated here, so whether they overlap is left to the reader. */
+export const GRADE_MARGIN_NOTE =
+  'Cada nota tem uma margem de erro, que aparece no resumo da sessão ao abrir a viagem. Se as ' +
+  'margens de duas viagens se sobrepõem, a diferença entre as notas pode não ser real.';
+
 /** The pillars in their fixed order. */
 export const PILLAR_LABELS = ['Curvas', 'Travagem', 'Tração', 'Chassis', 'Motor'] as const;
 

@@ -16,6 +16,7 @@ import type { LimitSpeedInput, LimitSpeedResult } from '../core/limitSpeed.ts';
 import type { CsvProfile, ParsedSessionVehicleMeta } from '../core/parser.ts';
 import type { PipelineOptions, TelemetryPipelineSummary } from '../core/pipeline.ts';
 import type { DrivingSkillPillar, Incident } from '../core/scoring.ts';
+import type { ScoreUncertainty } from '../core/scoreUncertainty.ts';
 import type { ComparableTrip, ComparisonSettings, TripComparison } from '../core/sessionComparison.ts';
 import type { TelemetryTrackSoA } from '../core/soa.ts';
 import type {
@@ -190,6 +191,17 @@ export interface LimitSimulatedResponse {
   result: LimitSpeedResult;
 }
 
+/**
+ * Follows `PROCESSED_TRACK` with the same `requestId`, for a trip with a grade. It never comes when
+ * another trip or another setting replaced that answer.
+ */
+export interface ScoreUncertaintyResponse {
+  type: 'SCORE_UNCERTAINTY';
+  requestId: string;
+  /** `null` when the calculation failed. */
+  uncertainty: ScoreUncertainty | null;
+}
+
 export interface ErrorResponse {
   type: 'ERROR';
   requestId: string;
@@ -206,4 +218,5 @@ export type WorkerResponse =
   | ProcessedComparisonResponse
   | TripsComparedResponse
   | LimitSimulatedResponse
+  | ScoreUncertaintyResponse
   | ErrorResponse;

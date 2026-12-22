@@ -15,6 +15,7 @@ import {
   type TripTime,
 } from '../core/sessionComparison.ts';
 import {
+  GRADE_MARGIN_NOTE,
   describeCommonRoad,
   describeCounted,
   describeExclusion,
@@ -261,7 +262,11 @@ export function createComparisonPanel(
       tableBody.append(row);
     }
     table.append(tableBody);
-    return scroller(table);
+    const wrap = scroller(table);
+    if (rows.some(({ verdict }) => verdict.rank !== null)) {
+      wrap.append(el('p', 'field-hint', GRADE_MARGIN_NOTE));
+    }
+    return wrap;
   }
 
   function tripCell(trip: GradedTrip, letter: string): HTMLElement {
