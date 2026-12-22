@@ -173,6 +173,29 @@ describe('time difference against the truth', () => {
     }
   });
 
+  it.each([-6, 0, 6])(
+    'does not count a wait where the shared road starts or ends, %i m from where the ghost stood',
+    (shift) => {
+      // The main trip is recorded from one light to another. The ghost waits at both, and drives on.
+      const main = driveTrip(ROAD, {
+        fromM: 1000,
+        parkedSec: 15,
+        stops: [{ atM: 2990, sec: 5 }],
+        toM: 2991,
+      });
+      const ghost = driveTrip(ROAD, {
+        stops: [{ atM: 1000 + shift, sec: 40 }, { atM: 2990 + shift, sec: 50 }],
+      });
+      const { comparison } = compare(main, ghost);
+
+      for (const place of [1100, 2000, 2900]) {
+        expect(Math.abs(comparison.at(main.timeAt(place)).timeSec), `at ${place}`).toBeLessThan(1);
+      }
+      expect(Math.abs(comparison.at(main.track.t.at(-1)!).timeSec)).toBeLessThan(1);
+      expect(Math.abs(comparison.totalTimeSec)).toBeLessThan(1);
+    },
+  );
+
   it('changes sign when the two trips are swapped', () => {
     const a = driveTrip(ROAD, { ...REAL_GPS, stops: [{ atM: 800, sec: 12 }] });
     const b = driveTrip(ROAD, { ...REAL_GPS, pace: 1.1, seed: 2 });

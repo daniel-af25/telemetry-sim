@@ -24,6 +24,8 @@ export const MIN_SHARED_M = 200;
 const NODE_STEP_M = 10;
 const POSITION_HALF_WINDOW_M = 15;
 const MATCH_HALF_WINDOW_M = 150;
+/** A place this far past the end of the other path still belongs to it. */
+const PATH_END_TOLERANCE_M = 2;
 /** 60 degrees. */
 const MIN_HEADING_COS = 0.5;
 /** Leaving the corridor for less than this, as with a GPS error, does not end a stretch. */
@@ -225,6 +227,11 @@ function buildPath(track: RouteTrack, origin: Wgs84Coord): RoutePath {
       nodeDist.push(startM + k * NODE_STEP_M);
       nodePart.push(part);
     }
+    // The rest matters too: a trip often ends with a long stop
+    if (endM - startM - steps * NODE_STEP_M > 1) {
+      nodeDist.push(endM);
+      nodePart.push(part);
+    }
   });
 
   const nodeCount = nodeDist.length;
@@ -326,7 +333,8 @@ function distanceBeside(path: RoutePath, node: number, x: number, y: number): nu
     const along = ((x - ax) * sx + (y - ay) * sy) / lengthSq;
     const pathStarts = path.nodePart[a - 1] !== path.nodePart[a];
     const pathEnds = path.nodePart[b + 1] !== path.nodePart[b];
-    if ((pathStarts && along < -1e-6) || (pathEnds && along > 1 + 1e-6)) continue;
+    const past = Math.max(pathStarts ? -along : 0, pathEnds ? along - 1 : 0) * Math.sqrt(lengthSq);
+    if (past > PATH_END_TOLERANCE_M) continue;
 
     const share = Math.max(0, Math.min(1, along));
     const ex = ax + share * sx - x;
@@ -575,6 +583,32 @@ function findStops({ t, length }: RouteTrack, distM: Float64Array): Stop[] {
 }
 
 /**
+ * The ends of a stretch. When both trips stood at one, the comparison starts as they drive off, or
+ * ends as they arrive: the wait of only one of them would count otherwise.
+ */
+function atSharedStops(
+  matches: readonly RouteMatch[],
+  mainStops: readonly Stop[],
+  ghostStops: readonly Stop[],
+): { first: RouteMatch | undefined; last: RouteMatch | undefined } {
+  const standingAt = (end: RouteMatch | undefined, side: 'fromM' | 'toM') => {
+    if (!end) return undefined;
+    const closest = (stops: readonly Stop[], place: number): number | undefined =>
+      stops
+        .map((stop) => stop[side])
+        .filter((at) => Math.abs(at - place) <= SAME_STOP_M)
+        .sort((a, b) => Math.abs(a - place) - Math.abs(b - place))[0];
+    const mainM = closest(mainStops, end.mainM);
+    const ghostM = closest(ghostStops, end.ghostM);
+    return mainM === undefined || ghostM === undefined ? end : { mainM, ghostM };
+  };
+  return {
+    first: standingAt(matches[0], 'toM'),
+    last: standingAt(matches[matches.length - 1], 'fromM'),
+  };
+}
+
+/**
  * Makes the places of a stop that both trips made the same place, although one car stood a few
  * metres further on. Otherwise the whole wait of one trip would count until the other one has it.
  */
@@ -583,12 +617,19 @@ function pairStops(
   mainStops: readonly Stop[],
   ghostStops: readonly Stop[],
 ): { matches: RouteMatch[]; stops: SharedStop[] } {
-  const first = matches[0];
-  const last = matches[matches.length - 1];
+  const { first, last } = atSharedStops(matches, mainStops, ghostStops);
   if (!first || !last) return { matches: [], stops: [] };
 
-  const mainM = Float64Array.from(matches, (m) => m.mainM);
-  const ghostM = Float64Array.from(matches, (m) => m.ghostM);
+  const inside = matches.filter(
+    (m) =>
+      m.mainM > first.mainM &&
+      m.mainM < last.mainM &&
+      m.ghostM > first.ghostM &&
+      m.ghostM < last.ghostM,
+  );
+  const all = [first, ...inside, last];
+  const mainM = Float64Array.from(all, (m) => m.mainM);
+  const ghostM = Float64Array.from(all, (m) => m.ghostM);
   const pairs: [Stop, Stop][] = [];
   let used = 0;
   for (const stop of mainStops) {
@@ -611,8 +652,8 @@ function pairStops(
   const paired: RouteMatch[] = [];
   let next = 0;
   const addUntil = (toMainM: number, toGhostM: number) => {
-    for (; next < matches.length; next++) {
-      const match = matches[next];
+    for (; next < all.length; next++) {
+      const match = all[next];
       if (!match || match.mainM >= toMainM) return;
       const before = paired[paired.length - 1];
       // Moving a stop also moves the road next to it
@@ -627,7 +668,7 @@ function pairStops(
     addUntil(stop.fromM, other.fromM);
     paired.push({ mainM: stop.fromM, ghostM: other.fromM });
     if (stop.toM > stop.fromM) paired.push({ mainM: stop.toM, ghostM: other.toM });
-    while (next < matches.length - 1 && (matches[next]?.mainM ?? 0) <= stop.toM + SAME_STOP_M) next++;
+    while (next < all.length - 1 && (all[next]?.mainM ?? 0) <= stop.toM + SAME_STOP_M) next++;
   }
   addUntil(Infinity, Infinity);
 
