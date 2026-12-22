@@ -17,11 +17,19 @@ import type { ResolvedVehicleSpecs } from '../core/vehicleSpecs.ts';
 export type CameraMode = 'chase' | 'topdown' | 'free';
 export type RibbonMetric = 'kammIndex' | 'speed' | 'ay' | 'ax' | 'roadGradePct';
 
+/** The second trip, compared with the main one. */
 export interface GhostCarState {
-  enabled: boolean;
-  loaded: boolean;
-  label: string | null;
-  offsetSec: number;
+  /** `null` without a ghost. */
+  trip: {
+    fileName: string;
+    driverName: string | null;
+    vehicleSpecs: ResolvedVehicleSpecs;
+    summary: TelemetryPipelineSummary;
+  } | null;
+  visible: boolean;
+  isLoading: boolean;
+  /** Why a file was refused or the ghost removed. */
+  message: string | null;
 }
 
 export interface AppState {
@@ -86,12 +94,7 @@ function createDefaultState(): AppState {
     calibrationMethod: null,
     calibrationWarning: null,
     slope: null,
-    ghostCar: {
-      enabled: false,
-      loaded: false,
-      label: null,
-      offsetSec: 0,
-    },
+    ghostCar: { trip: null, visible: true, isLoading: false, message: null },
     isLoading: false,
     loadingMessage: null,
     errorMessage: null,

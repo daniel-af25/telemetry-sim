@@ -8,6 +8,7 @@
  *   npm run typecheck
  */
 import type { CalibrationStats } from '../core/calibration.ts';
+import type { GhostAlignment, RouteTrack } from '../core/ghostSync.ts';
 import type { DynamicKammLimitsResult } from '../core/kamm.ts';
 import type { Wgs84Coord } from '../core/kinematics.ts';
 import type { CsvProfile, ParsedSessionVehicleMeta } from '../core/parser.ts';
@@ -27,8 +28,6 @@ export type WorkerProgressStage =
   | 'kinematics'
   | 'scoring'
   | 'ready';
-
-export type TrackRole = 'primary' | 'ghost';
 
 export type { VehicleIndexFile, VehicleIndexRow, VehicleSummary };
 
@@ -59,11 +58,12 @@ export interface ProcessPrimaryCsvRequest {
   options?: WorkerPipelineOptions;
 }
 
+/** A second trip, graded with its own car and compared with the main trip. */
 export interface ProcessGhostCsvRequest {
   type: 'PROCESS_GHOST_CSV';
   requestId: string;
   csvText: string;
-  vehicleId?: number;
+  mainRoute: RouteTrack;
   options?: WorkerPipelineOptions;
 }
 
@@ -120,8 +120,18 @@ export interface ProcessedTrackPayload {
 export interface ProcessedTrackResponse {
   type: 'PROCESSED_TRACK';
   requestId: string;
-  role: TrackRole;
   payload: ProcessedTrackPayload;
+}
+
+export type ProcessedGhostPayload = Pick<
+  ProcessedTrackPayload,
+  'track' | 'sessionVehicleMeta' | 'vehicleSpecs' | 'summary'
+> & { alignment: GhostAlignment };
+
+export interface ProcessedGhostResponse {
+  type: 'PROCESSED_GHOST';
+  requestId: string;
+  payload: ProcessedGhostPayload;
 }
 
 export interface ErrorResponse {
@@ -136,4 +146,5 @@ export type WorkerResponse =
   | SearchResultsResponse
   | ProgressResponse
   | ProcessedTrackResponse
+  | ProcessedGhostResponse
   | ErrorResponse;

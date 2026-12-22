@@ -194,6 +194,8 @@ export interface HudCanvasController {
   /** Shows another slope for the same trip: `track` differs from the session's in nothing else. */
   setSlope(track: TelemetryTrackSoA, check: SlopeCheck): void;
   updateFrame(tSec: number, frame: SampleFrame | null): void;
+  /** Adds a row above the deck, which stays when the deck is collapsed. */
+  addRow(row: HTMLElement): void;
   setCollapsed(collapsed: boolean): void;
   isCollapsed(): boolean;
   dispose(): void;
@@ -919,6 +921,7 @@ export function createHudCanvas(options: HudCanvasOptions): HudCanvasController 
     setSessionData,
     setSlope,
     updateFrame,
+    addRow: (row) => toggleBtn.after(row),
     setCollapsed,
     isCollapsed: () => collapsed,
     dispose,
