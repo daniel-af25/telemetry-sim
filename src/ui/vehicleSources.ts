@@ -6,6 +6,7 @@
  *   npx vitest run test/ui/vehicleSources.test.ts
  */
 import type { ResolvedVehicleSpecs, ValueSource } from '../core/vehicleSpecs.ts';
+import type { SelectedVehicle } from '../state/tripRequests.ts';
 
 const SOURCE_LABELS: Record<ValueSource, string> = {
   manual: 'valor manual',
@@ -16,6 +17,19 @@ const SOURCE_LABELS: Record<ValueSource, string> = {
 };
 
 const FIELD_LABELS = { curbMass: 'Massa em vazio', power: 'Potência' } as const;
+
+/**
+ * Says that a trip was not graded with the car chosen for it: the catalog did not load, or the car
+ * of a saved trip has left it. `null` when it was, or when none was chosen.
+ */
+export function describeMissingCar(
+  chosen: SelectedVehicle | null,
+  specs: Pick<ResolvedVehicleSpecs, 'name' | 'sources'>,
+): string | null {
+  if (!chosen) return null;
+  if (specs.sources?.csvCar === 'replaced' && specs.name === chosen.name) return null;
+  return `O carro escolhido (${chosen.name}) não foi encontrado no catálogo. Foi usado: ${specs.name}.`;
+}
 
 export function describeVehicleSources(
   specs: ResolvedVehicleSpecs,

@@ -22,12 +22,13 @@ import {
 } from '../core/interpolator.ts';
 import type { TelemetryTrackSoA } from '../core/soa.ts';
 import type { AppStore, GhostCarState } from '../state/appStore.ts';
-import { createGhostRequests } from '../state/tripRequests.ts';
+import { createGhostRequests, type TripChoices } from '../state/tripRequests.ts';
 import type { ProcessGhostCsvRequest, WorkerResponse } from '../workers/protocol.ts';
 import { describeTimeDifference, NO_SHARED_ROAD } from './ghostLabels.ts';
 import type { GhostPanel } from './ghostPanel.ts';
 import type { GhostRoute } from './ghostRoute.ts';
 import type { ThreeVehicleLayerController } from './threeLayer.ts';
+import { describeMissingCar } from './vehicleSources.ts';
 
 export interface GhostCarOptions {
   store: AppStore;
@@ -40,7 +41,8 @@ export interface GhostCarOptions {
 }
 
 export interface GhostCar {
-  openFile(csvText: string, fileName: string): void;
+  /** `choices` are the car and payload of a saved trip. */
+  openFile(csvText: string, fileName: string, choices?: TripChoices): void;
   remove(): void;
   setVisible(visible: boolean): void;
   /** After the worker's answer for the main trip was put on screen. */
@@ -86,15 +88,20 @@ export function createGhostCar(options: GhostCarOptions): GhostCar {
     const requestId = options.nextRequestId();
     const request = mainTrack && requests.start(requestId);
     if (!mainTrack || !request) return;
-    const { csvText, tripMode, calibrationMode, surfaceGrip } = request;
+    const { csvText, vehicleId, payloadKg, tripMode, calibrationMode, surfaceGrip } = request;
     setState({ isLoading: true });
-    // The car and the payload are those of its own CSV
+    // The car and the payload are its own, never those of the main trip
     options.post({
       type: 'PROCESS_GHOST_CSV',
       requestId,
       csvText,
+      ...(vehicleId !== undefined ? { vehicleId } : {}),
       mainRoute: extractRoute(mainTrack),
-      options: { tripMode, calibrationMode, vehicleOverrides: { surfaceGrip } },
+      options: {
+        tripMode,
+        calibrationMode,
+        vehicleOverrides: { surfaceGrip, ...(payloadKg !== null ? { payloadKg } : {}) },
+      },
     });
   }
 
@@ -144,8 +151,8 @@ export function createGhostCar(options: GhostCarOptions): GhostCar {
   panel.setComparison(null);
 
   return {
-    openFile(csvText, fileName) {
-      requests.openFile(csvText, fileName);
+    openFile(csvText, fileName, choices) {
+      requests.openFile(csvText, fileName, choices);
       setState({ message: null });
       process();
     },
@@ -196,7 +203,9 @@ export function createGhostCar(options: GhostCarOptions): GhostCar {
           visible,
           isLoading: false,
           // A regrade does not answer the file that was refused before it
-          ...(accepted.isNew ? { message: null } : {}),
+          ...(accepted.isNew
+            ? { message: describeMissingCar(accepted.vehicle, vehicleSpecs) }
+            : {}),
         });
         redraw();
         return true;

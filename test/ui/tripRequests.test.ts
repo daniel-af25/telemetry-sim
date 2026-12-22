@@ -139,4 +139,62 @@ describe('trip requests', () => {
       payloadKg: null,
     });
   });
+
+  it('a saved trip brings its car and payload, or none, whatever was set before', () => {
+    const car = { id: 9, name: 'Car 9' };
+    // Chosen before the first trip: a file takes it, a saved trip does not
+    trips.selectVehicle(7);
+    trips.openFile('A', 'a', { vehicle: null, payloadKg: null });
+    expect(trips.start('a')).toMatchObject({ vehicleId: undefined, payloadKg: null });
+    expect(trips.accept('a')?.newTrip?.vehicleDropped).toBe(true);
+
+    trips.openFile('B', 'b', { vehicle: car, payloadKg: 0 });
+    expect(trips.start('b')).toMatchObject({ vehicleId: 9, payloadKg: 0 });
+    expect(trips.accept('b')).toMatchObject({ csvText: 'B', vehicle: car, payloadKg: 0 });
+  });
+
+  it('a file chosen before the first saved trip is graded does not take its car', () => {
+    const saved = { vehicle: { id: 9, name: 'Car 9' }, payloadKg: 5 };
+    trips.openFile('A', 'a', saved);
+    trips.start('a');
+    trips.openFile('B', 'b.csv');
+    expect(trips.start('b')).toMatchObject({ vehicleId: undefined, payloadKg: null });
+
+    trips.selectVehicle(7);
+    trips.openFile('A', 'a', saved);
+    trips.openFile('B', 'b.csv');
+    expect(trips.start('b2')).toMatchObject({ vehicleId: 7 });
+  });
+
+  it('says when a saved trip changes the selected car, and not when the car stays', () => {
+    trips.selectVehicle(7);
+    trips.openFile('A', 'a.csv');
+    trips.start('a');
+    expect(trips.accept('a')).toMatchObject({ vehicle: { id: 7 }, vehicleReplaced: false });
+    trips.openFile('B', 'b', { vehicle: { id: 9, name: 'Car 9' }, payloadKg: null });
+    trips.start('b');
+    expect(trips.accept('b')).toMatchObject({ vehicle: { id: 9 }, vehicleReplaced: true });
+  });
+
+  it('knows the choices for the trip on screen while another one loads', () => {
+    loadTrip('A');
+    trips.selectVehicle(7, 'Car 7');
+    trips.setPayload(120);
+    const choices = { vehicle: { id: 7, name: 'Car 7' }, payloadKg: 120 };
+    expect(trips.shownChoices()).toEqual(choices);
+    trips.openFile('B', 'b.csv');
+    expect(trips.shownChoices()).toEqual(choices);
+  });
+
+  it('a saved trip that is refused gives the car and payload back', () => {
+    loadTrip('A');
+    trips.selectVehicle(7);
+    trips.setPayload(120);
+    trips.start('1');
+    trips.accept('1');
+    trips.openFile('bad', 'bad', { vehicle: { id: 9, name: '' }, payloadKg: 5 });
+    trips.start('2');
+    expect(trips.refuse('2')).toEqual({ regrade: false });
+    expect(trips.start('3')).toMatchObject({ csvText: 'A', vehicleId: 7, payloadKg: 120 });
+  });
 });
