@@ -234,6 +234,19 @@ describe('checkSlope with terrain', () => {
     expect(shownError(trip, result)).toBeLessThan(1);
   });
 
+  it.each([1500, 2500, 4000, 5500, 7000, 8500, 9500, 10_500])(
+    'trusts a correct motorway trip over a viaduct at %d m',
+    (startM) => {
+      // 600 m long and up to 35 m above the valley
+      const valley = (d: number): number =>
+        d > startM && d < startM + 600 ? 35 * Math.sin((Math.PI * (d - startM)) / 600) : 0;
+      const trip = makeTrip({ lengthM: 12_000 });
+      const result = check(trip, (d) => hills(d) - valley(d));
+      expect(result.trusted).toBe(true);
+      expect(shownError(trip, result)).toBeLessThan(1);
+    },
+  );
+
   it('compares nothing inside a tunnel', () => {
     // The terrain over the tunnel is a mountain
     const trip = makeTrip({ shiftAt: () => 14, tunnel: [2000, 3000] });

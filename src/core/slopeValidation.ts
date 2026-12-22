@@ -51,6 +51,10 @@ const MAX_HELD_OUT_BLOCKS = 60;
 /** After the correction, no stretch this long may be this far from the terrain in its median. */
 const LOCAL_STRETCH_M = 400;
 const MAX_LOCAL_ERROR_PCT = 5;
+/** An error the other way this long, this near and this large shows a bridge or a cutting. */
+const OPPOSITE_STRETCH_M = 200;
+const OPPOSITE_WITHIN_M = 800;
+const MIN_OPPOSITE_SHARE = 0.6;
 /** A recorded slope stays as it is when its shift is under 1 point or lost in the scatter. */
 const MIN_SHIFT_PCT = 1;
 const MAX_UNCERTAIN_SHIFT_PCT = 3;
@@ -507,9 +511,25 @@ function worstLocalError(differences: readonly Difference[], shifts: readonly nu
   const size = LOCAL_STRETCH_M / ROUTE_STEP_M;
   let worst = 0;
   for (let k = 0; k + size <= left.length; k++) {
-    worst = Math.max(worst, Math.abs(median(left.slice(k, k + size))));
+    const off = median(left.slice(k, k + size));
+    if (Math.abs(off) > MAX_LOCAL_ERROR_PCT && isUndoneNearby(left, k, k + size, off)) continue;
+    worst = Math.max(worst, Math.abs(off));
   }
   return worst;
+}
+
+/**
+ * Under a bridge or over a cutting the terrain goes down and up again, so an error is followed or
+ * preceded by one the other way. A board that moved leaves an error to one side only.
+ */
+function isUndoneNearby(left: readonly number[], from: number, to: number, off: number): boolean {
+  const size = OPPOSITE_STRETCH_M / ROUTE_STEP_M;
+  const reach = OPPOSITE_WITHIN_M / ROUTE_STEP_M;
+  for (let k = Math.max(0, from - reach); k + size <= Math.min(left.length, to + reach); k++) {
+    const other = median(left.slice(k, k + size));
+    if (other * off < 0 && Math.abs(other) >= MIN_OPPOSITE_SHARE * Math.abs(off)) return true;
+  }
+  return false;
 }
 
 /** Some tiles hold one height throughout, such as zero, where there is no survey. */
