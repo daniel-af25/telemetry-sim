@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest';
 import type { CalibrationMode } from '../../src/core/calibration.ts';
 import { runTelemetryPipeline } from '../../src/core/pipeline.ts';
 import { processCsvToTrack } from '../../src/workers/telemetry.worker.ts';
-import { knownDefect, labsisCsv, type LabsisRow } from './helpers.ts';
+import { BASE_MS, knownDefect, labsisCsv, type LabsisRow } from './helpers.ts';
 
 const MODES: readonly CalibrationMode[] = ['use_csv_compensated', 'recalibrate_raw'];
 const HARD_BRAKING: LabsisRow = { accel_y_raw_g: -0.8, accel_lon_comp_g: -0.8 };
@@ -67,7 +67,7 @@ describe('A-15 incident time and clustering', () => {
   const brakingAt = (...indexes: number[]) =>
     runTelemetryPipeline(labsisCsv(200, (i) => (indexes.includes(i) ? HARD_BRAKING : {}))).incidents;
 
-  knownDefect('keeps the fraction of a second in the event time', () => {
+  it('keeps the fraction of a second in the event time', () => {
     expect(brakingAt(102)[0]!.elapsedSec).toBeCloseTo(20.4, 3);
   });
 
@@ -75,8 +75,33 @@ describe('A-15 incident time and clustering', () => {
     expect(brakingAt(50, 54)).toHaveLength(1);
   });
 
-  knownDefect('separates two events 1.2 s apart', () => {
+  it('separates two events 1.2 s apart', () => {
     expect(brakingAt(50, 56)).toHaveLength(2);
+  });
+
+  it('merges two events exactly 1.0 s apart, whatever the floating-point error', () => {
+    expect(brakingAt(50, 55)).toHaveLength(1);
+    // 1.6 s - 0.6 s is 1.0000000000000002
+    expect(brakingAt(3, 8)).toHaveLength(1);
+  });
+
+  it('measures the window from the last event of the cluster', () => {
+    expect(brakingAt(50, 55, 60)).toHaveLength(1);
+  });
+
+  it('rounds only the label', () => {
+    const incident = brakingAt(103)[0]!;
+    expect(incident.elapsedSec).toBeCloseTo(20.6, 6);
+    expect(incident.timeStr).toBe('+00:21');
+  });
+
+  it('closes a cluster at a recording gap and keeps the exact times on both sides', () => {
+    const csv = labsisCsv(100, (i) => ({
+      timestamp_ms: BASE_MS + i * 200 + (i > 50 ? 5000 : 0),
+      ...(i === 50 || i === 51 ? HARD_BRAKING : {}),
+    }));
+    const times = runTelemetryPipeline(csv).incidents.map((inc) => inc.elapsedSec);
+    expect(times.sort((a, b) => a - b)).toEqual([10, 15.2]);
   });
 });
 

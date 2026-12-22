@@ -24,6 +24,8 @@ const GRAVITY_MS2 = 9.80665;
 const RAD_TO_DEG = 180 / Math.PI;
 
 export const DEBOUNCE_WINDOW_S = 1.0;
+/** Two events exactly one window apart can differ by a floating-point error more than that. */
+const TIME_EPSILON_S = 1e-6;
 export const MIN_SUFFICIENT_SAMPLES = 1500;
 export const MIN_SUFFICIENT_MOVING_SEC = 120;
 export const MIN_MOVING_DATA_S = MIN_SUFFICIENT_MOVING_SEC;
@@ -129,8 +131,7 @@ export function clusterDebouncedIncidents<T extends IncidentCandidate & { timest
   for (let i = 1; i < events.length; i++) {
     const current = events[i];
     if (!current) continue;
-    const dt = current.timestamp - prev.timestamp;
-    if (dt > windowS) {
+    if (startsNewCluster(prev.timestamp, current.timestamp, windowS)) {
       result.push(selectDebouncedIncident(cluster));
       cluster = [current];
     } else {
@@ -146,7 +147,8 @@ export function clusterDebouncedIncidents<T extends IncidentCandidate & { timest
 /**
  * Detects and classifies all 7 incident categories (`braking`, `acceleration`,
  * `lateral`, `combined_brake`, `combined_traction`, `bump`, `slip`) with
- * gap-safe 1.0 s accumulated cooldown debouncing and descending severity sort.
+ * gap-safe 1.0 s debouncing (measured from the last event of the cluster) and
+ * descending severity sort.
  */
 export function detectIncidents(
   samples: readonly ScoredSample[],
@@ -154,7 +156,7 @@ export function detectIncidents(
 ): Incident[] {
   const allIncidents: Incident[] = [];
   let activeCluster: Incident | null = null;
-  let clusterCooldownSec = 0;
+  let lastEventSec = 0;
 
   const firstMs = samples[0]?.timestampMs ?? Number.NaN;
 
@@ -162,13 +164,10 @@ export function detectIncidents(
     const p = samples[i];
     if (!p) continue;
 
-    const dt = p.dtSec > 0 ? p.dtSec : 0.2;
-
     // Close any open cluster immediately across temporal gaps (dt > 1.0 s)
     if (p.isGap && activeCluster) {
       allIncidents.push(activeCluster);
       activeCluster = null;
-      clusterCooldownSec = 0;
     }
 
     const speedKmh = p.speedMs * 3.6;
@@ -191,8 +190,6 @@ export function detectIncidents(
     const slipEval = evaluateIncidentSlip(p.ay, p.speedEstimated ? 0 : p.speedMs, p.omegaZ);
 
     if (speedKmh > 5.0 && (kammIndex > 1.0 || isHarshBump || slipEval.isSlip)) {
-      clusterCooldownSec = DEBOUNCE_WINDOW_S;
-
       let elapsedSec = 0;
       if (
         Number.isFinite(firstMs) &&
@@ -200,13 +197,21 @@ export function detectIncidents(
         Number.isFinite(p.timestampMs) &&
         p.timestampMs >= firstMs
       ) {
-        elapsedSec = Math.round((p.timestampMs - firstMs) / 1000);
+        elapsedSec = (p.timestampMs - firstMs) / 1000;
       } else if (Number.isFinite(p.elapsedSec)) {
-        elapsedSec = Math.round(p.elapsedSec);
+        elapsedSec = p.elapsedSec;
       }
 
-      const mins = String(Math.floor(elapsedSec / 60)).padStart(2, '0');
-      const secs = String(elapsedSec % 60).padStart(2, '0');
+      if (activeCluster && startsNewCluster(lastEventSec, elapsedSec, DEBOUNCE_WINDOW_S)) {
+        allIncidents.push(activeCluster);
+        activeCluster = null;
+      }
+      lastEventSec = elapsedSec;
+
+      // Only the label is rounded: replay, export and map use the exact time
+      const labelSec = Math.round(elapsedSec);
+      const mins = String(Math.floor(labelSec / 60)).padStart(2, '0');
+      const secs = String(labelSec % 60).padStart(2, '0');
       const timeStr = `+${mins}:${secs}`;
       const timestamp = p.timestamp ?? p.elapsedSec;
 
@@ -305,13 +310,6 @@ export function detectIncidents(
 
       if (candidate && isMoreSevere(candidate, activeCluster)) {
         activeCluster = candidate;
-      }
-    } else if (activeCluster) {
-      clusterCooldownSec -= dt;
-      if (clusterCooldownSec <= 0) {
-        allIncidents.push(activeCluster);
-        activeCluster = null;
-        clusterCooldownSec = 0;
       }
     }
   }
@@ -487,6 +485,11 @@ export function hasSufficientTelemetry(
  */
 export function hasMinimumMovingData(movingDurationS: number): boolean {
   return movingDurationS >= MIN_SUFFICIENT_MOVING_SEC;
+}
+
+/** An event joins a cluster when it starts at most `windowS` after the cluster's last event. */
+function startsNewCluster(lastEventSec: number, eventSec: number, windowS: number): boolean {
+  return eventSec - lastEventSec > windowS + TIME_EPSILON_S;
 }
 
 function kammPoints(excess: number): number {
