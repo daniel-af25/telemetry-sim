@@ -241,7 +241,7 @@ describe('ghost look', () => {
     expect(hasModel(ghost)).toBe(true);
     for (const material of materialsOf(ghost)) {
       expect(material.transparent).toBe(true);
-      expect(material.opacity).toBeLessThan(0.6);
+      expect(material.opacity).toBeLessThan(0.9);
     }
     expect(materialsOf(main)).toContain(shared);
     expect(materialsOf(ghost)).not.toContain(shared);

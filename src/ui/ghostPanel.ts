@@ -56,13 +56,21 @@ export function profileShareAt({ distM, mainSec }: GhostProfile, sec: number): n
   );
 }
 
-/** The same scale up and down, so that the middle is always "side by side". */
-export function profileRangeSec({ timeSec, movingTimeSec }: GhostProfile): number {
-  let range = 1;
+/** How far the chart goes above and below "side by side". Both sides always have some room. */
+export function profileRangeSec({ timeSec, movingTimeSec }: GhostProfile): {
+  up: number;
+  down: number;
+} {
+  let up = 0;
+  let down = 0;
   for (const values of [timeSec, movingTimeSec]) {
-    for (const value of values) range = Math.max(range, Math.abs(value));
+    for (const value of values) {
+      up = Math.max(up, value);
+      down = Math.max(down, -value);
+    }
   }
-  return range;
+  const least = Math.max(1, up, down) / 3;
+  return { up: Math.max(up, least), down: Math.max(down, least) };
 }
 
 function el<K extends keyof HTMLElementTagNameMap>(
@@ -91,15 +99,16 @@ function drawChart(canvas: HTMLCanvasElement, width: number, profile: GhostProfi
   const { distM, timeSec, movingTimeSec, starts } = profile;
   const total = distM[distM.length - 1] ?? 0;
   if (total <= 0) return;
-  const middle = CHART_HEIGHT / 2;
-  const scaleY = (middle - CHART_PAD_Y) / profileRangeSec(profile);
+  const range = profileRangeSec(profile);
+  const scaleY = (CHART_HEIGHT - 2 * CHART_PAD_Y) / (range.up + range.down);
+  const zeroY = CHART_PAD_Y + range.up * scaleY;
   const xOf = (i: number): number => ((distM[i] ?? 0) / total) * width;
 
   ctx.lineWidth = 1;
   ctx.strokeStyle = 'rgba(148, 163, 184, 0.45)';
   ctx.beginPath();
-  ctx.moveTo(0, middle);
-  ctx.lineTo(width, middle);
+  ctx.moveTo(0, zeroY);
+  ctx.lineTo(width, zeroY);
   // The comparison starts again at zero here
   for (const start of starts.slice(1)) {
     ctx.moveTo(xOf(start), 0);
@@ -111,7 +120,7 @@ function drawChart(canvas: HTMLCanvasElement, width: number, profile: GhostProfi
     ctx.beginPath();
     values.forEach((value, i) => {
       // The ghost ahead is up
-      const y = middle - value * scaleY;
+      const y = zeroY - value * scaleY;
       if (starts.includes(i)) ctx.moveTo(xOf(i), y);
       else ctx.lineTo(xOf(i), y);
     });
@@ -302,9 +311,9 @@ export function createGhostPanel(callbacks: GhostPanelCallbacks): GhostPanel {
       `${describeSharedRoad(next.sharedDistM, next.profile.starts.length)}: ` +
       `${describeTotal(next.totalTimeSec)}; sem paragens, ` +
       `${describeTotal(next.totalMovingTimeSec)}. As notas são das viagens completas.`;
-    const range = formatSeconds(profileRangeSec(next.profile));
-    upLabel.textContent = `▲ fantasma à frente (${range})`;
-    downLabel.textContent = `▼ fantasma atrás (${range})`;
+    const range = profileRangeSec(next.profile);
+    upLabel.textContent = `▲ fantasma à frente (${formatSeconds(range.up)})`;
+    downLabel.textContent = `▼ fantasma atrás (${formatSeconds(range.down)})`;
     redraw();
   }
 

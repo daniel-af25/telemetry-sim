@@ -2178,6 +2178,31 @@ body,
 /* -------------------------------------------------------------------------
    Ghost: section of the side panel and row of the HUD
    ------------------------------------------------------------------------- */
+/* With the extra row the HUD can be too tall for a small window: its deck scrolls, below the top bar */
+.hud-shell:has(.ghost-row:not(.is-hidden)) {
+  max-height: calc(100vh - 78px - 72px);
+}
+
+.hud-shell:has(.ghost-row:not(.is-hidden)) .hud-deck {
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.3) transparent;
+}
+
+.hud-toggle,
+.ghost-row {
+  flex-shrink: 0;
+}
+
+.ghost-section .preset-row {
+  display: flex;
+}
+
+.ghost-section .preset-btn {
+  flex: 1;
+}
+
 .ghost-section .preset-btn:disabled {
   opacity: 0.4;
   cursor: not-allowed;
@@ -2312,4 +2337,12 @@ body,
 .ghost-chart__pointed {
   margin-left: auto;
   color: var(--text-primary);
+}
+
+/* Between two open side panels the readout goes above the chart */
+@container (max-width: 639px) {
+  .ghost-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
 }

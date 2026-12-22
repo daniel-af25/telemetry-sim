@@ -87,7 +87,7 @@ export interface VehicleRig {
 }
 
 const GHOST_COLOR = new THREE.Color(0xa855f7);
-const GHOST_OPACITY = 0.45;
+const GHOST_OPACITY = 0.6;
 
 /**
  * Makes a car translucent and violet, with copies of its materials: the originals may be shared with
@@ -105,8 +105,10 @@ export function applyGhostLook(car: THREE.Object3D): () => void {
       copy.polygonOffset = true;
       copy.polygonOffsetFactor = 2;
       copy.polygonOffsetUnits = 8;
-      const { color } = copy as THREE.MeshStandardMaterial;
+      const { color, emissive } = copy as THREE.MeshStandardMaterial;
       if (color instanceof THREE.Color) color.lerp(GHOST_COLOR, 0.8);
+      // Dark parts would disappear on the dark map
+      if (emissive instanceof THREE.Color) emissive.copy(GHOST_COLOR).multiplyScalar(0.45);
       copies.set(material, copy);
     }
     return copy;

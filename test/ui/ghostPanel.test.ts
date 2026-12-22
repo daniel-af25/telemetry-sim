@@ -104,7 +104,9 @@ describe('chart positions', () => {
     expect(profileShareAt(profile, 60)).toBe(1);
   });
 
-  it('has the same scale up and down', () => {
-    expect(profileRangeSec(profile)).toBe(6);
+  it('fits both lines, and leaves room on the side without values', () => {
+    expect(profileRangeSec(profile)).toEqual({ up: 2, down: 6 });
+    const ahead = { ...profile, timeSec: profile.movingTimeSec.map(Math.abs) };
+    expect(profileRangeSec({ ...ahead, movingTimeSec: ahead.timeSec })).toEqual({ up: 6, down: 2 });
   });
 });
