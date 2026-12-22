@@ -38,6 +38,7 @@ https://github.com/user-attachments/assets/06fbfd61-6547-4625-a162-fbc65d86253c
 | **60 FPS HiDPI Telemetry HUD** | Collapsible bottom deck featuring a **Dual Asymmetric G-G Diagram** (dashed safety envelope + physical `μ` circle + 2.0 s trail + edge clamp), **4-wheel `Fz` load bars** (`kN`, `%` grip, `LIFT!` alert), **5 Driving Skill Pillars** (with data sufficiency guard), live KPIs, and dynamic **extra-channel sparklines**. |
 | **Live Engineering Lab (`Lab 2D/3D`)** | Full-viewport 60 FPS engineering mode toggled from the top bar — switches live between a **2D Top-Down Lab** (Canvas HiDPI scaled car, tire force vectors, grip discs, yaw-moment arc, clickable time-series scrub, mini ENU map, G-G, `Fz` bars, input bars) and a **3D Isometric/Perspective Lab** (Three.js true orthographic isometric default, `coolwarm` suspension struts, spinning wheels, orbit/zoom, Chase lock, and HUD). |
 | **Ghost Car** | A second trip on the same road, as a translucent car with its own model, with the time and speed difference at each place, a clickable chart along the shared road and both grades (see [Ghost Car](#ghost-car)). |
+| **Saved Trips** | Trips are saved in the browser when you ask, and open again without the CSV, as the main trip or as the ghost (see [Saved Trips](#saved-trips)). |
 | **Video Export** | Native 30 FPS **WebM video recorder** with embedded telemetry HUD watermark. |
 
 ---
@@ -86,8 +87,20 @@ Grades compare drivers and cars, so the values of two cars are never mixed.
 - **Shared road:** the trips are compared where their paths stay within 25 m of each other in the same direction, for at least 200 m. A trip without such a stretch is refused. Crossings, detours, repeated laps, tunnels and recording gaps of up to one minute are handled; after a detour or a longer gap a new stretch starts, again from zero. Each part of a trip is compared once, so one lap against three compares one lap.
 - **Differences:** both are taken at the same place. The time counts from the start of the stretch, with and without the time spent standing still (below 2 km/h). When both cars waited within 20 m of each other, for example at a traffic light, the waits are compared with each other.
 - **Ghost car:** it is where the second trip was after the same time since the stretch began. Outside the shared road it is hidden, and the HUD says *sem troço comum*.
-- **Grades:** both trips are graded with the same mode, grip, calibration and scoring version, each with the car and payload of its own CSV. Changing the car or payload changes only the main trip. The grades are for the whole trips, not only the shared road.
+- **Grades:** both trips are graded with the same mode, grip, calibration and scoring version, each with the car and payload of its own CSV, or those it was [saved](#saved-trips) with. Changing the car or payload changes only the main trip. The grades are for the whole trips, not only the shared road.
 - **Accuracy:** without GPS errors the time difference is exact to about 0.02 s. A GPS error of 4 m per axis in both trips typically adds 0.4 s at 50 km/h, and up to about 1.5 s for a moment. It cannot be removed, so small differences mean little. This was measured with synthetic trips; there are no real trips on the same road yet.
+
+---
+
+## Saved Trips
+
+**Guardar esta viagem** in the side panel saves the main trip in this browser. The list opens it again as the main trip or as the ghost, renames it, or deletes it after a confirmation.
+
+- **What is saved:** the original CSV, compressed (about 280 KB for a trip of 18 minutes), the name, and the car and payload you chose. Results are not saved: a trip that is opened again is graded again, by the current scoring version.
+- **The list is a preview:** it shows the date, duration, distance, car and grade from when the trip was saved, with the scoring version and any mode, grip or calibration that was not the usual one. Those three belong to the app, not to the trip, so opening a trip keeps the current ones.
+- **One entry per file:** saving the same content again, also under another file name, updates the car, payload and preview, and keeps the name.
+- **Privacy:** the trips stay on this computer. They contain the route and the driver's name. Clearing the browser data deletes them, and so does closing a private window. A browser that runs out of space may also remove them, so keep the CSV files.
+- **Limits:** saving needs IndexedDB and `CompressionStream`, and a page on `https` or `localhost`. Without them everything else works. A damaged entry, or one from a newer version of the app, is listed as such and can be deleted.
 
 ---
 
@@ -236,6 +249,7 @@ src/
 ├── state/
 │   ├── appStore.ts              # Lightweight typed pub/sub store for cold UI/session state
 │   ├── tripRequests.ts          # Which trip and ghost are shown, which file is pending and which answer counts
+│   ├── sessionStorage.ts        # Trips saved in the browser: IndexedDB, compression, format checks
 │   └── playbackClock.ts         # Single master 60 FPS requestAnimationFrame clock (0.25x..4x)
 ├── ui/
 │   ├── sanitize.ts              # XSS-safe escapeHtml() for CSV/catalog metadata
@@ -255,6 +269,9 @@ src/
 │   ├── ghostPanel.ts            # Ghost section, HUD row and clickable difference chart
 │   ├── ghostLabels.ts           # The comparison in words
 │   ├── ghostRoute.ts            # Route of the ghost on the map
+│   ├── savedTrips.ts            # Saves the trip on screen and opens saved ones
+│   ├── savedTripLabels.ts       # A saved trip in words
+│   ├── sessionsPanel.ts         # Saved trips section of the side panel
 │   ├── vehicleSources.ts        # Where each vehicle value came from, for the side panel
 │   ├── gradeLabel.ts            # Scoring version and provisional mark shown next to a grade
 │   └── controlsBar.ts           # Top HUD bar, re-grading panel, 25k autocomplete, timeline & 3D legend
@@ -291,4 +308,5 @@ All modules downstream of `src/core/calibration.ts` operate strictly in SI (`m`,
 - [x] **Phase 5:** 60 FPS HiDPI Telemetry HUD (Dual Asymmetric G-G, 4-wheel `Fz` bars, 5 Pillars, dynamic extra-channel sparklines) with XSS hardening.
 - [x] **Phase 6 (Core):** Live 60 FPS **Engineering Lab (`Lab 2D/3D`)**.
 - [x] **Phase 6.3:** Ghost car: a second trip on the same road, with its time and speed difference.
+- [x] **Phase 8.3:** Trips saved in the browser.
 - [x] **Phase 4.5:** Real 3D car models (`.glb`) by car and body style, with the simple car as fallback.

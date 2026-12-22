@@ -139,4 +139,29 @@ describe('trip requests', () => {
       payloadKg: null,
     });
   });
+
+  it('a saved trip brings its car and payload, or none, whatever was set before', () => {
+    const car = { id: 9, name: 'Car 9' };
+    // Chosen before the first trip: a file takes it, a saved trip does not
+    trips.selectVehicle(7);
+    trips.openFile('A', 'a', { vehicle: null, payloadKg: null });
+    expect(trips.start('a')).toMatchObject({ vehicleId: undefined, payloadKg: null });
+    expect(trips.accept('a')?.newTrip?.vehicleDropped).toBe(true);
+
+    trips.openFile('B', 'b', { vehicle: car, payloadKg: 0 });
+    expect(trips.start('b')).toMatchObject({ vehicleId: 9, payloadKg: 0 });
+    expect(trips.accept('b')).toMatchObject({ csvText: 'B', vehicle: car, payloadKg: 0 });
+  });
+
+  it('a saved trip that is refused gives the car and payload back', () => {
+    loadTrip('A');
+    trips.selectVehicle(7);
+    trips.setPayload(120);
+    trips.start('1');
+    trips.accept('1');
+    trips.openFile('bad', 'bad', { vehicle: { id: 9, name: '' }, payloadKg: 5 });
+    trips.start('2');
+    expect(trips.refuse('2')).toEqual({ regrade: false });
+    expect(trips.start('3')).toMatchObject({ csvText: 'A', vehicleId: 7, payloadKg: 120 });
+  });
 });

@@ -2176,6 +2176,59 @@ body,
 }
 
 /* -------------------------------------------------------------------------
+   Saved trips
+   ------------------------------------------------------------------------- */
+.sessions-list {
+  margin: 0;
+  padding: 0;
+  max-height: 300px;
+  flex-shrink: 0;
+  overflow-y: auto;
+  list-style: none;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.3) transparent;
+}
+
+.sessions-item {
+  padding: 8px 2px;
+  border-top: 1px solid rgba(148, 163, 184, 0.12);
+}
+
+.sessions-item__name {
+  font-size: 12px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.sessions-item__form {
+  margin-top: 6px;
+  font-size: 11px;
+}
+
+.sessions-item .preset-row {
+  display: flex;
+  margin-top: 6px;
+}
+
+.sessions-item .preset-btn {
+  flex: 1 1 auto;
+}
+
+.sessions-section .preset-btn {
+  flex-shrink: 0;
+}
+
+.sessions-section .preset-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.sessions-danger {
+  border-color: rgba(244, 63, 94, 0.6);
+  color: #fecdd3;
+}
+
+/* -------------------------------------------------------------------------
    Ghost: section of the side panel and row of the HUD
    ------------------------------------------------------------------------- */
 /* With the extra row the HUD can be too tall for a small window: its deck scrolls, below the top bar */
