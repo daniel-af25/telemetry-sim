@@ -24,7 +24,7 @@ function categoriesForShock(shock: LabsisRow, calibrationMode: CalibrationMode):
 // trips agree. Pitch is the gyro X axis (ISO omegaY = -gyro_x), roll is gyro Y (ISO omegaX = +gyro_y).
 describe('A-03 bumps are detected from the CSV with the correct gyro axis', () => {
   for (const mode of MODES) {
-    knownDefect(`detects a 2 g shock with 25 °/s of pitch (${mode})`, () => {
+    it(`detects a 2 g shock with 25 °/s of pitch (${mode})`, () => {
       expect(categoriesForShock({ gyro_x_dps: 25 }, mode)).toEqual(['bump']);
     });
 
@@ -32,13 +32,34 @@ describe('A-03 bumps are detected from the CSV with the correct gyro axis', () =
       expect(categoriesForShock({ gyro_y_dps: 25 }, mode)).not.toContain('bump');
     });
 
-    knownDefect(`carries pitch and roll rates across the calibration boundary (${mode})`, () => {
+    it(`carries pitch and roll rates across the calibration boundary (${mode})`, () => {
       const csv = labsisCsv(60, (i) => (i === 40 ? { gyro_x_dps: 25, gyro_y_dps: 10 } : {}));
       const sample = runTelemetryPipeline(csv, { calibrationMode: mode }).samplesIso[40]!;
       expect(sample.omegaY).toBeCloseTo((-25 * Math.PI) / 180, 3);
       expect(sample.omegaX).toBeCloseTo((10 * Math.PI) / 180, 3);
     });
+
+    it(`leaves a blank gyro cell unknown, never zero (${mode})`, () => {
+      const csv = labsisCsv(60, (i) => (i === 40 ? { gyro_x_dps: '', gyro_y_dps: '' } : {}));
+      const sample = runTelemetryPipeline(csv, { calibrationMode: mode }).samplesIso[40]!;
+      expect(sample.omegaY).toBeUndefined();
+      expect(sample.omegaX).toBeUndefined();
+    });
   }
+
+  it('subtracts the gyro X and Y bias of a stationary tare', () => {
+    const csv = labsisCsv(60, (i) => ({
+      speed_kmh: i < 20 ? 0 : 50,
+      gyro_x_dps: i === 40 ? 27 : 2,
+      gyro_y_dps: i === 40 ? 9 : -1,
+    }));
+    const result = runTelemetryPipeline(csv, { calibrationMode: 'recalibrate_raw' });
+    expect(result.calibrationStats.method).toBe('stationary_tare');
+    expect(result.samplesIso[40]!.omegaY).toBeCloseTo((-25 * Math.PI) / 180, 6);
+    expect(result.samplesIso[40]!.omegaX).toBeCloseTo((10 * Math.PI) / 180, 6);
+    expect(result.samplesIso[30]!.omegaY).toBeCloseTo(0, 6);
+    expect(result.samplesIso[30]!.omegaX).toBeCloseTo(0, 6);
+  });
 });
 
 describe('A-15 incident time and clustering', () => {
