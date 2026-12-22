@@ -59,8 +59,12 @@ const VEHICLE_DOT_LAYER_ID = 'telemetry-vehicle-dot';
 const VEHICLE_ARROW_LAYER_ID = 'telemetry-vehicle-arrow';
 const VEHICLE_ARROW_IMAGE_ID = 'telemetry-vehicle-chevron';
 
-/** An online map must send its style in this time, and then its first tile. */
-const MAP_ANSWER_TIMEOUT_MS = 5000;
+/** Without a tile of the online map after this time, the user is told that it is slow. */
+const MAP_SLOW_MS = 5000;
+/** An online map without a tile is given up when nothing has arrived for this long... */
+const MAP_SILENCE_MS = 20_000;
+/** ...or this long after one of its tiles failed. */
+const MAP_FAILED_MS = 5000;
 const RIBBON_BINS = 24;
 
 export interface RibbonMetricMeta {
@@ -528,16 +532,16 @@ function createVehicleChevronImage(): ImageData | null {
   return ctx.getImageData(0, 0, size, size);
 }
 
+/** `offline`: an online map did not answer, and the offline one took its place. */
+export type MapStatus = 'ok' | 'slow' | 'offline';
+
 export interface MapViewOptions {
   initial3D?: boolean;
   initialBasemap?: BasemapMode;
   externalCameraControl?: boolean;
   onStyleLoad?: (map: maplibregl.Map) => void;
-  /**
-   * `true` when an online map does not answer and the offline one takes its place, `false` once the
-   * user chooses a map. Never called during creation: `getBasemap()` tells which map it starts with.
-   */
-  onOfflineFallback?: (isOffline: boolean) => void;
+  /** Never called during creation: `getBasemap()` tells which map it starts with. */
+  onStatusChange?: (status: MapStatus) => void;
 }
 
 export interface MapViewController {
@@ -577,8 +581,10 @@ export function createMapView(
   let basemapMode: BasemapMode = startsOffline ? 'offline' : (options.initialBasemap ?? 'dark');
   let cameraMode: CameraMode = 'chase';
   let styleLoaded = false;
-  /** Runs while an online map still has to answer. */
-  let watchdog: ReturnType<typeof setTimeout> | null = null;
+  /** Both run until the first tile of an online map. */
+  let giveUpTimer: ReturnType<typeof setTimeout> | null = null;
+  let slowTimer: ReturnType<typeof setTimeout> | null = null;
+  let baseTileFailed = false;
   /** Sources of the online map itself, without the terrain, buildings and trip drawn on it. */
   let baseSourceIds: ReadonlySet<string> = new Set();
   let lastRibbonData: TelemetryRibbonGeoJson | null = null;
@@ -625,39 +631,44 @@ export function createMapView(
   );
   map.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-right');
 
-  function clearWatchdog(): void {
-    if (watchdog !== null) {
-      clearTimeout(watchdog);
-      watchdog = null;
-    }
+  function stopWaiting(): void {
+    if (giveUpTimer !== null) clearTimeout(giveUpTimer);
+    if (slowTimer !== null) clearTimeout(slowTimer);
+    giveUpTimer = null;
+    slowTimer = null;
   }
 
   function triggerOfflineFallback(): void {
-    clearWatchdog();
+    stopWaiting();
     if (basemapMode === 'offline') return;
 
     styleLoaded = false;
     basemapMode = 'offline';
-    options.onOfflineFallback?.(true);
+    options.onStatusChange?.('offline');
     map.setStyle(OFFLINE_DARK_STYLE);
   }
 
-  function armWatchdog(): void {
-    clearWatchdog();
-    if (basemapMode === 'offline') return;
-    watchdog = setTimeout(() => {
-      // A tab in the background draws nothing, so it asks for no tiles either
-      if (document.hidden) armWatchdog();
-      else triggerOfflineFallback();
-    }, MAP_ANSWER_TIMEOUT_MS);
+  function giveUpAfter(delayMs: number): void {
+    if (giveUpTimer !== null) clearTimeout(giveUpTimer);
+    giveUpTimer = setTimeout(triggerOfflineFallback, delayMs);
   }
 
+  function waitForMap(): void {
+    stopWaiting();
+    baseTileFailed = false;
+    // A tab in the background draws nothing, so it asks for no tiles either
+    if (basemapMode === 'offline' || document.hidden) return;
+    slowTimer = setTimeout(() => options.onStatusChange?.('slow'), MAP_SLOW_MS);
+    giveUpAfter(MAP_SILENCE_MS);
+  }
+
+  let isMapProven = false;
   const onVisibilityChange = () => {
-    if (watchdog !== null) armWatchdog();
+    if (!isMapProven) waitForMap();
   };
   document.addEventListener('visibilitychange', onVisibilityChange);
 
-  armWatchdog();
+  waitForMap();
 
   function setLayerVisibilitySafe(layerId: string, visible: boolean): void {
     try {
@@ -920,7 +931,7 @@ export function createMapView(
       Object.keys(map.getStyle().sources).filter((id) => id !== BUILDINGS_SOURCE_ID),
     );
     // The style alone proves nothing: the satellite one is part of the app
-    armWatchdog();
+    if (giveUpTimer !== null) giveUpAfter(MAP_SILENCE_MS);
     ensureTelemetryLayers();
     apply3DEnvironment();
     setVehicleMarkerVisible(vehicleMarkerVisible);
@@ -932,12 +943,27 @@ export function createMapView(
   });
 
   map.on('sourcedata', (event) => {
-    if (styleLoaded && event.tile && baseSourceIds.has(event.sourceId)) clearWatchdog();
+    if (isMapProven || !styleLoaded || !event.tile || basemapMode === 'offline') return;
+    if (baseSourceIds.has(event.sourceId)) {
+      isMapProven = true;
+      stopWaiting();
+      options.onStatusChange?.('ok');
+    } else if (giveUpTimer !== null && !baseTileFailed) {
+      // Terrain or buildings arrive: the connection works, however slowly. The trip is no proof.
+      if (map.getSource(event.sourceId)?.type !== 'geojson') giveUpAfter(MAP_SILENCE_MS);
+    }
   });
 
   map.on('error', (event) => {
     console.error('[MapView]', event.error);
-    if (!styleLoaded) {
+    const { sourceId } = event as { sourceId?: string };
+    if (sourceId !== undefined) {
+      const isFirstFailure = giveUpTimer !== null && styleLoaded && !baseTileFailed;
+      if (isFirstFailure && baseSourceIds.has(sourceId)) {
+        baseTileFailed = true;
+        giveUpAfter(MAP_FAILED_MS);
+      }
+    } else if (!styleLoaded) {
       const msg = event.error?.message ?? '';
       if (msg.includes('Failed to fetch') || msg.includes('NetworkError')) {
         triggerOfflineFallback();
@@ -1066,11 +1092,12 @@ export function createMapView(
   }
 
   function setBasemap(mode: BasemapMode): void {
-    options.onOfflineFallback?.(false);
+    options.onStatusChange?.('ok');
     if (mode === basemapMode) return;
     basemapMode = mode;
     styleLoaded = false;
-    armWatchdog();
+    isMapProven = false;
+    waitForMap();
     map.setStyle(getStyleForBasemap(mode));
   }
 
@@ -1090,7 +1117,7 @@ export function createMapView(
   }
 
   function dispose(): void {
-    clearWatchdog();
+    stopWaiting();
     document.removeEventListener('visibilitychange', onVisibilityChange);
     map.remove();
   }

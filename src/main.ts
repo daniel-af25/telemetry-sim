@@ -23,7 +23,7 @@ import { gradeOverlayLine } from './ui/gradeLabel.ts';
 import { createHudCanvas } from './ui/hudCanvas.ts';
 import { createLabOverlay } from './ui/labOverlay.ts';
 import { createMapView, type BasemapMode } from './ui/mapView.ts';
-import { createThreeVehicleLayer } from './ui/threeLayer.ts';
+import { createThreeVehicleLayer, placeCarOnTop } from './ui/threeLayer.ts';
 import { createVehicleRigFactory } from './ui/vehicleRigFactory.ts';
 import {
   createTripVideoRecorder,
@@ -95,19 +95,15 @@ const mapView = createMapView(mapContainer, {
   initialBasemap: 'dark',
   externalCameraControl: true,
   onStyleLoad: (map) => {
-    if (!map.getLayer(threeLayer.layer.id)) {
-      map.addLayer(threeLayer.layer);
-    }
+    placeCarOnTop(map, threeLayer.layer);
     // After the main car, which must be visible through the ghost
-    if (!map.getLayer(ghostLayer.layer.id)) {
-      map.addLayer(ghostLayer.layer);
-    }
+    placeCarOnTop(map, ghostLayer.layer);
     ghostRoute.syncMapLayers();
     blackboxPanel?.syncMapLayers(map);
   },
-  onOfflineFallback: (isOffline) => {
-    controls.setOfflineBadge(isOffline);
-    if (isOffline) controls.setBasemap('offline');
+  onStatusChange: (status) => {
+    controls.setMapStatus(status);
+    if (status === 'offline') controls.setBasemap('offline');
   },
 });
 const ghostRoute = createGhostRoute(mapView.getMap());
@@ -355,7 +351,7 @@ store.subscribe((state) => {
 });
 controls.syncState(store.getState());
 controls.setBasemap(mapView.getBasemap());
-controls.setOfflineBadge(mapView.getBasemap() === 'offline');
+controls.setMapStatus(mapView.getBasemap() === 'offline' ? 'offline' : 'ok');
 
 // 5b. Black Box Incident Replay Panel (0.25x Chase Jump + MapLibre numbered markers)
 blackboxPanel = createBlackboxPanel({

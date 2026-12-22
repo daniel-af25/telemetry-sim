@@ -24,6 +24,7 @@ import {
   getRibbonMetricMeta,
   RDYLGN_R_PALETTE,
   type BasemapMode,
+  type MapStatus,
 } from './mapView.ts';
 import { bindPayloadField, MAX_PAYLOAD_KG } from './payloadField.ts';
 import { escapeHtml } from './sanitize.ts';
@@ -61,6 +62,11 @@ const BASEMAP_OPTIONS: ReadonlyArray<{ value: BasemapMode; label: string }> = [
 const BASEMAP_PRIVACY_NOTE =
   'O CSV fica neste dispositivo. Os mapas online mostram aos fornecedores a zona que está a ver; ' +
   'o mapa Offline não lhes faz pedidos.';
+const MAP_STATUS_NOTES: Record<MapStatus, string> = {
+  ok: '',
+  slow: 'O mapa online está a demorar. O mapa Offline não precisa de rede.',
+  offline: 'Mapas online sem resposta. Escolha um para tentar de novo.',
+};
 const VEHICLE_LIST_ID = 'vehicle-search-list';
 
 export interface ControlsBarCallbacks {
@@ -102,7 +108,7 @@ export interface ControlsBarController {
   setCatalogLoadedCount(count: number): void;
   setCatalogError(message: string): void;
   setLoadedFileName(fileName: string): void;
-  setOfflineBadge(isOffline: boolean): void;
+  setMapStatus(status: MapStatus): void;
   dispose(): void;
 }
 
@@ -154,12 +160,8 @@ export function createControlsBar(
   brandGroup.append(brandTitle, sessionLabel);
 
   // Under the bar, which has no room for it on a small screen
-  const offlineBadge = el(
-    'div',
-    'offline-notice status-pill status-pill--offline is-hidden',
-    'Mapas online sem resposta. Escolha um para tentar de novo.',
-  );
-  offlineBadge.setAttribute('role', 'status');
+  const mapNotice = el('div', 'map-notice status-pill status-pill--offline is-hidden');
+  mapNotice.setAttribute('role', 'status');
 
   const livePills = el('div', 'live-pills');
   const pillSpeed = createTelemetryPill('VEL', '0.0', 'km/h');
@@ -843,7 +845,7 @@ export function createControlsBar(
 
   root.append(
     topBar,
-    offlineBadge,
+    mapNotice,
     sideShell,
     timelineDock,
     forceVectorsLegend,
@@ -1164,8 +1166,9 @@ export function createControlsBar(
     fileBadge.classList.remove('is-hidden');
   }
 
-  function setOfflineBadge(isOffline: boolean): void {
-    offlineBadge.classList.toggle('is-hidden', !isOffline);
+  function setMapStatus(status: MapStatus): void {
+    mapNotice.textContent = MAP_STATUS_NOTES[status];
+    mapNotice.classList.toggle('is-hidden', status === 'ok');
   }
 
   function dispose(): void {
@@ -1195,7 +1198,7 @@ export function createControlsBar(
     setCatalogLoadedCount,
     setCatalogError,
     setLoadedFileName,
-    setOfflineBadge,
+    setMapStatus,
     dispose,
   };
 }

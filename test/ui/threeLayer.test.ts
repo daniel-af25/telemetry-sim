@@ -1,5 +1,5 @@
 /**
- * Camera pitch in 2D and 3D (`src/ui/threeLayer.ts`, issue #47).
+ * Camera pitch in 2D and 3D (issue #47), and the car above every map (`src/ui/threeLayer.ts`).
  *
  * Run:
  *   npx vitest run test/ui/threeLayer.test.ts
@@ -8,7 +8,7 @@ import type * as maplibregl from 'maplibre-gl';
 import { expect, it, vi } from 'vitest';
 import type { SampleFrame } from '../../src/core/interpolator.ts';
 import { resolveVehicleSpecs } from '../../src/core/vehicleSpecs.ts';
-import { createThreeVehicleLayer } from '../../src/ui/threeLayer.ts';
+import { createThreeVehicleLayer, placeCarOnTop } from '../../src/ui/threeLayer.ts';
 
 vi.mock('three', async (importOriginal) => ({
   ...(await importOriginal<typeof import('three')>()),
@@ -51,4 +51,20 @@ it('keeps the chase and top cameras flat in 2D, and tilts chase again in 3D', ()
   three.set3DMode(true);
   three.updateFrame(frame, specs);
   expect(pitches.at(-1)).toBe(62);
+});
+
+it('puts the car above the background of a new map, with the ghost over it', () => {
+  // What a style change leaves: the cars first, below every layer of the new map
+  const order = ['car', 'offline-background', 'telemetry-ribbon-line'];
+  const map = {
+    getLayer: (id: string) => (order.includes(id) ? { id } : undefined),
+    addLayer: ({ id }: { id: string }) => order.push(id),
+    moveLayer: (id: string) => order.push(...order.splice(order.indexOf(id), 1)),
+  } as unknown as maplibregl.Map;
+  const layer = (id: string) => ({ id }) as maplibregl.CustomLayerInterface;
+  for (let i = 0; i < 2; i++) {
+    placeCarOnTop(map, layer('car'));
+    placeCarOnTop(map, layer('ghost'));
+    expect(order).toEqual(['offline-background', 'telemetry-ribbon-line', 'car', 'ghost']);
+  }
 });

@@ -142,6 +142,18 @@ function smoothBearingDeg(currentDeg: number, targetDeg: number, alpha: number):
   return (((currentDeg + delta * alpha) % 360) + 360) % 360;
 }
 
+/**
+ * Puts a car above the layers that the map has now. A style change keeps the car, but below all the
+ * layers of the new map, where a flat background hides it.
+ */
+export function placeCarOnTop(
+  map: Pick<maplibregl.Map, 'getLayer' | 'addLayer' | 'moveLayer'>,
+  layer: maplibregl.CustomLayerInterface,
+): void {
+  if (map.getLayer(layer.id)) map.moveLayer(layer.id);
+  else map.addLayer(layer);
+}
+
 export interface ThreeVehicleLayerOptions {
   id?: string;
   initialSpecs: ResolvedVehicleSpecs;
