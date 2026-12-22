@@ -387,19 +387,16 @@ export type LimitTrack = Pick<
 
 const SHAPE_STEP_M = 5;
 /**
- * Curvature is the turn of the gyro over 20 m (less in tight turns, more in gentle bends), without the offset that the GPS heading shows over
- * 200 m to each side. With 20 m everywhere, measured on a synthetic road with 15 to 150 m corners at 5 Hz (5 m of drifting
- * GPS error, gyro noise of 0.9 °/s and offset of 0.3 °/s), the RMS error of the corner speed was
- * 2.3%, against 2.9% without the offset removed, 6.4% for yaw rate over speed, 16% for the GPS path
+ * Curvature is the turn of the gyro over 20 m (10 m in tight turns), without the offset that the GPS
+ * heading shows over 200 m to each side. With 20 m everywhere, measured on a synthetic road with 15 to
+ * 150 m corners at 5 Hz (5 m of drifting GPS error, gyro noise of 0.9 °/s and offset of 0.3 °/s), the
+ * RMS error of the corner speed was 2.3%, against 2.9% without the offset removed, 6.4% for yaw rate over speed, 16% for the GPS path
  * over 20 m and 25% over 40 m. At 0.2 times the speed it was 4.6, 8.0, 20, 25 and 28%.
  */
 const TURN_HALF_STEPS = 2;
 /** 20 m would flatten a junction turn. Where the road turns this much in them, only 10 m count. */
 const TIGHT_HALF_STEPS = 1;
 const TIGHT_TURN_RAD = [20, 30].map((deg) => (deg * Math.PI) / 180) as [number, number];
-/** In a gentle bend the noise is as large as the turn. With less than this in every 20 m, 60 m count. */
-const GENTLE_HALF_STEPS = 6;
-const GENTLE_TURN_RAD = [3, 5].map((deg) => (deg * Math.PI) / 180) as [number, number];
 const HEADING_HALF_STEPS = 4;
 const OFFSET_HALF_STEPS = 40;
 /** Fewer steps are too short to tell an offset from the error of the GPS. */
@@ -587,19 +584,14 @@ function findCurvature(
     if (Math.abs(near.rad - offset * near.sec) > MAX_DISAGREEMENT_RAD) doubtful[i] = 1;
   }
 
-  // The three windows fade into each other, so that the speed has no step where they change
+  // The two windows fade into each other, so that the speed has no step where they change
   const tight = turnOver(TIGHT_HALF_STEPS);
   const normal = turnOver(TURN_HALF_STEPS);
-  const gentle = turnOver(GENTLE_HALF_STEPS);
   for (let i = 0; i <= last; i++) {
-    let sharpest = 0;
-    for (let k = Math.max(0, i - GENTLE_HALF_STEPS); k <= Math.min(last, i + GENTLE_HALF_STEPS); k++) {
-      sharpest = Math.max(sharpest, Math.abs(normal.rad[k] ?? 0));
-    }
-    const toTight = fade(Math.abs(normal.rad[i] ?? 0), TIGHT_TURN_RAD);
-    const toNormal = fade(sharpest, GENTLE_TURN_RAD);
-    const wide = (gentle.perM[i] ?? 0) * (1 - toNormal) + (normal.perM[i] ?? 0) * toNormal;
-    curvature[i] = wide * (1 - toTight) + (tight.perM[i] ?? 0) * toTight;
+    // At the entry of a roundabout two opposite turns cancel over 20 m, but not over 10 m
+    const turn = Math.max(Math.abs(normal.rad[i] ?? 0), 2 * Math.abs(tight.rad[i] ?? 0));
+    const toTight = fade(turn, TIGHT_TURN_RAD);
+    curvature[i] = (normal.perM[i] ?? 0) * (1 - toTight) + (tight.perM[i] ?? 0) * toTight;
   }
   return { curvature, doubtful };
 }

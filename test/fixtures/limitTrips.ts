@@ -42,6 +42,18 @@ export function roadWithCorners(radii: readonly number[], straightM = 120): Curv
   };
 }
 
+/** Pieces of constant curvature one after the other, without easing. 0 is a straight. */
+export function roadOfPieces(pieces: readonly (readonly [lengthM: number, curvature: number])[]): CurvedRoad {
+  const curvature = pieces.flatMap(([lengthM, k]) =>
+    new Array<number>(Math.round(lengthM / STEP_M)).fill(k),
+  );
+  return {
+    lengthM: curvature.length * STEP_M,
+    curvatureAt: (m) => curvature[Math.max(0, Math.min(curvature.length - 1, Math.floor(m / STEP_M)))]!,
+    corners: [],
+  };
+}
+
 function createNoise(seed: number): () => number {
   let state = seed >>> 0;
   const uniform = (): number => {

@@ -28,7 +28,7 @@ import {
 } from '../src/core/limitSpeed.ts';
 import { resolveVehicleSpecs } from '../src/core/vehicleSpecs.ts';
 import { processCsvToTrack } from '../src/workers/telemetry.worker.ts';
-import { driveRoad, roadWithCorners, type Drive } from './fixtures/limitTrips.ts';
+import { driveRoad, roadOfPieces, roadWithCorners, type Drive } from './fixtures/limitTrips.ts';
 
 const G = 9.80665;
 const DRY: LimitGrip = { surfaceG: 0.95, mode: null };
@@ -331,6 +331,36 @@ describe('the recorded route', () => {
       expect(Math.abs(speed / before - 1)).toBeLessThan(0.12);
       before = speed;
     }
+  });
+
+  /** Errors of the corner speed in one piece of a road, which starts at another place in every run. */
+  function pieceErrors(
+    pieces: readonly (readonly [lengthM: number, curvature: number])[],
+    piece: number,
+    speedMs: number,
+  ): number[] {
+    return Array.from({ length: 20 }, (_, seed) => {
+      const all = [[116 + (seed % 10) / 2, 0] as const, ...pieces, [150, 0] as const];
+      const startM = all.slice(0, piece + 1).reduce((sum, [lengthM]) => sum + lengthM, 0);
+      const [lengthM, curvature] = pieces[piece]!;
+      const { road: found } = simulate(driveRoad(roadOfPieces(all), { ...NOISY, speedMs, seed: seed + 1 }));
+      const inside = [...found.curvature].filter(
+        (_k, i) => found.distM[i]! >= startM && found.distM[i]! <= startM + lengthM,
+      );
+      return Math.sqrt(Math.abs(curvature) / Math.max(...inside.map(Math.abs))) - 1;
+    }).sort((a, b) => a - b);
+  }
+
+  it('does not flatten a short gentle bend', () => {
+    const errors = pieceErrors([[30, 1 / 300]], 0, 10);
+    expect(errors[10]!).toBeLessThan(0.08);
+    expect(errors[19]!).toBeLessThan(0.4);
+  });
+
+  it('does not lose the entry of a roundabout, where opposite turns follow each other', () => {
+    const errors = pieceErrors([[10, -1 / 20], [30, 1 / 20], [10, -1 / 20]], 0, 7);
+    expect(errors[10]!).toBeLessThan(0.2);
+    expect(errors[19]!).toBeLessThan(0.35);
   });
 
   it('marks a corner whose speed is set by a stop nearby, and no other', () => {
