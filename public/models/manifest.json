@@ -1,0 +1,77 @@
+{
+  "fallback": "sedan",
+  "models": [
+    {
+      "id": "hatchback",
+      "file": "vehicles/hatchback.glb",
+      "bodyStyles": ["Hatchback"],
+      "wheelbaseM": 2.65,
+      "trackFrontM": 1.54,
+      "trackRearM": 1.53,
+      "wheelRadiusM": 0.324
+    },
+    {
+      "id": "suv",
+      "file": "vehicles/suv.glb",
+      "bodyStyles": ["SUV (Sports Utility Vehicle)"],
+      "wheelbaseM": 2.78,
+      "trackFrontM": 1.62,
+      "trackRearM": 1.62,
+      "wheelRadiusM": 0.37
+    },
+    {
+      "id": "sedan",
+      "file": "vehicles/sedan.glb",
+      "bodyStyles": [""],
+      "wheelbaseM": 2.82,
+      "trackFrontM": 1.58,
+      "trackRearM": 1.59,
+      "wheelRadiusM": 0.33
+    },
+    {
+      "id": "wagon",
+      "file": "vehicles/wagon.glb",
+      "bodyStyles": ["Wagon (station wagon, estate, combi, touring)"],
+      "wheelbaseM": 2.82,
+      "trackFrontM": 1.58,
+      "trackRearM": 1.59,
+      "wheelRadiusM": 0.33
+    },
+    {
+      "id": "coupe",
+      "file": "vehicles/coupe.glb",
+      "bodyStyles": ["Coupé (two-door)"],
+      "wheelbaseM": 2.62,
+      "trackFrontM": 1.56,
+      "trackRearM": 1.58,
+      "wheelRadiusM": 0.325
+    },
+    {
+      "id": "van",
+      "file": "vehicles/van.glb",
+      "bodyStyles": ["Van"],
+      "wheelbaseM": 3.05,
+      "trackFrontM": 1.66,
+      "trackRearM": 1.66,
+      "wheelRadiusM": 0.355
+    },
+    {
+      "id": "convertible",
+      "file": "vehicles/convertible.glb",
+      "bodyStyles": ["Convertible (spider/spyder, cabrio/cabriolet, drop/open/soft top)"],
+      "wheelbaseM": 2.62,
+      "trackFrontM": 1.56,
+      "trackRearM": 1.58,
+      "wheelRadiusM": 0.32
+    },
+    {
+      "id": "pickup",
+      "file": "vehicles/pickup.glb",
+      "bodyStyles": ["Truck"],
+      "wheelbaseM": 3.05,
+      "trackFrontM": 1.66,
+      "trackRearM": 1.66,
+      "wheelRadiusM": 0.39
+    }
+  ]
+}
