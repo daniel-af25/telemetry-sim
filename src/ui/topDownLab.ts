@@ -361,7 +361,7 @@ export function createTopDownLab(options: TopDownLabOptions): TopDownLabControll
 
   const fzCard = el('div', 'lab-card topdown-lab__fz');
   const fzHeader = el('div', 'lab-card__header');
-  fzHeader.append(el('span', 'lab-card__title', 'CARGA Fz POR RODA (COR = % ADERÊNCIA)'));
+  fzHeader.append(el('span', 'lab-card__title', 'CARGA Fz POR RODA (COR = % ADERÊNCIA EST.)'));
   const fzMeta = el('span', 'lab-card__meta tabular-nums', '— kN');
   fzHeader.append(fzMeta);
   const fzSlot = createCanvasSlot('lab-canvas-wrap');
@@ -760,7 +760,7 @@ export function createTopDownLab(options: TopDownLabOptions): TopDownLabControll
     ctx.fillStyle = '#cbd5e1';
     ctx.font = '700 9.5px ui-monospace, SFMono-Regular, monospace';
     ctx.textAlign = 'center';
-    ctx.fillText('Uso de aderência (%)', bx + barW * 0.5, by - 14);
+    ctx.fillText('Uso de aderência est. (%)', bx + barW * 0.5, by - 14);
     ctx.fillStyle = grad;
     ctx.fillRect(bx, by, barW, barH);
     ctx.fillStyle = '#94a3b8';

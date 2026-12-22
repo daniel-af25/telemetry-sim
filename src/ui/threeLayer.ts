@@ -3,11 +3,11 @@
  * - Uses `render(gl, options)` with `options.defaultProjectionData.mainMatrix` and
  *   `MercatorCoordinate.fromLngLat([lon, lat], elevation)`.
  * - Mandatory `null`/`NaN` guard on `map.queryTerrainElevation()` via `resolveTerrainElevation`.
- * - Camera modes: `chase` (smoothed yaw bearing + 62° pitch), `topdown` (0° pitch, north-up or heading-up),
+ * - Camera modes: `chase` (smoothed yaw bearing + 62° pitch, or 0° in 2D), `topdown` (0° pitch, north-up or heading-up),
  *   and `free` (auto-switches on real user drag/rotate during Chase).
  *
  * Tests:
- *   npx vitest run test/ui/vehicleRig.test.ts
+ *   npx vitest run test/ui/vehicleRig.test.ts test/ui/threeLayer.test.ts
  */
 import * as maplibregl from 'maplibre-gl';
 import * as THREE from 'three';
@@ -142,12 +142,25 @@ function smoothBearingDeg(currentDeg: number, targetDeg: number, alpha: number):
   return (((currentDeg + delta * alpha) % 360) + 360) % 360;
 }
 
+/**
+ * Puts a car above the layers that the map has now. A style change keeps the car, but below all the
+ * layers of the new map, where a flat background hides it.
+ */
+export function placeCarOnTop(
+  map: Pick<maplibregl.Map, 'getLayer' | 'addLayer' | 'moveLayer'>,
+  layer: maplibregl.CustomLayerInterface,
+): void {
+  if (map.getLayer(layer.id)) map.moveLayer(layer.id);
+  else map.addLayer(layer);
+}
+
 export interface ThreeVehicleLayerOptions {
   id?: string;
   initialSpecs: ResolvedVehicleSpecs;
   /** `onModelLoaded` is called when the rig changes what it draws after being created. */
   rigFactory?: (specs: ResolvedVehicleSpecs, onModelLoaded?: () => void) => VehicleRig;
   initialCameraMode?: CameraMode;
+  initial3D?: boolean;
   topDownHeadingUp?: boolean;
   onCameraModeChange?: (mode: CameraMode) => void;
 }
@@ -162,6 +175,8 @@ export interface ThreeVehicleLayerController {
   setSpecs(specs: ResolvedVehicleSpecs): void;
   setCameraMode(mode: CameraMode, topDownHeadingUp?: boolean): void;
   getCameraMode(): CameraMode;
+  /** In 2D every camera looks straight down. */
+  set3DMode(enabled: boolean): void;
   setVisible(visible: boolean): void;
   getLastElevation(): number;
   dispose(): void;
@@ -206,6 +221,7 @@ export function createThreeVehicleLayer(
 
   let cameraMode: CameraMode = options.initialCameraMode ?? 'chase';
   let topDownHeadingUp = options.topDownHeadingUp ?? false;
+  let is3D = options.initial3D ?? true;
   let smoothedBearingDeg: number | null = null;
 
   // Pre-allocated matrices to avoid GC churn inside 60 FPS render()
@@ -366,7 +382,7 @@ export function createThreeVehicleLayer(
         mapRef.jumpTo({
           center: [lon, lat],
           bearing: smoothedBearingDeg,
-          pitch: CHASE_PITCH_DEG,
+          pitch: is3D ? CHASE_PITCH_DEG : 0,
         });
       } else if (cameraMode === 'topdown') {
         mapRef.jumpTo({
@@ -409,7 +425,7 @@ export function createThreeVehicleLayer(
       mapRef.easeTo({
         center: [lon, lat],
         bearing: targetBearing,
-        pitch: CHASE_PITCH_DEG,
+        pitch: is3D ? CHASE_PITCH_DEG : 0,
         duration: 350,
       });
     }
@@ -441,6 +457,9 @@ export function createThreeVehicleLayer(
     setSpecs,
     setCameraMode,
     getCameraMode: () => cameraMode,
+    set3DMode: (enabled) => {
+      is3D = enabled;
+    },
     setVisible,
     getLastElevation: () => lastValidElevation,
     dispose,

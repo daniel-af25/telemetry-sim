@@ -8,11 +8,16 @@ import './style.css';
 import { createInterpolator, type SampleFrame } from './core/interpolator.ts';
 import type { SlopeCheck } from './core/slopeValidation.ts';
 import type { TelemetryTrackSoA } from './core/soa.ts';
-import { resolveVehicleSpecs, type ResolvedVehicleSpecs } from './core/vehicleSpecs.ts';
+import {
+  formatVehicleName,
+  resolveVehicleSpecs,
+  type ResolvedVehicleSpecs,
+} from './core/vehicleSpecs.ts';
 import { createAppStore } from './state/appStore.ts';
 import { createPlaybackClock } from './state/playbackClock.ts';
+import { createBrowserTripStorage } from './state/sessionStorage.ts';
 import { createSlopeChecker } from './state/slopeChecker.ts';
-import { createTripRequests, type AcceptedTrip } from './state/tripRequests.ts';
+import { createTripRequests, type AcceptedTrip, type TripChoices } from './state/tripRequests.ts';
 import {
   createBlackboxPanel,
   type BlackboxPanelController,
@@ -25,8 +30,10 @@ import { gradeOverlayLine } from './ui/gradeLabel.ts';
 import { createHudCanvas } from './ui/hudCanvas.ts';
 import { createLabOverlay } from './ui/labOverlay.ts';
 import { createMapView, type BasemapMode } from './ui/mapView.ts';
+import { createSavedTrips } from './ui/savedTrips.ts';
+import { createSessionsPanel } from './ui/sessionsPanel.ts';
 import { createTerrainHeights, mayRequestTerrain } from './ui/terrainHeights.ts';
-import { createThreeVehicleLayer } from './ui/threeLayer.ts';
+import { createThreeVehicleLayer, placeCarOnTop } from './ui/threeLayer.ts';
 import { createVehicleRigFactory } from './ui/vehicleRigFactory.ts';
 import {
   createTripVideoRecorder,
@@ -76,6 +83,7 @@ const threeLayer = createThreeVehicleLayer({
   initialSpecs: defaultVehicleSpecs,
   rigFactory,
   initialCameraMode: store.getState().cameraMode,
+  initial3D: store.getState().is3D,
   onCameraModeChange: (mode) => {
     store.setState({ cameraMode: mode });
   },
@@ -97,18 +105,15 @@ const mapView = createMapView(mapContainer, {
   initialBasemap: 'dark',
   externalCameraControl: true,
   onStyleLoad: (map) => {
-    if (!map.getLayer(threeLayer.layer.id)) {
-      map.addLayer(threeLayer.layer);
-    }
+    placeCarOnTop(map, threeLayer.layer);
     // After the main car, which must be visible through the ghost
-    if (!map.getLayer(ghostLayer.layer.id)) {
-      map.addLayer(ghostLayer.layer);
-    }
+    placeCarOnTop(map, ghostLayer.layer);
     ghostRoute.syncMapLayers();
     blackboxPanel?.syncMapLayers(map);
   },
-  onOfflineFallback: (isOffline) => {
-    controls.setOfflineBadge(isOffline);
+  onStatusChange: (status) => {
+    controls.setMapStatus(status);
+    if (status === 'offline') controls.setBasemap('offline');
   },
 });
 const ghostRoute = createGhostRoute(mapView.getMap());
@@ -211,6 +216,12 @@ function processTrip(errorMessage: string | null = null): void {
   });
 }
 
+/** The one way in for a main trip, from a file or saved in the browser. */
+function openTrip(csvText: string, fileName: string, choices?: TripChoices): void {
+  trips.openFile(csvText, fileName, choices);
+  processTrip();
+}
+
 // 4. Native WebM Video Recorder (2D & 3D)
 const videoRecorder = createTripVideoRecorder({
   getSourceCanvas: () => mapView.getMap().getCanvas(),
@@ -244,8 +255,8 @@ const videoRecorder = createTripVideoRecorder({
 // 5. UI Controls Bar & Event Wiring
 const controls = createControlsBar(appRoot, store.getState(), {
   onCsvFileLoaded(csvText, fileName) {
-    trips.openFile(csvText, fileName);
-    processTrip();
+    savedTrips.cancelOpening('main');
+    openTrip(csvText, fileName);
   },
 
   onSearchVehicles(query) {
@@ -259,7 +270,10 @@ const controls = createControlsBar(appRoot, store.getState(), {
   },
 
   onSelectVehicle(vehicle: VehicleSummary | null) {
-    trips.selectVehicle(vehicle?.id);
+    trips.selectVehicle(
+      vehicle?.id,
+      vehicle ? formatVehicleName(vehicle.make, vehicle.model) : undefined,
+    );
     processTrip();
   },
 
@@ -323,6 +337,7 @@ const controls = createControlsBar(appRoot, store.getState(), {
 
   onToggle3D(enabled) {
     store.setState({ is3D: enabled });
+    threeLayer.set3DMode(enabled);
     mapView.set3DMode(enabled);
     labOverlay.setMode3D(enabled);
   },
@@ -382,9 +397,12 @@ const controls = createControlsBar(appRoot, store.getState(), {
 // Sync cold UI state whenever AppStore changes
 store.subscribe((state) => {
   controls.syncState(state);
+  // The lab covers the map, so Tab skips it
+  mapContainer.inert = state.labViewOpen;
 });
 controls.syncState(store.getState());
 controls.setBasemap(mapView.getBasemap());
+controls.setMapStatus(mapView.getBasemap() === 'offline' ? 'offline' : 'ok');
 
 // 5b. Black Box Incident Replay Panel (0.25x Chase Jump + MapLibre numbered markers)
 blackboxPanel = createBlackboxPanel({
@@ -436,9 +454,15 @@ const labOverlay = createLabOverlay({
 
 // 5e. Ghost: a second trip on the same road
 const ghostPanel = createGhostPanel({
-  onFile: (csvText, fileName) => ghostCar.openFile(csvText, fileName),
+  onFile: (csvText, fileName) => {
+    savedTrips.cancelOpening('ghost');
+    ghostCar.openFile(csvText, fileName);
+  },
   onVisibleChange: (visible) => ghostCar.setVisible(visible),
-  onRemove: () => ghostCar.remove(),
+  onRemove: () => {
+    savedTrips.cancelOpening('ghost');
+    ghostCar.remove();
+  },
   onSeek: (tSec) => clock.seek(tSec),
 });
 controls.addSection(ghostPanel.section);
@@ -451,6 +475,29 @@ const ghostCar = createGhostCar({
   car: ghostLayer,
   route: ghostRoute,
   panel: ghostPanel,
+});
+
+// 5f. Trips saved in the browser
+const sessionsPanel = createSessionsPanel({
+  onSave: () => {
+    controls.flushEdits();
+    void savedTrips.save();
+  },
+  onOpen: (id, target) => {
+    controls.flushEdits();
+    void savedTrips.open(id, target);
+  },
+  onRename: (id, name) => void savedTrips.rename(id, name),
+  onRemove: (id) => void savedTrips.remove(id),
+});
+controls.addSection(sessionsPanel.section);
+const savedTrips = createSavedTrips({
+  storage: createBrowserTripStorage(),
+  store,
+  panel: sessionsPanel,
+  getChoices: () => trips.shownChoices(),
+  openMain: openTrip,
+  openGhost: (csvText, fileName, choices) => ghostCar.openFile(csvText, fileName, choices),
 });
 
 // Single 60 FPS hot path driven by master PlaybackClock
@@ -487,8 +534,9 @@ clock.onTick((tSec, frame) => {
 // 6. Handle Worker responses
 function applyPrimaryTrack(
   payload: ProcessedTrackPayload,
-  { newTrip, payloadKg, calibrationMode }: AcceptedTrip,
+  accepted: AcceptedTrip,
 ): void {
+  const { newTrip, vehicle, vehicleReplaced, payloadKg, calibrationMode } = accepted;
   // The same trip graded again leaves playback, a recording and the panels as they are
   const regraded = newTrip === null;
 
@@ -496,7 +544,10 @@ function applyPrimaryTrack(
     stopRecording();
     clock.pause();
     controls.setLoadedFileName(newTrip.fileName);
-    if (newTrip.vehicleDropped) controls.setSelectedVehicleLabel(null);
+    // Otherwise the search field may hold something the user is typing
+    if (vehicleReplaced || newTrip.vehicleDropped) {
+      controls.setSelectedVehicleLabel(vehicle?.name ?? null);
+    }
   }
   const slope = slopeChecker.start(payload.track);
   const track = withSlope(payload.track, slope);
@@ -523,7 +574,7 @@ function applyPrimaryTrack(
     loadingMessage: null,
   });
 
-  if (payloadKg === null) {
+  if (newTrip || payloadKg === null) {
     controls.setPayloadInputValue(payload.vehicleSpecs.payloadKg);
   }
 
@@ -561,6 +612,7 @@ function applyPrimaryTrack(
   });
 
   ghostCar.mainTripShown(payload.track, { isNew: newTrip !== null, calibrationMode });
+  savedTrips.mainTripShown(payload, accepted);
   clock.seek(newTrip ? 0 : clock.getTimeSec());
 }
 

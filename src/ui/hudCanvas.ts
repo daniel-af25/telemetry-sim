@@ -6,7 +6,7 @@
  * 2. Fz Widget (4 wheels FL/FR/RL/RR in kN, friction utilization % on `RdYlGn_r` ramp,
  *    visual wheel-lift warning when `Fz == 0`).
  * 3. 5 Driving Skill Pillars & live KPIs (`km/h`, `kammIndex`, `roadGradePct`, `steerDeg`, `roll`/`pitch`),
- *    with `INSUFFICIENT DATA` guard (< 1500 samples or < 120 s moving).
+ *    provisional, with the reason, when the trip has no grade.
  * 4. Real-time extra-channel sparkline (`extraChannels`) + built-in fallback channels.
  * 5. Strict XSS protection: CSV strings are only assigned as plain text (`textContent`, `title`).
  *
@@ -20,7 +20,7 @@ import type { DrivingSkillPillar } from '../core/scoring.ts';
 import type { SlopeCheck } from '../core/slopeValidation.ts';
 import { TRACK_FLAG, type TelemetryTrackSoA } from '../core/soa.ts';
 import type { ResolvedVehicleSpecs } from '../core/vehicleSpecs.ts';
-import { gradeVersionTag } from './gradeLabel.ts';
+import { gradeVersionTag, missingGradeReason } from './gradeLabel.ts';
 import { RDYLGN_R_PALETTE } from './mapView.ts';
 import { describeSlope, formatSlope, slopeTag, slopeTitle } from './slopeLabel.ts';
 
@@ -32,7 +32,7 @@ const WHEEL_LIFT_THRESHOLD_N = 0.5;
 
 const GG_CSS_SIZE = 178;
 const FZ_CSS_W = 160;
-const FZ_CSS_H = 178;
+const FZ_CSS_H = 160;
 const SPARK_CSS_W = 200;
 const SPARK_CSS_H = 112;
 
@@ -249,12 +249,12 @@ export function createHudCanvas(options: HudCanvasOptions): HudCanvasController 
   // Column 2: 4-Wheel Fz Widget (Canvas HiDPI)
   const fzCol = el('div', 'hud-col hud-col--fz');
   const fzHeader = el('div', 'hud-col__header');
-  fzHeader.append(el('span', 'hud-col__title', 'CARGA Fz (4 RODAS)'));
+  fzHeader.append(el('span', 'hud-col__title', 'CARGA Fz'));
   const fzTotalReadout = el('span', 'hud-col__meta tabular-nums', '— kN');
   fzHeader.append(fzTotalReadout);
   const fzCanvas = document.createElement('canvas');
   fzCanvas.className = 'hud-canvas';
-  fzCol.append(fzHeader, fzCanvas);
+  fzCol.append(fzHeader, fzCanvas, el('div', 'hud-col__note', '% de aderência e LIFT!: estimativas'));
 
   // Column 3: 5 Pillars & Live KPIs Card
   const pillarsCol = el('div', 'hud-col hud-col--pillars');
@@ -267,6 +267,7 @@ export function createHudCanvas(options: HudCanvasOptions): HudCanvasController 
   pillarsHeader.append(scoreGroup);
 
   const metaLine = el('div', 'hud-meta-line', 'Sem sessão carregada');
+  const pillarsNote = el('div', 'hud-pillars-note is-hidden');
   const pillarsList = el('div', 'hud-pillars-list');
 
   const kpiGrid = el('div', 'hud-kpi-grid');
@@ -283,7 +284,7 @@ export function createHudCanvas(options: HudCanvasOptions): HudCanvasController 
     kpiAttitude.root,
   );
 
-  pillarsCol.append(pillarsHeader, metaLine, pillarsList, kpiGrid);
+  pillarsCol.append(pillarsHeader, metaLine, pillarsNote, pillarsList, kpiGrid);
 
   // Column 4: Extra Channels Sparkline (Canvas HiDPI + Dynamic Selector)
   const sparkCol = el('div', 'hud-col hud-col--spark');
@@ -815,14 +816,20 @@ export function createHudCanvas(options: HudCanvasOptions): HudCanvasController 
     cachedSparkKey = '';
     cachedSparkData = null;
 
-    // 1. Global Score Badge (with INSUFFICIENT DATA guard)
+    // 1. Global Score Badge and, without a grade, the reason
     if (data.summary.isSufficientData) {
       globalScoreBadge.textContent = `${data.summary.finalScore}/100 (${data.summary.grade})`;
       globalScoreBadge.classList.remove('is-insufficient');
     } else {
-      globalScoreBadge.textContent = 'INSUFFICIENT DATA';
+      globalScoreBadge.textContent = 'SEM NOTA';
       globalScoreBadge.classList.add('is-insufficient');
     }
+    const missingReason = missingGradeReason(data.summary);
+    pillarsNote.textContent = missingReason
+      ? `Pilares provisórios, sem nota global: ${missingReason}.`
+      : '';
+    pillarsNote.classList.toggle('is-hidden', missingReason === '');
+    pillarsList.classList.toggle('is-provisional', missingReason !== '');
 
     scoreVersion.textContent = gradeVersionTag(data.summary);
 

@@ -78,6 +78,19 @@ beforeEach(() => {
 });
 
 describe('loading', () => {
+  it('sends a saved trip with the car and payload it was saved with, also when graded again', () => {
+    showMain();
+    ghost.openFile('csv', 'Casa', { vehicle: { id: 9, name: 'Ghost Car' }, payloadKg: 200 });
+    const own = { vehicleId: 9, options: { vehicleOverrides: { payloadKg: 200 } } };
+    expect(sent[0]).toMatchObject(own);
+    answer();
+    // The stubbed answer says nothing about the catalog
+    expect(state().message).toContain('não foi encontrado no catálogo');
+    store.setState({ surfaceGrip: 0.55 });
+    showMain(false);
+    expect(sent[1]).toMatchObject(own);
+  });
+
   it('sends the ghost with the settings of the main trip, but never its car or payload', () => {
     store.setState({ surfaceGrip: 0.55, tripMode: 'competition' });
     showMain();
@@ -291,6 +304,9 @@ describe('the worker', () => {
 
   it('refuses a trip without shared road, or that is not a trip, with a reason', () => {
     const route = extractRoute(main.track);
+    const car = { id: 9, make: 'Ghost', model: 'Car', weight_kg: 1234 };
+    const saved = processGhostCsv(north, undefined, route, car);
+    expect(saved.vehicleSpecs).toMatchObject({ name: 'Ghost Car', curbMassKg: 1234 });
     expect(() => processGhostCsv(south, undefined, route)).toThrow(/não partilham estrada.*200 m/);
     expect(() => processGhostCsv('a;b\n1;2', undefined, route)).toThrow();
   });

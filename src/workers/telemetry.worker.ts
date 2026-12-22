@@ -237,11 +237,12 @@ export function processGhostCsv(
   csvText: string,
   options: Omit<PipelineOptions, 'catalogEntry'> | undefined,
   mainRoute: RouteTrack,
+  catalogEntry?: Partial<VehicleCatalogEntry>,
 ): ProcessedGhostPayload {
   const { track, sessionVehicleMeta, vehicleSpecs, summary } = processCsvToTrack(
     csvText,
     options,
-    undefined,
+    catalogEntry,
   );
   const alignment = alignTrips(mainRoute, extractRoute(track));
   if (alignment.stretches.length === 0) {
@@ -374,8 +375,20 @@ function withCatalog(options?: WorkerPipelineOptions): Omit<PipelineOptions, 'ca
   return { ...options, ...(cachedCatalog ? { findCatalogVehicle: cachedCatalog.match } : {}) };
 }
 
-function handleProcessGhost({ requestId, csvText, options, mainRoute }: ProcessGhostCsvRequest): void {
-  const payload = processGhostCsv(csvText, withCatalog(options), mainRoute);
+/** The car the user selected, once the catalog is there. */
+function selectedEntry(vehicleId?: number): Partial<VehicleCatalogEntry> | undefined {
+  const selected = vehicleId !== undefined ? cachedCatalog?.byId.get(vehicleId) : undefined;
+  return selected && vehicleSummaryToEntry(selected);
+}
+
+function handleProcessGhost(request: ProcessGhostCsvRequest): void {
+  const { requestId, csvText, vehicleId, options, mainRoute } = request;
+  const payload = processGhostCsv(
+    csvText,
+    withCatalog(options),
+    mainRoute,
+    selectedEntry(vehicleId),
+  );
   send({ type: 'PROCESSED_GHOST', requestId, payload }, getTransferables(payload.track));
 }
 
@@ -385,12 +398,10 @@ function handleProcessPrimary({
   vehicleId,
   options,
 }: ProcessPrimaryCsvRequest): void {
-  const selected = vehicleId !== undefined ? cachedCatalog?.byId.get(vehicleId) : undefined;
-
   const payload = processCsvToTrack(
     csvText,
     withCatalog(options),
-    selected ? vehicleSummaryToEntry(selected) : undefined,
+    selectedEntry(vehicleId),
     (stage, progress, message) => {
       send({ type: 'PROGRESS', requestId, stage, progress, ...(message ? { message } : {}) });
     },
