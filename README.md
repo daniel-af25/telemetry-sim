@@ -20,7 +20,7 @@ https://github.com/user-attachments/assets/06fbfd61-6547-4625-a162-fbc65d86253c
 
 ### Engineering Lab Views
 
-| 3D Isometric Engineering Lab (`view3d`) | 2D Top-Down Engineering Lab (`topdown`) |
+| 3D Isometric Engineering Lab | 2D Top-Down Engineering Lab |
 | :---: | :---: |
 | ![3D Isometric Lab](docs/3d_view_car.png) | ![2D Top-Down Lab](docs/top_down_view_Car.png) |
 
@@ -37,7 +37,7 @@ https://github.com/user-attachments/assets/06fbfd61-6547-4625-a162-fbc65d86253c
 | **Black Box Incident Replay (`0.25×`)** | Collapsible incident list ordered by severity (`points DESC, excessRatio DESC`), unified Pillar/Category filter, numbered Canvas pins on the map, and 1-click **Black Box Jump** (`t - 3.0 s`, `0.25×` slow-motion, Chase camera, `[t - 3 s, t + 2 s]` timeline highlight). |
 | **60 FPS HiDPI Telemetry HUD** | Collapsible bottom deck featuring a **Dual Asymmetric G-G Diagram** (dashed safety envelope + physical `μ` circle + 2.0 s trail + edge clamp), **4-wheel `Fz` load bars** (`kN`, `%` grip, `LIFT!` alert), **5 Driving Skill Pillars** (with data sufficiency guard), live KPIs, and dynamic **extra-channel sparklines**. |
 | **Live Engineering Lab (`Lab 2D/3D`)** | Full-viewport 60 FPS engineering mode toggled from the top bar — switches live between a **2D Top-Down Lab** (Canvas HiDPI scaled car, tire force vectors, grip discs, yaw-moment arc, clickable time-series scrub, mini ENU map, G-G, `Fz` bars, input bars) and a **3D Isometric/Perspective Lab** (Three.js true orthographic isometric default, `coolwarm` suspension struts, spinning wheels, orbit/zoom, Chase lock, and HUD). |
-| **Video & Scientific Exports** | Native 30 FPS **WebM video recorder** with embedded telemetry HUD watermark, plus **`# schema=6` CSV exporter** (10–20 s clips, 40 exact SI columns, origin translated to `0, 0, 0`) directly compatible with `rallysim-master` (`view3d.py` / `topdown.py`). |
+| **Video Export** | Native 30 FPS **WebM video recorder** with embedded telemetry HUD watermark. |
 
 ---
 
@@ -79,7 +79,7 @@ Grades compare drivers and cars, so the values of two cars are never mixed.
 
 ## System Architecture
 
-All physics, calibration, kinematics, SoA packing, and scientific export logic live under `src/core/` with **zero DOM or external math dependencies**, enabling identical execution in Vitest/Node.js tests and browser Web Workers.
+All physics, calibration, kinematics, and SoA packing logic live under `src/core/` with **zero DOM or external math dependencies**, enabling identical execution in Vitest/Node.js tests and browser Web Workers.
 
 ```mermaid
 flowchart LR
@@ -95,7 +95,7 @@ flowchart LR
   CLK --> MAP["MapLibre 3D DEM\n+ Three.js Vehicle"]
   CLK --> HUD["HiDPI Telemetry HUD\n(G-G · Fz · 5 Pillars)"]
   CLK --> LAB["Live Lab 2D / 3D\n(Top-Down & Isometric)"]
-  CLK --> EXP["Black Box 0.25x · WebM\n# schema=6 Exporter"]
+  CLK --> EXP["Black Box 0.25x\nWebM Recorder"]
 ```
 
 ### Engineering & Quality Standards
@@ -122,7 +122,7 @@ Open **http://localhost:5173** and:
 1. **Load a CSV:** click **Carregar Ficheiro CSV** (or drag and drop a LABSIS v2.2 CSV recorded at 5 Hz).
 2. **Explore in 2D / 3D:** switch basemaps (**Escuro 3D**, **Satélite**, **Vetorial**), camera modes (**Chase**, **Top**, **Livre**), toggle **Fz 3D** force/acceleration vectors, or experiment with **What-If** grip/load/vehicle overrides.
 3. **Inspect Deep Telemetry:** expand the bottom **Telemetry HUD**, click any incident in **Black Box** for `0.25×` slow-motion replay, or click **`Lab 2D/3D`** for the live 2D Top-Down / 3D Isometric engineering lab.
-4. **Export:** record a `.webm` clip (**Gravar Vídeo**) or download a 16 s **`# schema=6`** CSV clip for `rallysim-master`.
+4. **Export:** record a `.webm` clip (**Gravar Vídeo**).
 
 ### Keyboard Shortcuts
 - `Space` — Play / Pause playback
@@ -169,7 +169,7 @@ scripts/
 └── runPipeline.ts               # CLI runner for headless CSV pipeline analysis
 
 src/
-├── core/                        # 100% pure physics, kinematics & export (zero DOM/libs)
+├── core/                        # 100% pure physics & kinematics (zero DOM/libs)
 │   ├── types.ts                 # Shared SI / ISO 8855 data contracts (incl. Incident)
 │   ├── csvUtils.ts              # RFC 4180 splitCsvLine & escapeCsvField
 │   ├── timestamps.ts            # Timestamp parser, timeline repair & gap detection (> 1.0 s)
@@ -184,8 +184,7 @@ src/
 │   ├── pipeline.ts              # End-to-end headless orchestrator (runTelemetryPipeline)
 │   ├── kinematics.ts            # WGS84 <-> ENU projection, complementary yaw & tunnel loop-closure
 │   ├── soa.ts                   # Zero-copy TelemetryTrackSoA TypedArrays & getTransferables()
-│   ├── interpolator.ts          # 60+ FPS Fritsch-Carlson Hermite & shortest-angle interpolator
-│   └── schema6Export.ts         # Scientific # schema=6 exporter (40 SI columns)
+│   └── interpolator.ts          # 60+ FPS Fritsch-Carlson Hermite & shortest-angle interpolator
 ├── workers/
 │   ├── protocol.ts              # Typed WorkerRequest / WorkerResponse discriminated unions
 │   └── telemetry.worker.ts      # Lazy 25k catalog search (< 5 ms) & zero-copy CSV processing
@@ -213,7 +212,6 @@ src/
 test/
 ├── fixtures/                    # 5 Hz synthetic trip generator & catalog fixture
 ├── integration/pipeline.test.ts # End-to-end & 5 Hz regression tests
-├── unit/schema6Export.test.ts   # # schema=6 40-column SI & origin translation tests
 ├── ui/                          # 12 UI & lab math test suites
 └── *.test.ts                    # 11 core physics, kinematics & SoA test suites
 ```
@@ -239,6 +237,6 @@ All modules downstream of `src/core/calibration.ts` operate strictly in SI (`m`,
 - [x] **Phase 3:** Web Worker pipeline, `AppStore`, `PlaybackClock`, MapLibre 3D DEM + 3D buildings + 3 free basemaps, `RdYlGn_r` Telemetry Ribbon, What-If controls, and native WebM recorder.
 - [x] **Phase 4:** Three.js 3D articulated vehicle (`VehicleRig`) with 4-wheel DEM slope alignment, 3D force/acceleration vectors, and `0.25×` Black Box incident replay.
 - [x] **Phase 5:** 60 FPS HiDPI Telemetry HUD (Dual Asymmetric G-G, 4-wheel `Fz` bars, 5 Pillars, dynamic extra-channel sparklines) with XSS hardening.
-- [x] **Phase 6 (Core):** Scientific `# schema=6` exporter (40 SI columns) and live 60 FPS **Engineering Lab (`Lab 2D/3D`)** replicating `topdown.py` and `view3d.py`.
+- [x] **Phase 6 (Core):** Live 60 FPS **Engineering Lab (`Lab 2D/3D`)**.
 - [ ] **Planned — Ghost Car Comparison Overlay:** Synchronized translucent second-session replay (time/distance delta comparison on the same route).
 - [ ] **Planned — Real 3D Vehicle Models (`.glb`):** Drop-in `GltfVehicleRig` implementation backed by the existing `VehicleRig` interface in `src/ui/vehicleRig.ts`.

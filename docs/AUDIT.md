@@ -41,7 +41,7 @@ These were agreed with the project owner and shape the severities and fixes belo
 | 6 | The PCB firmware can change. Its recommendations are kept separate from the app fixes. |
 | 7 | Scoring may diverge from LABSIS v2.2. The fixed version is v2.3, every grade carries its version, and versions are never compared. |
 | 8 | Thresholds are validated with at least three labelled drives. Until then grades are marked provisional. |
-| 9 | The yaw-moment arc is hidden and the export matches the physics core. An inertia-based estimate comes later. |
+| 9 | The yaw-moment arc is hidden and the export matches the physics core. An inertia-based estimate comes later. The export was removed on 22 December 2026. |
 | 10 | Feature order: data-quality panel, ghost car, session comparison, saved sessions, shareable report. Car models are optional. |
 | 11 | One English file, `docs/AUDIT.md`. |
 
@@ -222,6 +222,7 @@ The external viewer, `view3d.py`, expects front forces in the wheel's own frame,
 
 - **Fix:** hide the arc, export the core's moment, and rotate the front forces into the wheel frame when writing them.
 - **Where:** `src/core/loadTransfer.ts:80-108`, `src/core/schema6Export.ts:322-337, 368-381`, `src/ui/labTelemetryMath.ts:378-382`
+- **Note:** the export was removed on 22 December 2026, so this finding no longer applies to a file. `view3d.py` was only the model for the 3D lab.
 
 #### A-14 The browser catalog gives different limits from the full one
 
@@ -262,7 +263,7 @@ The database shows how common this is. Its 16 real sessions contain 910 rows wit
 | A-18 | The worker cannot read a cancel message while it is processing. Impact is small, since a 5,421-row trip takes about 30 ms and late results are ignored. An unrelated error can still clear the loading state. | Limit errors to the request that caused them. Remove cancellation or replace the worker for large files. `src/main.ts:556-567` |
 | A-20 | Filter constants assume 5 Hz. With raw recalibration, a 50 Hz log with 5 Hz speed turned 0.2 g of braking into a −20% slope. | Refuse unsupported rates (decision 2). |
 | A-26 | 22,314 models already include the brand, giving names such as "AC AC Ace". | Build the display name in one place. `src/core/vehicleSpecs.ts:243-247`, `src/ui/controlsBar.ts:829, 840` |
-| A-27 | Exported wheel loads miss m·g by up to 0.00175 N on 876 of 9,088 rows, over the 0.001 N rule in `AGENTS.md`. The core is exact, so this comes from rounding. | Keep 0.001 N for the core and state 0.01 N for the exported file. A passing test already covers 0.01 N. |
+| A-27 | Exported wheel loads miss m·g by up to 0.00175 N on 876 of 9,088 rows, over the 0.001 N rule in `AGENTS.md`. The core is exact, so this comes from rounding. | Keep 0.001 N for the core and state 0.01 N for the exported file. A passing test already covers 0.01 N. The export was removed on 22 December 2026, together with the 0.01 N limit. |
 | A-29 | The catalog URL is `/data/...`, so it fails under a subfolder such as GitHub Pages. | Build it from `import.meta.env.BASE_URL`. `src/workers/telemetry.worker.ts:34` |
 | A-30 | The tooltip is HTML-escaped and then set as plain text. | Use the plain text. `src/ui/hudCanvas.ts:826` |
 | A-32 | GPS speed is up to one report old, plus the receiver's own delay, while the IMU value covers the last 200 ms. Both trips fit a lag of 0.1 to 0.3 s. Acceleration and yaw rate come from the same reading, so they are not offset from each other. | Leave it until the firmware sends the fix age, then shift speed by the measured amount. |

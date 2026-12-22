@@ -17,7 +17,7 @@ Read the "Decisions" section of `docs/AUDIT.md` before changing parsing, calibra
    - All modules downstream of `src/core/calibration.ts` operate exclusively in ISO 8855 / SI (`m`, `m/s`, `m/s²`, `rad`, `rad/s`, `N`).
 
 3. PHYSICAL INVARIANTS:
-   - Strict mass conservation: `Fz_FL + Fz_FR + Fz_RL + Fz_RR == m * g` (tolerance `< 1e-3 N` in the core, `< 0.01 N` in an exported file).
+   - Strict mass conservation: `Fz_FL + Fz_FR + Fz_RL + Fz_RR == m * g` (tolerance `< 1e-3 N`).
    - Low-speed steering (Block C): apply ramp `w_u = clamp((u - 0.3) / 1.2, 0, 1)`, use `max(u, 1.0)` to prevent division by zero/`NaN`, and clamp to `±deltaMax`.
    - Kamm v2.2 invariants: `brakeLimit >= accelLimit`, and on slippery surfaces always enforce `limits <= gripLimitG` (never exceed physical grip).
    - Running mass: use `curbMassKg + payloadKg` (never `gross_weight_kg` / GVWR from the catalog).
