@@ -416,7 +416,7 @@ node scripts/virtualStudy.ts                                    # run the study 
 node scripts/virtualStudy.ts csv tmp/virtual.csv town brisk 1   # one trip to load in the app: file, road, driver, seed
 ```
 
-Roads: `town`, `suburb`, `winding`, `hills`. Drivers: `calm`, `brisk`, `aggressive`. The trips lie in the open sea and are marked as synthetic in the session, driver and vehicle names and in the `# key=value` lines at the top of the file.
+Roads: `town`, `suburb`, `winding`, `hills`. Drivers: `calm`, `brisk`, `aggressive`. The trips lie in the open sea and are marked as synthetic in the session, driver and vehicle names and in the `# key=value` lines at the top of the file. On the map, choose **Offline** or 2D: the online 3D maps show nothing there, probably because their terrain is the sea floor.
 
 ---
 
