@@ -48,6 +48,17 @@ const HELD_OUT_BLOCK_M = 400;
 const HELD_OUT_MARGIN_M = 100;
 const MAX_HELD_OUT_BLOCKS = 60;
 
+/** After the correction, no stretch this long may be this far from the terrain in its median. */
+const LOCAL_STRETCH_M = 400;
+const MAX_LOCAL_ERROR_PCT = 5;
+/** A recorded slope stays as it is when its shift is under 1 point or lost in the scatter. */
+const MIN_SHIFT_PCT = 1;
+const MAX_UNCERTAIN_SHIFT_PCT = 3;
+/** Differences closer together than this are not independent of each other. */
+const INDEPENDENT_M = 300;
+/** Heights that never differ by this much are filler, not terrain. */
+const MIN_HEIGHT_RANGE_M = 0.01;
+
 /** Bridges leave a few very large differences: the worst tenth does not decide the verdict. */
 const VERDICT_SHARE = 0.9;
 /** The remaining error above which the terrain does not explain the slope. */
@@ -107,6 +118,8 @@ export type SlopeStatus =
   | 'checking'
   /** The shift against the terrain was taken out. */
   | 'corrected'
+  /** The recorded slope agrees with the terrain, so nothing was taken out. */
+  | 'confirmed'
   /** Plausible, but there was no terrain to check it with. */
   | 'unverified'
   /** Impossible and not checked, or not explained by the terrain. */
@@ -120,7 +133,7 @@ export interface SlopeCheck {
   trusted: boolean;
   /** No road is this steep for this long. */
   implausible: boolean;
-  /** The slope to show, one value per sample. The recorded one unless `status` is `corrected`. */
+  /** The slope to show, one value per sample. The recorded one unless `status` is `corrected` or `missing`. */
   gradePct: Float32Array;
   /** Height difference that the recorded and the shown slope add up to. */
   recordedClimbM: number;
@@ -257,9 +270,16 @@ export function checkSlope(
     return { ...base, status, trusted: !implausible, implausible };
   }
 
-  const { comparison, explained, gradePct } = compared;
+  const { comparison, gradePct, expectedPct } = compared;
+  // Where the terrain is unknown, the shift is a guess: the result must still be a possible road
+  const explained =
+    compared.explained &&
+    (!isImplausibleSlope(track, gradePct) || isImplausibleSlope(track, expectedPct));
   if (!explained) {
     return { ...base, status: 'unreliable', trusted: false, implausible, comparison };
+  }
+  if (!implausible && agreesWithTerrain(comparison)) {
+    return { ...base, status: 'confirmed', trusted: true, implausible, comparison };
   }
   return {
     status: 'corrected',
@@ -272,32 +292,54 @@ export function checkSlope(
   };
 }
 
+/** Whether the shift is too small to tell from the scatter of the terrain. */
+function agreesWithTerrain({ shiftKind, shiftPct, after, comparedM }: SlopeComparison): boolean {
+  const uncertaintyPct = (2 * after.rmsePct) / Math.sqrt(comparedM / INDEPENDENT_M);
+  const limitPct = Math.min(MAX_UNCERTAIN_SHIFT_PCT, Math.max(MIN_SHIFT_PCT, uncertaintyPct));
+  return shiftKind === 'constant' && Math.abs(shiftPct) < limitPct;
+}
+
 function compareWithTerrain(
   track: TelemetryTrackSoA,
   route: RoutePoints,
   heightsM: ArrayLike<number>,
-): { comparison: SlopeComparison; explained: boolean; gradePct: Float32Array } | null {
+): {
+  comparison: SlopeComparison;
+  explained: boolean;
+  gradePct: Float32Array;
+  expectedPct: Float32Array;
+} | null {
+  if (isFiller(heightsM)) return null;
   const { expectedPct, settled } = trackerResponse(track, route, terrainSlope(route, heightsM));
   const differences = binDifferences(track, expectedPct, settled);
   const comparedM = differences.length * ROUTE_STEP_M;
   const drivenM = (track.distM[track.length - 1] ?? 0) - (track.distM[0] ?? 0);
   if (comparedM < MIN_COMPARED_M || comparedM < MIN_COMPARED_SHARE * drivenM) return null;
 
-  const fixedErrors = heldOutErrors(differences, Infinity);
-  let halfWindowM = Infinity;
-  let errors = fixedErrors;
-  if (comparedM >= MIN_MOVING_TRIP_M && typicalError(fixedErrors) > GOOD_FIXED_ERROR_PCT) {
+  const fixedShift = median(differences.map((d) => d.diffPct));
+  let shiftKind: SlopeComparison['shiftKind'] = 'constant';
+  let shifts = new Array<number>(differences.length).fill(fixedShift);
+  let errors = heldOutErrors(differences, Infinity);
+  let localError = worstLocalError(differences, shifts);
+  if (
+    comparedM >= MIN_MOVING_TRIP_M &&
+    (typicalError(errors) > GOOD_FIXED_ERROR_PCT || localError > MAX_LOCAL_ERROR_PCT)
+  ) {
+    const movingShifts = differences.map((d) => shiftAt(differences, d.distM, MOVING_HALF_WINDOW_M));
     const movingErrors = heldOutErrors(differences, MOVING_HALF_WINDOW_M);
-    if (typicalError(movingErrors) < (1 - MOVING_MIN_GAIN) * typicalError(fixedErrors)) {
-      halfWindowM = MOVING_HALF_WINDOW_M;
+    const movingLocalError = worstLocalError(differences, movingShifts);
+    // A short stretch hardly changes the error of a long trip, but it must not stay wrong
+    if (
+      typicalError(movingErrors) < (1 - MOVING_MIN_GAIN) * typicalError(errors) ||
+      (localError > MAX_LOCAL_ERROR_PCT && movingLocalError < localError)
+    ) {
+      shiftKind = 'moving';
+      shifts = movingShifts;
       errors = movingErrors;
+      localError = movingLocalError;
     }
   }
 
-  const shifts =
-    halfWindowM === Infinity
-      ? new Array<number>(differences.length).fill(median(differences.map((d) => d.diffPct)))
-      : differences.map((d) => shiftAt(differences, d.distM, halfWindowM));
   const gradePct = new Float32Array(track.length);
   let k = 0;
   for (let i = 0; i < track.length; i++) {
@@ -318,11 +360,13 @@ function compareWithTerrain(
   const terrainSpreadPct = errorOf(fromLevel).rmsePct;
   return {
     gradePct,
+    expectedPct: Float32Array.from(expectedPct),
     explained:
+      localError <= MAX_LOCAL_ERROR_PCT &&
       error <= MAX_ERROR_PCT &&
       (error <= SMALL_ERROR_PCT || error <= MAX_ERROR_VS_LEVEL * typicalError(fromLevel)),
     comparison: {
-      shiftKind: halfWindowM === Infinity ? 'constant' : 'moving',
+      shiftKind,
       shiftPct: median(shifts),
       minShiftPct: Math.min(...shifts),
       maxShiftPct: Math.max(...shifts),
@@ -455,6 +499,29 @@ function shiftAt(
     if (d && (d.distM < skipFrom || d.distM >= skipTo)) near.push(d.diffPct);
   }
   return median(near);
+}
+
+/** The largest median error that is left over any stretch of `LOCAL_STRETCH_M`. */
+function worstLocalError(differences: readonly Difference[], shifts: readonly number[]): number {
+  const left = differences.map((d, k) => d.diffPct - (shifts[k] ?? 0));
+  const size = LOCAL_STRETCH_M / ROUTE_STEP_M;
+  let worst = 0;
+  for (let k = 0; k + size <= left.length; k++) {
+    worst = Math.max(worst, Math.abs(median(left.slice(k, k + size))));
+  }
+  return worst;
+}
+
+/** Some tiles hold one height throughout, such as zero, where there is no survey. */
+function isFiller(heightsM: ArrayLike<number>): boolean {
+  let low = Infinity;
+  let high = -Infinity;
+  for (let i = 0; i < heightsM.length; i++) {
+    const h = heightsM[i] ?? Number.NaN;
+    if (h < low) low = h;
+    if (h > high) high = h;
+  }
+  return high - low < MIN_HEIGHT_RANGE_M;
 }
 
 /** Judges every stretch by the shift of the rest, so that a flexible shift cannot flatter itself. */

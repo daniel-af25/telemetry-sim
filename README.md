@@ -59,14 +59,17 @@ There is **no overall grade** when the data cannot support one: more than 1% of 
 
 ## Road Slope
 
-The recorded slope comes from the tilt of the board, so a tilted board or a tare on a hill shifts it. After a trip loads, the app compares it with terrain heights (the Terrarium tiles of the 3D map, at zoom 13, at most 48 per trip) and takes the shift out of the value it shows. The shift is one median for the whole trip, or a median over 750 m to each side when that predicts unseen stretches at least 10% better, as when the board moved during the drive.
+The recorded slope comes from the tilt of the board, so a tilted board or a tare on a hill shifts it. After a trip loads, the app compares it with terrain heights (the Terrarium tiles of the 3D map, at zoom 13, at most 48 per trip) and takes the shift out of the value it shows. The shift is one median for the whole trip, or a median over 750 m to each side when that predicts unseen stretches at least 10% better, or when one shift leaves some stretch of 400 m more than 5 points off, as when the board moved during the drive.
 
 | Shown | Meaning |
 | :--- | :--- |
 | `CORR. -17.0` | Corrected, with the median shift in percentage points. The side panel gives the range and the error before and after. |
+| `VERIFICADO` | Left as recorded: the difference to the terrain is under 1 point, or too small to tell from the scatter of the terrain. |
 | `NÃO VERIFICADO` | Plausible, but there was not enough terrain to compare with: offline, or under 800 m. |
-| `NÃO FIÁVEL` | Steeper than any road and not checked, or not explained by the terrain even after the correction. The value carries a `?` and the map no colour. |
+| `NÃO FIÁVEL` | Steeper than any road and not checked, or with a stretch of 400 m or the whole trip that the terrain does not explain even after the correction. The value carries a `?` and the map no colour. |
 | `SEM DADOS` | The trip has no slope. |
+
+The terrain has errors of its own. On trips of about 1 km or with long viaducts, a correction can be off by 1 to 3 points, and a board that moves in the last 300 m or so can go unnoticed.
 
 Without a network, or with an offline map, no terrain is requested. Physics, incidents, grades and the recorded values never change.
 

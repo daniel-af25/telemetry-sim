@@ -49,7 +49,7 @@ function setup(online = true) {
       new Promise((resolve, reject) => {
         loads.push({
           signal,
-          arrive: () => resolve(new Float64Array(route.distM.length).fill(100)),
+          arrive: () => resolve(route.distM.map((_, i) => 100 + (i % 2) / 10)),
           fail: () => reject(new Error('no network')),
         });
       }),

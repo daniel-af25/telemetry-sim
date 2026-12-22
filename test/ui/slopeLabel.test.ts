@@ -60,6 +60,12 @@ describe('slope labels', () => {
     expect(describeSlope(impossible)).toContain('760 m');
   });
 
+  it('says that a slope was verified', () => {
+    const confirmed = check({ status: 'confirmed', comparison: { ...comparison, shiftPct: 0.4 } });
+    expect(slopeTitle(confirmed)).toBe('DECLIVE (VERIFICADO)');
+    expect(describeSlope(confirmed)).toContain('mediana de +0.4 pontos');
+  });
+
   it('says that the terrain does not explain the slope', () => {
     const text = describeSlope(check({ status: 'unreliable', trusted: false, comparison }));
     expect(text).toContain('o relevo do mapa não o explica');

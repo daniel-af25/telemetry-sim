@@ -255,6 +255,66 @@ describe('checkSlope with terrain', () => {
     expect(result.comparison?.shiftPct).toBeCloseTo(14, 0);
   });
 
+  it.each([
+    [12_000, 900, 20],
+    [30_000, 1200, 8],
+    [100_000, 900, 8],
+  ])('follows a board that moves near an end: trip of %d m, last or first %d m, %d points', (lengthM, partM, tilt) => {
+    const atEnd = makeTrip({ lengthM, heightAt: flat, shiftAt: (d) => (d > lengthM - partM ? tilt : 0) });
+    const atStart = makeTrip({ lengthM, heightAt: flat, shiftAt: (d) => (d < partM ? tilt : 0) });
+    const nearlyFlat = (d: number): number => 0.3 * random(Math.round(d / 20));
+    for (const trip of [atEnd, atStart]) {
+      const result = check(trip, nearlyFlat);
+      expect(result.status).toBe('corrected');
+      expect(result.comparison?.shiftKind).toBe('moving');
+      // Well after the board moved, which the tracker takes some 300 m to show
+      expect(Math.abs(result.gradePct.at(-1) ?? 99)).toBeLessThan(2);
+      expect(shownError(trip, result, 200, 400)).toBeLessThan(2);
+    }
+  });
+
+  it.each([5000, 12_000, 30_000])(
+    'never shows a stretch that is still wrong as a fact (trip of %d m)',
+    (lengthM) => {
+      // Too short for a median over 750 m to each side to follow
+      const trip = makeTrip({ lengthM, shiftAt: (d) => (d > lengthM - 500 ? 20 : 0) });
+      expect(check(trip)).toMatchObject({ status: 'unreliable', trusted: false });
+    },
+  );
+
+  it('shows no impossible slope where the terrain is unknown', () => {
+    const trip = makeTrip({ lengthM: 12_000, shiftAt: (d) => (d > 9000 ? 25 : 0) });
+    const result = check(trip, (d) => (d > 8800 ? Number.NaN : hills(d)));
+    expect(result).toMatchObject({ status: 'unreliable', trusted: false });
+  });
+
+  it('accepts a mountain road that the terrain shows as well', () => {
+    const mountain = (d: number): number => d * 0.13 + hills(d) / 5;
+    const trip = makeTrip({ heightAt: mountain, shiftAt: () => 4 });
+    const result = check(trip, mountain);
+    expect(result.status).toBe('corrected');
+    expect(shownError(trip, result)).toBeLessThan(1);
+  });
+
+  it('does not take a tile without a survey for flat land', () => {
+    const climb = makeTrip({ heightAt: (d) => d * 0.09 });
+    const result = check(climb, flat);
+    expect(result).toMatchObject({ status: 'unverified', comparison: null });
+    expect(result.gradePct.at(-1)).toBeCloseTo(9, 0);
+  });
+
+  it('leaves a slope alone when the difference is lost in the scatter of the terrain', () => {
+    const trip = makeTrip({ lengthM: 1000 });
+    const result = check(trip, (d) => hills(d) + 1.5 * Math.sin(d / 90) + 0.012 * d);
+    expect(result).toMatchObject({ status: 'confirmed', trusted: true });
+    expect(result.gradePct).toBe(trip.track.roadGradePct);
+    expect(Math.abs(result.comparison?.shiftPct ?? 0)).toBeGreaterThan(0.3);
+  });
+
+  it('confirms a slope that is right', () => {
+    expect(check(makeTrip()).status).toBe('confirmed');
+  });
+
   it('accepts terrain that is missing for a part of the route', () => {
     const trip = makeTrip({ shiftAt: () => 14 });
     const result = check(trip, (d) => (d > 1500 && d < 3000 ? Number.NaN : hills(d)));

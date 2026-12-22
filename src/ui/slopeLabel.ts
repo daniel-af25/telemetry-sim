@@ -20,6 +20,8 @@ export function slopeTag(check: Checked | null): string {
   switch (check?.status) {
     case 'corrected':
       return `CORR. ${signed(-(check.comparison?.shiftPct ?? 0))}`;
+    case 'confirmed':
+      return 'VERIFICADO';
     case 'checking':
       return 'A VERIFICAR';
     case 'unverified':
@@ -65,6 +67,11 @@ export function describeSlope(check: SlopeCheck | null): string {
           : ' O relevo confirma o nível, mas não as variações ao longo do percurso.')
       );
     }
+    case 'confirmed':
+      return comparison
+        ? 'Declive verificado: concorda com o relevo do mapa. Diferença mediana de ' +
+            `${signed(comparison.shiftPct)} pontos, RMSE de ${comparison.before.rmsePct.toFixed(1)}.`
+        : '';
     case 'unverified':
       return 'Declive não verificado: sem relevo do mapa suficiente para o comparar.';
     case 'unreliable':

@@ -788,7 +788,11 @@ export function createHudCanvas(options: HudCanvasOptions): HudCanvasController 
       ctx.strokeStyle = '#f8fafc';
       ctx.lineWidth = 1.2;
       ctx.stroke();
-      sparkValReadout.textContent = `${curVal.toFixed(2)}${data.unit}`;
+      // The slope reads exactly as in the header, with the mark of a value that is no fact
+      sparkValReadout.textContent =
+        selectedChannel === 'builtin:grade'
+          ? `${formatSlope(lastFrame?.roadGradePct ?? curVal, slope)}%`
+          : `${curVal.toFixed(2)}${data.unit}`;
     } else {
       sparkValReadout.textContent = '—';
     }
