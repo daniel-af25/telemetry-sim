@@ -1,11 +1,11 @@
 /**
- * Issue #92: what the keys do in presentation mode (`src/ui/presentationMode.ts`).
+ * Issue #92: the keys and the grade in presentation mode (`src/ui/presentationMode.ts`).
  *
  * Run:
  *   npx vitest run test/ui/presentationMode.test.ts
  */
 import { describe, expect, it } from 'vitest';
-import { presentationAction } from '../../src/ui/presentationMode.ts';
+import { presentationAction, presentationGrade } from '../../src/ui/presentationMode.ts';
 
 const press = (key: string, target: object | null = null, ctrlKey = false) => ({
   key,
@@ -54,5 +54,38 @@ describe('in presentation mode', () => {
   it('lets the exit button be reached and pressed', () => {
     expect(presentationAction(press('Tab'), open).type).toBe('pass');
     expect(presentationAction(press('Enter', { tagName: 'BUTTON' }), open).type).toBe('pass');
+  });
+});
+
+describe('the grade in large', () => {
+  const summary = {
+    isSufficientData: true,
+    finalScore: 37,
+    grade: 'D',
+    scoringVersion: 'v2.3',
+  } as const;
+
+  it('has its interval, also when the grades have no reliable probabilities', () => {
+    const result = {
+      score: 37,
+      interval: { low: 20, high: 41 },
+      pillars: [],
+      gradeProbabilities: [],
+      mainSource: null,
+      repetitions: 400,
+    };
+    expect(presentationGrade(summary, { status: 'ready', result })).toEqual({
+      label: 'Score · v2.3 · provisória',
+      number: '37',
+      detail: 'D · 20 a 41',
+    });
+  });
+
+  it('stands alone without an interval, and is missing without a grade', () => {
+    for (const status of ['calculating', 'failed'] as const) {
+      expect(presentationGrade(summary, { status }).detail).toBe('D');
+    }
+    const none = presentationGrade({ ...summary, isSufficientData: false }, { status: 'none' });
+    expect(none).toEqual({ label: 'Score', number: '—', detail: 'sem nota' });
   });
 });

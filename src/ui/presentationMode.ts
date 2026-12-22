@@ -6,7 +6,7 @@
  *   npx vitest run test/ui/presentationMode.test.ts
  */
 import type { SampleFrame } from '../core/interpolator.ts';
-import type { AppState } from '../state/appStore.ts';
+import type { AppState, ScoreUncertaintyState } from '../state/appStore.ts';
 import { formatInterval, gradeVersionTag } from './gradeLabel.ts';
 import { isControl, isTextEntry, timelineKeyTarget } from './keyboard.ts';
 
@@ -33,6 +33,20 @@ export function presentationAction(
   if (event.key === 'Enter' && isControl(event.target)) return { type: 'pass' };
   const sec = timelineKeyTarget(event.key, state.tSec, state.durationSec);
   return sec === null ? { type: 'block' } : { type: 'seek', sec };
+}
+
+/** The grade in large, with its version, letter and interval. Without an interval it stands alone. */
+export function presentationGrade(
+  summary: Parameters<typeof gradeVersionTag>[0],
+  margin: ScoreUncertaintyState,
+): { label: string; number: string; detail: string } {
+  if (!summary.isSufficientData) return { label: 'Score', number: '—', detail: 'sem nota' };
+  const interval = margin.status === 'ready' ? ` · ${formatInterval(margin.result.interval)}` : '';
+  return {
+    label: `Score · ${gradeVersionTag(summary)}`,
+    number: String(summary.finalScore),
+    detail: `${summary.grade}${interval}`,
+  };
 }
 
 export interface PresentationModeOptions {
@@ -132,14 +146,10 @@ export function createPresentationMode(options: PresentationModeOptions): Presen
 
     syncState({ summary, scoreUncertainty }) {
       if (!summary) return;
-      const version = gradeVersionTag(summary);
-      grade.label.textContent = version ? `Score · ${version}` : 'Score';
-      grade.number.textContent = summary.isSufficientData ? String(summary.finalScore) : '—';
-      const margin =
-        scoreUncertainty.status === 'ready'
-          ? ` · ${formatInterval(scoreUncertainty.result.interval)}`
-          : '';
-      grade.unitText.textContent = summary.isSufficientData ? `${summary.grade}${margin}` : 'sem nota';
+      const { label, number, detail } = presentationGrade(summary, scoreUncertainty);
+      grade.label.textContent = label;
+      grade.number.textContent = number;
+      grade.unitText.textContent = detail;
     },
 
     updateFrame(frame) {
