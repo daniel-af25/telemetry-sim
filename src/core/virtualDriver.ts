@@ -290,10 +290,10 @@ export interface DriverProfile {
  * Set on 22 December 2026 from published driving behaviour, before any grade was calculated, and
  * not to be adjusted to the results. The shares are those accelerations over 0.95 g.
  *
- * - calm: the "cautious" passenger of Bae et al. 2020 (arXiv 2001.03908, fig. 6): 0.9 m/s² on every
- *   axis, 0.6 m/s³.
- * - brisk: their "typical aggressive driver" (fig. 7): +2.2, -2.5 and 3.5 m/s², 1.5 m/s³. It is also
- *   the envelope of 24 ordinary drivers in Bosetti et al. 2014 (Eur. Transp. Res. Rev. 6:157): about
+ * - calm: the "cautious" setting of the simulation in Bae et al. 2020 (arXiv 2001.03908, fig. 6):
+ *   0.9 m/s² on every axis, 0.6 m/s³.
+ * - brisk: their setting for a "typical aggressive driver" (fig. 7): +2.2, -2.5 and 3.5 m/s²,
+ *   1.5 m/s³. It is close to the envelope of 24 ordinary drivers in Bosetti et al. 2014 (Eur. Transp. Res. Rev. 6:157): about
  *   2 m/s² along the road and 4 m/s² across it.
  * - aggressive: the largest values measured in human driving: +3.07 and -5.08 m/s² (Moon, quoted by
  *   Bae et al.) and 7 m/s² across the road (Reymond, quoted by Bosetti et al. as 7 to 8 m/s²). The

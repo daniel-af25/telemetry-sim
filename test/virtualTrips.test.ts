@@ -138,6 +138,36 @@ describe('the true motion against closed forms', () => {
   });
 });
 
+describe('the signs of the rotation', () => {
+  const at = (elements: RoadElement[], speeds: Float64Array, sec: number) => {
+    const m = moveAlongRoad(buildRoad(elements), speeds, VIRTUAL_CAR);
+    const r = recordTrip(m, DEFAULT_ORIGIN).find((x) => x.fixSec >= sec - 1e-9)!;
+    return { m, i: Math.round(sec / MOTION_STEP_SEC), gyro: r.gyroDps };
+  };
+
+  it('pitches the nose down, a negative gyro X, when braking starts', () => {
+    const speeds = Float64Array.from({ length: 1200 }, (_, i) => 20 - 4 * Math.max(0, i - 400) * MOTION_STEP_SEC);
+    const { m, i, gyro } = at([{ kind: 'straight', lengthM: 200 }], speeds, 2.2);
+    expect(m.body.wy[i]).toBeGreaterThan(0.01);
+    expect(gyro[0]).toBeLessThan(-0.5);
+  });
+
+  it('rolls to the right, a positive gyro Y, when a left turn starts', () => {
+    const { m, i, gyro } = at([{ kind: 'straight', lengthM: 20 }, { kind: 'corner', radiusM: 50, angleDeg: 90 }], constant(10, 6), 2.8);
+    expect(m.body.wx[i]).toBeGreaterThan(0.005);
+    expect(gyro[1]).toBeGreaterThan(0.3);
+  });
+
+  it('lifts the nose and presses into the seat where a climb starts', () => {
+    const { m } = at([{ kind: 'straight', lengthM: 100, grade: 0 }, { kind: 'straight', lengthM: 100, grade: 0.08 }], constant(10, 19), 10);
+    const i = m.distM.findIndex((d) => d >= 100);
+    // The slope angle changes by atan(0.08) over 40 m
+    const change = Math.atan(0.08) / 40;
+    expect(m.body.wy[i]! / (-10 * change)).toBeCloseTo(1, 1);
+    expect(m.az[i]! / (100 * change)).toBeCloseTo(1, 1);
+  });
+});
+
 describe('the road', () => {
   it('goes through a list of positions', () => {
     const circle = Array.from({ length: 60 }, (_, i) => {
@@ -159,7 +189,16 @@ describe('the road', () => {
 
   it('starts in the open sea unless told otherwise', () => {
     expect(FLAT.origin).toEqual(DEFAULT_ORIGIN);
-    expect(buildRoad(BLOCK, { origin: { lat: 0, lon: 0 } }).origin).toEqual({ lat: 0, lon: 0 });
+  });
+
+  it('puts the trip at the origin it was given', () => {
+    const origin = { lat: -35, lon: 5 };
+    const road = buildRoad([{ kind: 'straight', lengthM: 200 }], { origin });
+    const { reports } = makeVirtualTrip({ roadName: 'far', road, profile: DRIVER_PROFILES.brisk, seed: 1 });
+    expect(reports[0]!.lat).toBeCloseTo(-35, 6);
+    expect(reports[0]!.lon).toBeCloseTo(5, 6);
+    const last = reports[reports.length - 1]!;
+    expect((last.lon - 5) * 111_320 * Math.cos(35 * DEG)).toBeGreaterThan(190);
   });
 });
 
@@ -188,6 +227,12 @@ describe('the driver', () => {
       expect(at).toBeLessThan(lines[i]!);
       expect(at).toBeGreaterThan(lines[i]! - 15);
     });
+  });
+
+  it('drives differently with another seed, and alike with the same', () => {
+    const speeds = (seed: number): Float64Array => driveRoad(FLAT, car, 0.95, DRIVER_PROFILES.brisk, seed);
+    expect(speeds(5)).toEqual(speeds(5));
+    expect(speeds(6)).not.toEqual(speeds(5));
   });
 
   it('is faster the more of the grip is used', () => {
@@ -330,6 +375,15 @@ describe('the board', () => {
     const reports = recordTrip(moving, DEFAULT_ORIGIN, { imuNoise: 1 }, 3);
     const sigma = Math.sqrt(reports.reduce((sum, r) => sum + r.accelG[0] ** 2, 0) / reports.length);
     expect(Math.abs(sigma / 0.02 - 1)).toBeLessThan(0.1);
+  });
+
+  it('saturates at 8 g and 1000 °/s', () => {
+    const moved = moveAlongRoad(FLAT, constant(0, 1), VIRTUAL_CAR);
+    moved.body.fz.fill(12 * G);
+    moved.body.wz.fill(-1500 * DEG);
+    const [r] = recordTrip(moved, DEFAULT_ORIGIN, { imuResolution: true });
+    expect(r!.accelG[2]).toBeCloseTo(8, 9);
+    expect(r!.gyroDps[2]).toBeCloseTo(-1000, 9);
   });
 
   it('cuts the speed like the firmware', () => {

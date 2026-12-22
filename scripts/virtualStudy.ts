@@ -38,7 +38,9 @@ import {
 
 const G = 9.80665;
 const PROFILES = Object.values(DRIVER_PROFILES);
-const SEEDS = 20;
+const SEEDS = 50;
+/** Every road has its own seeds, so no two graded trips share a driver or a board. */
+const seedOn = (roadName: string, i: number): number => 1000 * Object.keys(ROADS).indexOf(roadName) + i + 1;
 const VIRTUAL_LIMITS = computeDynamicKammLimits(VIRTUAL_CAR, 'road');
 
 // ---------------------------------------------------------------------------
@@ -200,7 +202,7 @@ function gradeRoad(roadName: string): Record<string, Graded[]> {
     PROFILES.map((profile) => [
       profile.name,
       Array.from({ length: SEEDS }, (_, i) =>
-        gradeTrip(makeVirtualTrip({ roadName, road, profile, seed: i + 1, effects: TYPICAL_EFFECTS }))),
+        gradeTrip(makeVirtualTrip({ roadName, road, profile, seed: seedOn(roadName, i), effects: TYPICAL_EFFECTS }))),
     ]),
   );
 }
@@ -218,7 +220,7 @@ function sweepRoad(roadName: string): string[] {
       jerkMs3: (share * 0.95 * G) / 1.7,
     };
     const s = Array.from({ length: SWEEP_SEEDS }, (_, i) =>
-      gradeTrip(makeVirtualTrip({ roadName, road, profile, seed: i + 1, effects: TYPICAL_EFFECTS })).score);
+      gradeTrip(makeVirtualTrip({ roadName, road, profile, seed: seedOn(roadName, i), effects: TYPICAL_EFFECTS })).score);
     return `${mean(s).toFixed(0)} (${lo(s)} to ${hi(s)})`;
   });
 }
@@ -238,7 +240,7 @@ function findCauses(roadName: string): { incidents: number; score: number }[][] 
   return CAUSES.map(({ effects, isRigid }) =>
     Array.from({ length: CAUSE_SEEDS }, (_, i) => {
       const vehicle = isRigid ? { ...VIRTUAL_CAR, rollRadPerG: 0, pitchRadPerG: 0 } : VIRTUAL_CAR;
-      return gradeTrip(makeVirtualTrip({ roadName, road, profile: DRIVER_PROFILES.brisk, seed: i + 1, effects, vehicle }));
+      return gradeTrip(makeVirtualTrip({ roadName, road, profile: DRIVER_PROFILES.brisk, seed: seedOn(roadName, i), effects, vehicle }));
     }));
 }
 
@@ -272,7 +274,7 @@ function writeProfiles(
     const wrong = t.reduce((sum, x) => sum + x.falseAlarms, 0);
     return [
       name, between('lat'), between('brake'), between('accel'), list || 'none',
-      total ? `${wrong} of ${total} (${((100 * wrong) / total).toFixed(0)}%)` : '-',
+      total ? `${wrong} of ${total} (${((100 * wrong) / total).toFixed(1)}%)` : '-',
     ];
   });
   const pairRows = Object.keys(all).flatMap((roadName) =>
@@ -304,13 +306,13 @@ function writeProfiles(
 
 **The aggressive driver, yes. Calm and brisk, almost only through errors of measurement.**
 
-- **Aggressive:** mean score of ${means('aggressive')} by road, against ${means('brisk')} for brisk and ${means('calm')} for calm. The largest share of wrong orders on any road was ${wrongOrder}%.
+- **Aggressive:** mean score of ${means('aggressive')} by road, against ${means('brisk')} for brisk and ${means('calm')} for calm. The wrong order came up in ${wrongOrder}% of the comparisons on the worst road, and at most ${Math.max(...pairRows.filter((r) => String(r[1]).startsWith('brisk')).map((r) => parseFloat(String(r[3]))))}% of the brisk and aggressive pairs were equal.
 - **Calm and brisk have equal scores in ${range(lo(ties), hi(ties))}% of the pairs**, depending on the road. Whoever stays below about 0.3 g on every axis always gets 100, so the score cannot tell a very gentle driver from an ordinary one.
 - **What does separate them is mostly error.** ${falseAlarms} of the ${alarms} incidents of the brisk driver are false alarms: the true motion stayed within the limits. The body leans in a corner, so the sensor also measures a part of gravity and reads about 9% too much. With noise and scale errors on top, a corner taken close to the limit is reported as over it. This driver corners at 0.36 g on average, with a limit of ${VIRTUAL_LIMITS.latLimit} g; one further from the limit would have fewer. A perfect board on a body that does not lean gives ${cause(0)} incidents per trip, a typical one ${cause(4)}.
 - **The grade is lenient with the aggressive driver.** One trip had ${worst.incidents} incidents and still scored ${worst.score} (${worst.letter}). A pillar never falls below 20 and counts for a fifth, so bad cornering alone costs at most 16 points, however often it happens. The scores of this driver went from ${range(lo(scores('aggressive')), hi(scores('aggressive')))}. "D" was never given, not even with 90% of all the grip.
 - **The road matters as much as the driver:** the same share of the grip gives scores more than 20 points apart on different roads. Compare grades only on the same road.
 
-${Object.keys(ROADS).length * PROFILES.length * SEEDS} trips: ${SEEDS} seeds for each of ${PROFILES.length} drivers on ${Object.keys(ROADS).length} roads, with every error of a typical board. The seed changes the driver and the board. "Spread" is one standard deviation.
+${Object.keys(ROADS).length * PROFILES.length * SEEDS} trips: ${SEEDS} seeds for each of ${PROFILES.length} drivers on ${Object.keys(ROADS).length} roads, with every error of a typical board. The seed changes the driver and the board, and every road has its own seeds. The three drivers on a road share theirs, so they have the same boards. "Spread" is one standard deviation.
 
 ${table(['Road', 'Driver', 'Mean', 'Spread', 'Range', 'Grades', 'Incidents', 'Minutes'], scoreRows)}
 
@@ -342,6 +344,7 @@ ${table(['Share of the grip', 'g', ...Object.keys(ROADS)], sweep)}
 // ---------------------------------------------------------------------------
 
 const PHASES = 10;
+const RIGID_PHASES = 20;
 
 /** One bump at a constant speed, with the 200 ms windows starting at another moment each time. */
 function crossBump(heightM: number, lengthM: number, kmh: number): { shock: number; kept: number[]; seen: number } {
@@ -364,23 +367,64 @@ function crossBump(heightM: number, lengthM: number, kmh: number): { shock: numb
   return { shock, kept, seen };
 }
 
+interface Rigid {
+  kept: number;
+  seen: number;
+  dead: number;
+}
+
+/**
+ * Crossings by a body that follows the road exactly, front and rear axle one after the other, with
+ * the windows starting at 20 other moments: how many the app reports, and in how many a row is
+ * discarded because the car falls away and the sensor reads less than 0.3 g, like a dead one.
+ */
+function crossRigid(heightM: number, lengthM: number, kmh: number, board: 'middle' | 'axle'): Rigid {
+  const speed = kmh / 3.6;
+  const road = buildRoad([straight(120)]);
+  const w = (2 * Math.PI) / lengthM;
+  const toFrontM = VIRTUAL_CAR.wheelbaseL * (1 - VIRTUAL_CAR.frontWeightRatio);
+  const toRearM = VIRTUAL_CAR.wheelbaseL - toFrontM;
+  const on = (s: number, value: number): number => (s > 0 && s < lengthM ? value : 0);
+  let kept = 0;
+  let seen = 0;
+  let dead = 0;
+  for (let phase = 0; phase < RIGID_PHASES; phase++) {
+    const motion = moveAlongRoad(road, new Float64Array(Math.floor(110 / speed / MOTION_STEP_SEC)).fill(speed), VIRTUAL_CAR);
+    for (let i = 0; i < motion.length; i++) {
+      const s = motion.distM[i]! - 50 + phase * 2 * MOTION_STEP_SEC * speed;
+      const [front, rear] = [s + toFrontM, s - toRearM];
+      const shock = (at: number): number => on(at, (heightM / 2) * w * w * speed * speed * Math.cos(w * at));
+      const climb = (at: number): number => on(at, (heightM / 2) * w * speed * Math.sin(w * at));
+      const middle = (shock(front) * toRearM + shock(rear) * toFrontM) / VIRTUAL_CAR.wheelbaseL;
+      motion.body.fz[i] = G + (board === 'axle' ? shock(front) : middle);
+      motion.body.wy[i] = (climb(rear) - climb(front)) / VIRTUAL_CAR.wheelbaseL;
+    }
+    const reports = recordTrip(motion, road.origin, {}, 1);
+    const r = grade(exportLabsisCsv(reports, { name: 'bump', seed: 1, vehicle: VIRTUAL_CAR }));
+    kept = Math.max(kept, peak(reports.map((x) => x.accelG[2] - 1)));
+    if (r.incidents.some((i) => i.category === 'bump')) seen++;
+    if (r.summary.dataQuality.imuRows.dead > 0) dead++;
+  }
+  return { kept, seen, dead };
+}
+
 /** The same road, but the trip starts `shiftM` later. */
 function buildRoadAt(road: VirtualRoad, shiftM: number): VirtualRoad {
   return { ...road, bumps: road.bumps.map((b) => ({ ...b, atM: b.atM - shiftM })) };
 }
 
+const BUMPS = [
+  { name: '50 mm × 1.0 m', h: 0.05, l: 1 },
+  { name: '75 mm × 3.7 m', h: 0.075, l: 3.7 },
+  { name: '100 mm × 3.7 m', h: 0.1, l: 3.7 },
+  { name: '100 mm × 6.0 m', h: 0.1, l: 6 },
+];
 const BUMP_SPEEDS = [20, 30, 40, 50, 60];
 const LIMIT_SPEEDS = [36, 40, 50, 60];
 const HIGHEST_MM = 1000;
 
-function crossBumps(): { rows: string[][]; luck: string } {
-  const bumps = [
-    { name: '50 mm × 1.0 m', h: 0.05, l: 1 },
-    { name: '75 mm × 3.7 m', h: 0.075, l: 3.7 },
-    { name: '100 mm × 3.7 m', h: 0.1, l: 3.7 },
-    { name: '100 mm × 6.0 m', h: 0.1, l: 6 },
-  ];
-  const rows = bumps.map((b) => [
+function crossBumps(): { rows: string[][]; luck: string; rigid: { runs: number; seen: number; dead: number } } {
+  const rows = BUMPS.map((b) => [
     b.name,
     ...BUMP_SPEEDS.map((kmh) => {
       const { shock, kept, seen } = crossBump(b.h, b.l, kmh);
@@ -388,7 +432,10 @@ function crossBumps(): { rows: string[][]; luck: string } {
     }),
   ]);
   const { shock, kept } = crossBump(0.075, 3.7, 40);
-  return { rows, luck: `${((100 * lo(kept)) / shock).toFixed(0)} to ${((100 * hi(kept)) / shock).toFixed(0)}%` };
+  const rigid = BUMPS.flatMap((b) =>
+    BUMP_SPEEDS.flatMap((kmh) => (['axle', 'middle'] as const).map((board) => crossRigid(b.h, b.l, kmh, board))));
+  const total = (key: 'seen' | 'dead'): number => rigid.reduce((sum, r) => sum + r[key], 0);
+  return { rows, rigid: { runs: rigid.length * RIGID_PHASES, seen: total('seen'), dead: total('dead') }, luck: `${((100 * lo(kept)) / shock).toFixed(0)} to ${((100 * hi(kept)) / shock).toFixed(0)}%` };
 }
 
 /** The lowest bump that is reported at least once, and every time. */
@@ -407,17 +454,17 @@ function findBumpLimits(): string[][] {
   ]);
 }
 
-function writeBumps({ rows, luck }: ReturnType<typeof crossBumps>, limits: string[][], crossings: number): string {
+function writeBumps({ rows, luck, rigid }: ReturnType<typeof crossBumps>, limits: string[][], crossings: number): string {
   return `## 2. How much of a speed bump survives the average of 200 ms?
 
 **On soft springs about 40% for a common bump at 40 km/h, and the app reports no bump of a normal size.**
 
 - A bump of 75 or 100 mm by 3.7 m keeps about 70% of its peak at 20 km/h and 40% from 40 km/h on. A short bump of 1 m keeps under 10% from 40 km/h on, because the average then holds both the push up and the fall.
 - The rule asks for 0.80 g after the average, together with a pitch rate over 18 °/s and more than 35 km/h. With soft springs that takes a bump of 400 mm or more. Real speed bumps have 50 to 120 mm.
-- A body without any suspension would pass 0.80 g on a 100 mm bump at 40 km/h, so a very stiff car or a hit on the bump stops could be reported. The recorded trips are at the soft end: their largest vertical deviation was 0.23 g.
+- A body without any suspension is no exception, although its shocks can pass 0.80 g after the average. In ${rigid.runs} such crossings the app reported ${rigid.seen}. The pitch rate is too low when the vertical value is high enough, or the car falls away so fast that the sensor reads under 0.3 g, and the app discards that row as a dead sensor (in ${rigid.dead} crossings).
 - So "Chassis Care" is 100 for nearly every trip, and says nothing about how bumps were taken. The board would have to send the peak of each 200 ms, as \`docs/AUDIT.md\` recommends.
 
-${crossings} crossings at a constant speed with a perfect board, ${PHASES} for each combination, because it matters when the bump falls within the 200 ms. Each cell: largest true vertical acceleration of the body → largest reported one (share that is left), both in g without gravity. \`n/${PHASES}\` counts the crossings that the app reported as an incident; without it there were none.
+${crossings - rigid.runs} crossings at a constant speed with a perfect board, ${PHASES} for each combination, because it matters when the bump falls within the 200 ms. Each cell: largest true vertical acceleration of the body → largest reported one (share that is left), both in g without gravity. \`n/${PHASES}\` counts the crossings that the app reported as an incident; without it there were none.
 
 ${table(['Bump (height × length)', ...BUMP_SPEEDS.map((s) => `${s} km/h`)], rows)}
 
@@ -427,15 +474,17 @@ Lowest bump that the app reports at least once / every time. The rule only appli
 
 ${table(['Bump length', ...LIMIT_SPEEDS.map((s) => `${s} km/h`)], limits)}
 
-The body is a mass on linear springs (1.25 Hz, damping 0.3), with the front and rear axle one after the other. That is the soft end: real dampers are stiffer in a fast hit, and a spring can reach its stop. The other end is a body that follows the bump exactly, as without any suspension. Then the shock is \`2π² h v² / L²\`, and the share left at best is \`sin(a) / a\` with \`a = π v 0.2 / L\`. A real car is between the two tables:
+The body is a mass on linear springs (1.25 Hz, damping 0.3), with the front and rear axle one after the other. It is not checked against a real car. Real dampers are stiffer in a fast hit, and a spring can reach its stop.
 
-${table(['Without suspension', ...BUMP_SPEEDS.map((x) => `${x} km/h`)], [[0.05, 1], [0.075, 3.7], [0.1, 3.7], [0.1, 6]].map(([h, l]) => [
-    `${h! * 1000} mm × ${l!.toFixed(1)} m`,
+The opposite extreme is a body that follows the bump exactly, as without any suspension. This table is calculated, for a board right above an axle and the best place of the 200 ms window. The shock is \`2π² h v² / L²\`. With \`a = π v 0.2 / L\`, the share left is \`sin(a) / a\`, or \`0.5 / a\` when the window is so long that it is better to catch only one end of the bump. A board in the middle of the car keeps less. The app was also run on this extreme, ${rigid.runs} crossings with the board above an axle and in the middle of the car: ${rigid.seen} incidents.
+
+${table(['Without suspension', ...BUMP_SPEEDS.map((x) => `${x} km/h`)], BUMPS.map(({ name, h, l }) => [
+    name,
     ...BUMP_SPEEDS.map((kmh) => {
-      const shock = (2 * Math.PI ** 2 * h! * (kmh / 3.6) ** 2) / l! ** 2 / G;
-      const angle = (Math.PI * (kmh / 3.6) * 0.2) / l!;
-      // A window longer than the bump holds all of it, and what is up and down cancels out
-      const left = angle < Math.PI ? Math.sin(angle) / angle : 0;
+      const shock = (2 * Math.PI ** 2 * h * (kmh / 3.6) ** 2) / l ** 2 / G;
+      const angle = (Math.PI * (kmh / 3.6) * 0.2) / l;
+      // Centred on the top, or for a long window only the first or the last quarter of the bump
+      const left = Math.max(Math.sin(Math.min(angle, Math.PI)), angle > Math.PI / 2 ? 0.5 : 0) / angle;
       return `${shock.toFixed(2)} → ${(shock * left).toFixed(2)} (${(left * 100).toFixed(0)}%)`;
     }),
   ]))}
@@ -459,17 +508,20 @@ const MOUNTINGS: { name: string; effects: BoardEffects }[] = [
   ...[5, 10, 20, 45].map((deg) => ({ name: `turned ${deg}°`, effects: { tiltDeg: { roll: 0, pitch: 0, yaw: deg } } })),
   ...[0.2, 0.5, 1, 2].map((sec) => ({ name: `GPS speed ${sec} s late`, effects: { gpsSpeedDelaySec: sec } })),
 ];
-const DRIVE_SEEDS = [1, 2];
+const DRIVE_SEEDS = [0, 1, 2];
 
-function drivesOn(roadName: string): { road: VirtualRoad; seed: number; trip: VirtualTrip }[] {
+function drivesOn(roadName: string, seeds: readonly number[] = DRIVE_SEEDS): { road: VirtualRoad; seed: number; trip: VirtualTrip }[] {
   const { road } = ROADS[roadName]!;
   return PROFILES.flatMap((profile) =>
-    DRIVE_SEEDS.map((seed) => ({ road, seed, trip: makeVirtualTrip({ roadName, road, profile, seed }) })));
+    seeds.map((i) => {
+      const seed = seedOn(roadName, i);
+      return { road, seed, trip: makeVirtualTrip({ roadName, road, profile, seed }) };
+    }));
 }
 
 /** Scores by mounting (the level board first), drive and variant. */
-function mountOnRoad(roadName: string): number[][][] {
-  const drives = drivesOn(roadName);
+function mountOnRoad(roadName: string, seedIndex: number): number[][][] {
+  const drives = drivesOn(roadName, [seedIndex]);
   return [{}, ...MOUNTINGS.map((m) => m.effects)].map((effects: BoardEffects) =>
     drives.map(({ road, seed, trip }) => {
       // Without noise a parked sensor repeats itself, and the app rightly takes that for a stuck one
@@ -493,13 +545,18 @@ function writeMounting(byRoad: number[][][][]): string {
     name,
     ...VARIANTS.map((_, v) => compare(m === 0 ? level! : mounted[m - 1]!, v)),
   ]);
+  const delayed = (name: string): string => {
+    const now = mounted[MOUNTINGS.findIndex((m) => m.name === name)]!;
+    const change = now.map((s, i) => Math.abs(s[0]! - level![i]![0]!));
+    return `${change.filter((c) => c > 0).length} of ${count} scores, by up to ${hi(change)}`;
+  };
   return `## 3. What tilt and what GPS delay change the grade?
 
-**With the calibration of LABSIS, a normal mounting moves the grade by up to 3 points. Without it, 2° of tilt are enough to change it.**
+**With the calibration of LABSIS, a mounting within 5° of straight moves the grade by up to 5 points. Without it, 2° of tilt already cost several points.**
 
-- **Tilt to the side or forward:** the tare takes it out. Up to 5° changes few trips, by at most 3 points, and pitch hardly matters up to 10°. Without calibration, 5° of pitch cost up to 9 points and 10° of roll up to 16.
-- **Turned about the vertical:** no calibration sees this, neither that of LABSIS nor that of the app. 5 to 10° stay within 4 points, but 20° cost up to 16, because braking and cornering mix. The board has to be mounted straight.
-- **GPS delay:** up to 0.5 s changed one score, by 1 point. The limits are checked with the IMU, and the speed plays a smaller part. From 1 s on it upsets the slope tracker, which takes the change in speed out of the tilt, and combined incidents appear or go missing. The delay of the real board is 0.1 to 0.3 s.
+- **Tilt to the side or forward:** the tare takes it out. Up to 5° changes few trips, by 1 or 2 points. Without calibration, 5° of pitch cost up to 11 points and 10° of roll up to 15.
+- **Turned about the vertical:** no calibration sees this, neither that of LABSIS nor that of the app. 5 to 10° change up to 5 points, and 20° up to 16, because braking and cornering mix. The board has to be mounted straight.
+- **GPS delay:** 0.2 s changes ${delayed('GPS speed 0.2 s late')}; 0.5 s ${delayed('GPS speed 0.5 s late')}; 2 s ${delayed('GPS speed 2 s late')}. The limits are checked with the IMU, and the speed plays a smaller part. From 1 s on it upsets the slope tracker, which takes the change in speed out of the tilt, and combined incidents appear or go missing. The delay of the real board is 0.1 to 0.3 s.
 - A change to a better score is an error too: a tilted sensor measures less of the cornering.
 
 ${count * rows.length * VARIANTS.length} gradings of ${count} drives (${PROFILES.length} drivers, ${Object.keys(ROADS).length} roads, ${DRIVE_SEEDS.length} seeds), with normal IMU noise and one more error at a time. Each cell counts the drives whose score differs from that of the level board with LABSIS, and gives the range of the difference in points.
@@ -529,7 +586,8 @@ const SENSOR_ERRORS: [string, BoardEffects][] = [
   ['tunnel of 30 s', { tunnels: TUNNELS }],
   ['repeated times', { repeatedTimes: TYPICAL_EFFECTS.repeatedTimes }],
   ['gap of 10 s', { gaps: GAPS }],
-  ['all together', { ...TYPICAL_EFFECTS, tunnels: TUNNELS, gaps: GAPS }],
+  ['typical board', TYPICAL_EFFECTS],
+  ['typical, with tunnel and gap', { ...TYPICAL_EFFECTS, tunnels: TUNNELS, gaps: GAPS }],
 ];
 
 /** Errors by sensor error and drive. */
@@ -542,6 +600,13 @@ function measureOnRoad(roadName: string): TripErrors[][] {
       const { points } = reconstructKinematics(r.samplesIso);
       return compareWithTruth({ motion: trip.motion, reports }, road.origin, r.samplesIso, points);
     }));
+}
+
+/** The errors of the typical board in one line. */
+function describeTypical(byRoad: TripErrors[][][]): string {
+  const e = byRoad.flatMap((road) => road[SENSOR_ERRORS.findIndex(([name]) => name === 'typical board')]!);
+  const of = (key: keyof TripErrors): number => mean(e.map((x) => Math.abs(x[key])));
+  return `${(of('speedMs') * 3.6).toFixed(1)} km/h, ${of('accelLatG').toFixed(2)} g, ${of('headingDeg').toFixed(1)}° of heading and ${of('positionM').toFixed(1)} m`;
 }
 
 function writeErrors(byRoad: TripErrors[][][]): string {
@@ -562,8 +627,8 @@ function writeErrors(byRoad: TripErrors[][][]): string {
 - **Speed and distance** are exact without errors. The delay of the GPS costs under 1 km/h, and the steps of the firmware almost nothing. A tunnel is the worst case for the speed, which is then a straight line between its two ends. A recording gap takes its distance away, on purpose.
 - **Acceleration** is off by about 0.013 g along and across the road even with a perfect board. Along the road that is the slope tracker, which needs about 8 s to follow a new slope. Until then a change of 8% in the slope reads as 0.08 g. Across the road it is the lean of the body, about 9% of the cornering. A typical board gives about 0.02 g.
 - **Vertical acceleration** keeps the offset of the sensor, about 0.05 g, because no calibration takes it out.
-- **Heading** is off by about 0.6° without errors and 1.5° with all of them. **Position** is as good as the GPS, about 2.4 m.
-- Each error alone changes only what it should. The one surprise: the 3% scale makes the cornering better on average, because its sign is random and sometimes cancels the lean.
+- **Heading** is off by about 0.6° without errors, 0.8° with a typical board and 1.4° with a tunnel and a gap as well. **Position** is as good as the GPS, about 3 m.
+- Each error alone changes only what it should.
 
 ${count * rows.length} trips: the same ${count} drives (${PROFILES.length} drivers, ${Object.keys(ROADS).length} roads, ${DRIVE_SEEDS.length} seeds) for each row. Mean over the trips of the RMS error of each trip; for the distance, of the error of the whole trip without its sign. Accelerations and yaw rate are compared with the mean of the true ones over the same 200 ms.
 
@@ -575,7 +640,7 @@ ${table(['Error of the board', 'Speed (km/h)', 'Distance (%)', 'Along (g)', 'Acr
 // The document
 // ---------------------------------------------------------------------------
 
-const PER_ROAD = { grades: gradeRoad, sweep: sweepRoad, causes: findCauses, mounting: mountOnRoad, errors: measureOnRoad };
+const PER_ROAD = { grades: gradeRoad, sweep: sweepRoad, causes: findCauses, errors: measureOnRoad };
 const ONCE = { bumps: crossBumps, bumpLimits: findBumpLimits };
 
 interface Done {
@@ -586,10 +651,13 @@ interface Done {
 /** Runs one part of the study, named like "grades town" or "bumps". */
 function runPart(part: string): Done {
   tripCount = 0;
-  const [kind = '', roadName] = part.split(' ');
-  const result = roadName
-    ? PER_ROAD[kind as keyof typeof PER_ROAD](roadName)
-    : ONCE[kind as keyof typeof ONCE]();
+  const [kind = '', roadName, seedIndex] = part.split(' ');
+  const run = (): unknown => {
+    if (!roadName) return ONCE[kind as keyof typeof ONCE]();
+    if (kind === 'mounting') return mountOnRoad(roadName, Number(seedIndex));
+    return PER_ROAD[kind as keyof typeof PER_ROAD](roadName);
+  };
+  const result = run();
   return { result, trips: tripCount };
 }
 
@@ -621,7 +689,9 @@ async function runParts(parts: readonly string[]): Promise<Map<string, Done>> {
 async function writeStudy(): Promise<void> {
   const startedMs = Date.now();
   const roads = Object.keys(ROADS);
-  const parts = [...Object.keys(PER_ROAD).flatMap((kind) => roads.map((name) => `${kind} ${name}`)), ...Object.keys(ONCE)];
+  // The longest road has the longest parts, so those start first
+  const mountings = roads.flatMap((name) => DRIVE_SEEDS.map((i) => `mounting ${name} ${i}`));
+  const parts = [...mountings.reverse(), ...Object.keys(PER_ROAD).flatMap((kind) => roads.map((name) => `${kind} ${name}`)), ...Object.keys(ONCE)];
   const done = await runParts(parts);
   const perRoad = <T>(kind: keyof typeof PER_ROAD): Record<string, T> =>
     Object.fromEntries(roads.map((name) => [name, done.get(`${kind} ${name}`)!.result as T]));
@@ -630,10 +700,10 @@ async function writeStudy(): Promise<void> {
   const trips = [...done.values()].reduce((sum, d) => sum + d.trips, 0);
 
   const sections = [
-    INTRODUCTION(trips),
+    INTRODUCTION(trips, describeTypical(Object.values(perRoad<ReturnType<typeof measureOnRoad>>('errors')))),
     writeProfiles(perRoad('grades'), perRoad('sweep'), Object.values(perRoad<ReturnType<typeof findCauses>>('causes'))),
     writeBumps(bumps.result as ReturnType<typeof crossBumps>, bumpLimits.result as string[][], bumps.trips + bumpLimits.trips),
-    writeMounting(Object.values(perRoad<ReturnType<typeof mountOnRoad>>('mounting'))),
+    writeMounting(mountings.map((part) => done.get(part)!.result as ReturnType<typeof mountOnRoad>)),
     writeErrors(Object.values(perRoad<ReturnType<typeof measureOnRoad>>('errors'))),
     LIMITS,
   ];
@@ -641,7 +711,7 @@ async function writeStudy(): Promise<void> {
   console.log(`${trips} trips graded in ${((Date.now() - startedMs) / 1000).toFixed(0)} s: docs/VIRTUAL_STUDY.md`);
 }
 
-const INTRODUCTION = (trips: number): string => `# What the app can and cannot tell: a study with virtual trips
+const INTRODUCTION = (trips: number, typical: string): string => `# What the app can and cannot tell: a study with virtual trips
 
 Written by \`node scripts/virtualStudy.ts\` from ${trips} graded trips. Do not edit it by hand.
 
@@ -651,24 +721,28 @@ Nobody drove these trips. A program makes the road and the driver, so the true m
 
 | Question | Answer |
 | --- | --- |
-| 1. Does the score separate calm, brisk and aggressive? | Aggressive from the others, always. Calm from brisk almost only through false alarms. |
+| 1. Does the score separate calm, brisk and aggressive? | Aggressive from the others, in nearly every pair. Calm from brisk almost only through false alarms. |
 | 2. How much of a speed bump survives the average of 200 ms? | About 40% at 40 km/h. The app reports no bump of a normal size. |
-| 3. What tilt and GPS delay change the grade? | With LABSIS, turning the board by 20° costs up to 16 points and a delay of 2 s up to 8; a normal mounting stays within 3. Without calibration, 2° of tilt. |
-| 4. How far is each value from the truth? | With a typical board and no tunnel: about 0.7 km/h, 0.02 g, 1° of heading and 2.4 m. |
+| 3. What tilt and GPS delay change the grade? | With LABSIS, turning the board by 20° costs up to 16 points and a delay of 2 s up to 8; up to 5° of tilt or rotation stays within 5. Without calibration, 2° of tilt already costs several. |
+| 4. How far is each value from the truth? | With a typical board: ${typical}. |
 
-**The drivers** were set from published behaviour before any grade was calculated, and not changed afterwards. The shares are of all the grip of a dry road (0.95 g).
+**The drivers** were set from published values before any grade was calculated, and those values were not changed afterwards. The code of the driver was corrected once later, after the first results: the calm driver crawled down slopes, because holding the car on the slope counted as braking. The study with the code from before that gave the same conclusions. The shares are of all the grip of a dry road (0.95 g).
 
 ${table(['Driver', 'Accelerating', 'Braking', 'Cornering', 'Cruising, of the speed limit', 'Over a bump', 'From'], [
-  ['calm', DRIVER_PROFILES.calm, 'the cautious passenger of [Bae et al. 2020](https://arxiv.org/abs/2001.03908)'],
-  ['brisk', DRIVER_PROFILES.brisk, 'their "typical aggressive driver", also the envelope of 24 ordinary drivers in [Bosetti et al. 2014](https://doi.org/10.1007/s12544-013-0120-2)'],
-  ['aggressive', DRIVER_PROFILES.aggressive, 'the largest values measured in human driving that these two papers quote'],
+  ['calm', DRIVER_PROFILES.calm, 'the "cautious" setting of a simulation in [Bae et al. 2020](https://arxiv.org/abs/2001.03908) ¹'],
+  ['brisk', DRIVER_PROFILES.brisk, 'their "typical aggressive driver" setting, close to what 24 ordinary drivers reached in [Bosetti et al. 2014](https://doi.org/10.1007/s12544-013-0120-2) ¹'],
+  ['aggressive', DRIVER_PROFILES.aggressive, 'the largest values measured in human driving that these two papers quote (Moon, Reymond) ²'],
 ].map(([name, p, from]) => {
   const d = p as DriverProfile;
   const share = (x: number): string => `${(x * 100).toFixed(0)}% (${(x * 0.95).toFixed(2)} g)`;
   return [name as string, share(d.accelShare), share(d.brakeShare), share(d.cornerShare), `${(d.cruiseShare * 100).toFixed(0)}%`, `${(d.bumpMs * 3.6).toFixed(0)} km/h`, from as string];
 }))}
 
-The names are a choice: what one paper calls aggressive is "brisk" here. The second table of shares in part 1 does not depend on them. The speeds over bumps are from British measurements ([TAL 2/96](https://tsrgd.co.uk/pdf/tal/1996/tal-2-96.pdf)). The cruising speeds have no source for a single driver.
+The names are a choice: what one paper calls aggressive is "brisk" here. The settings of Bae et al. are targets for a simulated self-driving car, not measurements of drivers. The table of shares in part 1 does not depend on any of this. The speeds over bumps are from British measurements ([TAL 2/96](https://tsrgd.co.uk/pdf/tal/1996/tal-2-96.pdf) ²). The cruising speeds have no source for a single driver.
+
+The shares are what the driver aims for, not a ceiling. They vary by 10% (one standard deviation, at most 30%) from one stretch between stops to the next, and the end of a stop can add about a tenth more. So the brisk driver, who aims for 0.26 g, sometimes brakes with almost 0.4 g.
+
+¹ Read only in the parts that hold these values. ² Not read: known through the papers that quote it, or through a search summary. The same goes for Green 2000 (reaction time), ETSC PIN Flash 36 (speeding), Gillespie (springs of the car) and the data sheets of the two sensors. Check them before quoting them.
 
 **The roads:**
 
