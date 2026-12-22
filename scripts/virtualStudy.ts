@@ -302,11 +302,11 @@ function writeProfiles(
 
   return `## 1. Does the score separate the drivers?
 
-**The aggressive driver, yes. Calm and brisk, only through errors of measurement.**
+**The aggressive driver, yes. Calm and brisk, almost only through errors of measurement.**
 
 - **Aggressive:** mean score of ${means('aggressive')} by road, against ${means('brisk')} for brisk and ${means('calm')} for calm. The largest share of wrong orders on any road was ${wrongOrder}%.
 - **Calm and brisk have equal scores in ${range(lo(ties), hi(ties))}% of the pairs**, depending on the road. Whoever stays below about 0.3 g on every axis always gets 100, so the score cannot tell a very gentle driver from an ordinary one.
-- **What does separate them is mostly error.** ${falseAlarms} of the ${alarms} incidents of the brisk driver are false alarms: the true motion stayed within the limits. The body leans in a corner, so the sensor also measures a part of gravity and reads about 9% too much. With noise and scale errors on top, a corner taken close to the limit is reported as over it. A perfect board on a body that does not lean gives ${cause(0)} incidents per trip, a typical one ${cause(4)}.
+- **What does separate them is mostly error.** ${falseAlarms} of the ${alarms} incidents of the brisk driver are false alarms: the true motion stayed within the limits. The body leans in a corner, so the sensor also measures a part of gravity and reads about 9% too much. With noise and scale errors on top, a corner taken close to the limit is reported as over it. This driver corners at 0.36 g on average, with a limit of ${VIRTUAL_LIMITS.latLimit} g; one further from the limit would have fewer. A perfect board on a body that does not lean gives ${cause(0)} incidents per trip, a typical one ${cause(4)}.
 - **The grade is lenient with the aggressive driver.** One trip had ${worst.incidents} incidents and still scored ${worst.score} (${worst.letter}). A pillar never falls below 20 and counts for a fifth, so bad cornering alone costs at most 16 points, however often it happens. The scores of this driver went from ${range(lo(scores('aggressive')), hi(scores('aggressive')))}. "D" was never given, not even with 90% of all the grip.
 - **The road matters as much as the driver:** the same share of the grip gives scores more than 20 points apart on different roads. Compare grades only on the same road.
 
@@ -497,9 +497,9 @@ function writeMounting(byRoad: number[][][][]): string {
 
 **With the calibration of LABSIS, a normal mounting moves the grade by up to 3 points. Without it, 2° of tilt are enough to change it.**
 
-- **Tilt to the side or forward:** the tare takes it out. Up to 5° changes few trips, by at most 3 points; pitch changes nothing up to 10°. Without calibration, 5° of pitch cost up to 9 points and 10° of roll up to 16.
-- **Turned about the vertical:** no calibration sees this, neither that of LABSIS nor that of the app. 5 to 10° stay within 2 points, but 20° cost up to 16, because braking and cornering mix. The board has to be mounted straight.
-- **GPS delay:** up to 0.5 s changes no grade. The limits are checked with the IMU, and the speed plays a smaller part. From 1 s on it upsets the slope tracker, which takes the change in speed out of the tilt, and combined incidents appear or go missing. The delay of the real board is 0.1 to 0.3 s.
+- **Tilt to the side or forward:** the tare takes it out. Up to 5° changes few trips, by at most 3 points, and pitch hardly matters up to 10°. Without calibration, 5° of pitch cost up to 9 points and 10° of roll up to 16.
+- **Turned about the vertical:** no calibration sees this, neither that of LABSIS nor that of the app. 5 to 10° stay within 4 points, but 20° cost up to 16, because braking and cornering mix. The board has to be mounted straight.
+- **GPS delay:** up to 0.5 s changed one score, by 1 point. The limits are checked with the IMU, and the speed plays a smaller part. From 1 s on it upsets the slope tracker, which takes the change in speed out of the tilt, and combined incidents appear or go missing. The delay of the real board is 0.1 to 0.3 s.
 - A change to a better score is an error too: a tilted sensor measures less of the cornering.
 
 ${count * rows.length * VARIANTS.length} gradings of ${count} drives (${PROFILES.length} drivers, ${Object.keys(ROADS).length} roads, ${DRIVE_SEEDS.length} seeds), with normal IMU noise and one more error at a time. Each cell counts the drives whose score differs from that of the level board with LABSIS, and gives the range of the difference in points.
@@ -651,7 +651,7 @@ Nobody drove these trips. A program makes the road and the driver, so the true m
 
 | Question | Answer |
 | --- | --- |
-| 1. Does the score separate calm, brisk and aggressive? | Aggressive from the others, always. Calm from brisk only through false alarms. |
+| 1. Does the score separate calm, brisk and aggressive? | Aggressive from the others, always. Calm from brisk almost only through false alarms. |
 | 2. How much of a speed bump survives the average of 200 ms? | About 40% at 40 km/h. The app reports no bump of a normal size. |
 | 3. What tilt and GPS delay change the grade? | With LABSIS, turning the board by 20° costs up to 16 points and a delay of 2 s up to 8; a normal mounting stays within 3. Without calibration, 2° of tilt. |
 | 4. How far is each value from the truth? | With a typical board and no tunnel: about 0.7 km/h, 0.02 g, 1° of heading and 2.4 m. |

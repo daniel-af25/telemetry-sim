@@ -422,7 +422,8 @@ export function driveRoad(
       return Math.max(tightest / judged, bump ? (latG * GRAVITY_MS2) / profile.bumpMs ** 2 : 0);
     });
     const plan = solveLimitSpeed(
-      { distM, curvature, grade: distM.map((m) => road.grade[roadIndex(m)]!) },
+      // Level, because the shares are of what the car does: holding it on a slope comes on top
+      { distM, curvature, grade: new Float64Array(steps + 1) },
       { ...car, wheelPowerW: FREE_POWER_W },
       planGrip,
       { entryMs: Infinity, exitMs: 0 },

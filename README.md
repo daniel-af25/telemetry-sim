@@ -409,7 +409,7 @@ node scripts/runPipeline.ts <file.csv> recalibrate_raw road              # custo
 
 ### Virtual Trips
 
-Made-up trips on made-up roads, whose true motion is known, recorded by a virtual copy of the circuit board and exported as LABSIS v2.2 would. They show how far the measurements and the grade can be trusted, but do not validate the thresholds: that needs real, labelled drives. In short, the score tells an aggressive driver from the others, but separates a calm driver from a brisk one only through measurement errors, and the 5 Hz average hides speed bumps of a normal size. The results are in [docs/VIRTUAL_STUDY.md](docs/VIRTUAL_STUDY.md).
+Made-up trips on made-up roads, whose true motion is known, recorded by a virtual copy of the circuit board and exported as LABSIS v2.2 would. They show how far the measurements and the grade can be trusted, but do not validate the thresholds: that needs real, labelled drives. In short, the score tells an aggressive driver from the others, but separates a calm driver from a brisk one almost only through measurement errors, and the 5 Hz average hides speed bumps of a normal size. The results are in [docs/VIRTUAL_STUDY.md](docs/VIRTUAL_STUDY.md).
 
 ```bash
 node scripts/virtualStudy.ts                                    # run the study again (about a minute)

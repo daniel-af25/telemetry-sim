@@ -8,7 +8,7 @@ Nobody drove these trips. A program makes the road and the driver, so the true m
 
 | Question | Answer |
 | --- | --- |
-| 1. Does the score separate calm, brisk and aggressive? | Aggressive from the others, always. Calm from brisk only through false alarms. |
+| 1. Does the score separate calm, brisk and aggressive? | Aggressive from the others, always. Calm from brisk almost only through false alarms. |
 | 2. How much of a speed bump survives the average of 200 ms? | About 40% at 40 km/h. The app reports no bump of a normal size. |
 | 3. What tilt and GPS delay change the grade? | With LABSIS, turning the board by 20° costs up to 16 points and a delay of 2 s up to 8; a normal mounting stays within 3. Without calibration, 2° of tilt. |
 | 4. How far is each value from the truth? | With a typical board and no tunnel: about 0.7 km/h, 0.02 g, 1° of heading and 2.4 m. |
@@ -34,11 +34,11 @@ The names are a choice: what one paper calls aggressive is "brisk" here. The sec
 
 ## 1. Does the score separate the drivers?
 
-**The aggressive driver, yes. Calm and brisk, only through errors of measurement.**
+**The aggressive driver, yes. Calm and brisk, almost only through errors of measurement.**
 
 - **Aggressive:** mean score of 77 to 84 by road, against 94 to 97 for brisk and 100 for calm. The largest share of wrong orders on any road was 0%.
 - **Calm and brisk have equal scores in 0 to 20% of the pairs**, depending on the road. Whoever stays below about 0.3 g on every axis always gets 100, so the score cannot tell a very gentle driver from an ordinary one.
-- **What does separate them is mostly error.** 294 of the 295 incidents of the brisk driver are false alarms: the true motion stayed within the limits. The body leans in a corner, so the sensor also measures a part of gravity and reads about 9% too much. With noise and scale errors on top, a corner taken close to the limit is reported as over it. A perfect board on a body that does not lean gives 0.0 incidents per trip, a typical one 4.1.
+- **What does separate them is mostly error.** 299 of the 301 incidents of the brisk driver are false alarms: the true motion stayed within the limits. The body leans in a corner, so the sensor also measures a part of gravity and reads about 9% too much. With noise and scale errors on top, a corner taken close to the limit is reported as over it. This driver corners at 0.36 g on average, with a limit of 0.46 g; one further from the limit would have fewer. A perfect board on a body that does not lean gives 0.1 incidents per trip, a typical one 4.1.
 - **The grade is lenient with the aggressive driver.** One trip had 48 incidents and still scored 84 (A). A pillar never falls below 20 and counts for a fifth, so bad cornering alone costs at most 16 points, however often it happens. The scores of this driver went from 74 to 84. "D" was never given, not even with 90% of all the grip.
 - **The road matters as much as the driver:** the same share of the grip gives scores more than 20 points apart on different roads. Compare grades only on the same road.
 
@@ -49,15 +49,15 @@ The names are a choice: what one paper calls aggressive is "brisk" here. The sec
 | town | calm | 100.0 | 0.0 | 100 to 100 | A+ | 0.0 (0 to 0) | 15.1 |
 | town | brisk | 97.1 | 2.3 | 93 to 100 | A+ | 2.1 (0 to 5) | 10.5 |
 | town | aggressive | 77.2 | 2.0 | 74 to 81 | B | 17.9 (15 to 20) | 9.1 |
-| suburb | calm | 100.0 | 0.0 | 100 to 100 | A+ | 0.0 (0 to 0) | 14.3 |
-| suburb | brisk | 94.3 | 3.4 | 84 to 100 | A, A+ | 4.2 (0 to 12) | 9.8 |
-| suburb | aggressive | 81.0 | 1.8 | 78 to 84 | A, B | 24.8 (17 to 32) | 8.5 |
+| suburb | calm | 100.0 | 0.0 | 100 to 100 | A+ | 0.0 (0 to 0) | 14.2 |
+| suburb | brisk | 94.2 | 3.9 | 84 to 100 | A, A+ | 4.3 (0 to 12) | 9.8 |
+| suburb | aggressive | 80.8 | 1.9 | 77 to 83 | B | 24.6 (19 to 29) | 8.5 |
 | winding | calm | 100.0 | 0.0 | 100 to 100 | A+ | 0.0 (0 to 0) | 20.1 |
 | winding | brisk | 94.0 | 3.3 | 86 to 99 | A, A+ | 5.9 (1 to 13) | 11.3 |
 | winding | aggressive | 84.0 | 0.0 | 84 to 84 | A | 48.0 (48 to 48) | 8.7 |
-| hills | calm | 100.0 | 0.0 | 100 to 100 | A+ | 0.0 (0 to 0) | 15.6 |
-| hills | brisk | 96.8 | 2.4 | 93 to 100 | A+ | 2.5 (0 to 6) | 8.7 |
-| hills | aggressive | 81.3 | 0.8 | 79 to 83 | B | 24.1 (23 to 25) | 7.1 |
+| hills | calm | 100.0 | 0.0 | 100 to 100 | A+ | 0.0 (0 to 0) | 14.4 |
+| hills | brisk | 96.8 | 2.4 | 91 to 100 | A, A+ | 2.7 (0 to 6) | 8.7 |
+| hills | aggressive | 81.2 | 0.6 | 80 to 82 | B | 24.1 (24 to 25) | 7.1 |
 
 Every score compared with every other on the same road:
 
@@ -65,11 +65,11 @@ Every score compared with every other on the same road:
 | --- | --- | ---: | ---: | ---: |
 | town | calm above brisk | 80% | 20% | 0% |
 | town | brisk above aggressive | 100% | 0% | 0% |
-| suburb | calm above brisk | 95% | 5% | 0% |
+| suburb | calm above brisk | 90% | 10% | 0% |
 | suburb | brisk above aggressive | 100% | 0% | 0% |
 | winding | calm above brisk | 100% | 0% | 0% |
 | winding | brisk above aggressive | 100% | 0% | 0% |
-| hills | calm above brisk | 85% | 15% | 0% |
+| hills | calm above brisk | 95% | 5% | 0% |
 | hills | brisk above aggressive | 100% | 0% | 0% |
 
 What the drivers really did, as the largest true value of each trip in g, and all incidents that the app reported in the 80 trips of each:
@@ -77,8 +77,8 @@ What the drivers really did, as the largest true value of each trip in g, and al
 | Driver | Cornering | Braking | Accelerating | Incidents by kind | False alarms |
 | --- | ---: | ---: | ---: | --- | ---: |
 | calm | 0.10 to 0.12 | 0.07 to 0.11 | 0.07 to 0.12 | none | - |
-| brisk | 0.37 to 0.46 | 0.18 to 0.39 | 0.18 to 0.30 | lateral 289, combined_traction 3, combined_brake 3 | 294 of 295 (100%) |
-| aggressive | 0.73 to 0.90 | 0.32 to 0.57 | 0.25 to 0.40 | lateral 2112, combined_brake 104, braking 79 | 34 of 2295 (1%) |
+| brisk | 0.37 to 0.47 | 0.18 to 0.39 | 0.18 to 0.30 | lateral 293, combined_traction 5, combined_brake 3 | 299 of 301 (99%) |
+| aggressive | 0.73 to 0.90 | 0.32 to 0.57 | 0.25 to 0.40 | lateral 2106, combined_brake 106, braking 80 | 34 of 2292 (1%) |
 
 A false alarm is an incident during which the true motion stayed within every limit (cornering 0.46 g, braking 0.52 g, accelerating 0.46 g for this car).
 
@@ -86,11 +86,11 @@ Where those of the brisk driver come from, in 200 more trips (10 seeds per road 
 
 | Car and board | Incidents per trip | Mean score |
 | --- | ---: | ---: |
-| perfect board, body that does not lean | 0.0 | 100.0 |
+| perfect board, body that does not lean | 0.1 | 99.9 |
 | perfect board | 0.8 | 99.0 |
-| only the noise of the IMU | 0.5 | 99.5 |
-| only the 3% scale of the IMU | 0.0 | 100.0 |
-| typical board | 4.1 | 95.1 |
+| only the noise of the IMU | 0.5 | 99.4 |
+| only the 3% scale of the IMU | 0.1 | 100.0 |
+| typical board | 4.1 | 95.0 |
 
 To be independent of how the three profiles are defined, the next table gives one driver the same share of the grip for cornering, braking and accelerating (engine and corners allowing). 180 trips, 5 seeds per cell: mean score and range.
 
@@ -99,12 +99,12 @@ To be independent of how the three profiles are defined, the next table gives on
 | 10% | 0.10 | 100 (100 to 100) | 100 (100 to 100) | 100 (100 to 100) | 100 (100 to 100) |
 | 20% | 0.19 | 100 (100 to 100) | 100 (100 to 100) | 100 (100 to 100) | 100 (100 to 100) |
 | 30% | 0.28 | 100 (100 to 100) | 100 (100 to 100) | 100 (100 to 100) | 100 (100 to 100) |
-| 40% | 0.38 | 93 (88 to 99) | 90 (84 to 97) | 87 (83 to 92) | 92 (87 to 99) |
+| 40% | 0.38 | 93 (88 to 99) | 88 (83 to 97) | 87 (83 to 92) | 92 (87 to 98) |
 | 50% | 0.47 | 66 (58 to 73) | 80 (79 to 81) | 83 (82 to 84) | 83 (82 to 84) |
-| 60% | 0.57 | 57 (54 to 60) | 76 (74 to 83) | 83 (82 to 83) | 79 (76 to 84) |
-| 70% | 0.66 | 55 (54 to 57) | 72 (70 to 80) | 79 (73 to 83) | 72 (68 to 76) |
-| 80% | 0.76 | 56 (54 to 57) | 69 (61 to 79) | 76 (70 to 83) | 71 (66 to 75) |
-| 90% | 0.85 | 53 (51 to 57) | 66 (59 to 76) | 73 (67 to 83) | 70 (66 to 75) |
+| 60% | 0.57 | 57 (54 to 60) | 76 (74 to 83) | 83 (82 to 83) | 79 (75 to 84) |
+| 70% | 0.66 | 55 (54 to 57) | 73 (70 to 80) | 79 (73 to 83) | 72 (69 to 77) |
+| 80% | 0.76 | 56 (54 to 57) | 70 (61 to 79) | 76 (70 to 83) | 70 (65 to 75) |
+| 90% | 0.85 | 53 (51 to 57) | 66 (57 to 80) | 73 (67 to 83) | 70 (66 to 75) |
 
 ## 2. How much of a speed bump survives the average of 200 ms?
 
@@ -149,32 +149,32 @@ The body is a mass on linear springs (1.25 Hz, damping 0.3), with the front and 
 
 **With the calibration of LABSIS, a normal mounting moves the grade by up to 3 points. Without it, 2° of tilt are enough to change it.**
 
-- **Tilt to the side or forward:** the tare takes it out. Up to 5° changes few trips, by at most 3 points; pitch changes nothing up to 10°. Without calibration, 5° of pitch cost up to 9 points and 10° of roll up to 16.
-- **Turned about the vertical:** no calibration sees this, neither that of LABSIS nor that of the app. 5 to 10° stay within 2 points, but 20° cost up to 16, because braking and cornering mix. The board has to be mounted straight.
-- **GPS delay:** up to 0.5 s changes no grade. Limits are checked with the IMU, and the speed only decides whether the car moves, tracks the slope and checks for slip. From 1 s on the slip check gives false alarms. The delay of the real board is 0.1 to 0.3 s.
+- **Tilt to the side or forward:** the tare takes it out. Up to 5° changes few trips, by at most 3 points, and pitch hardly matters up to 10°. Without calibration, 5° of pitch cost up to 9 points and 10° of roll up to 16.
+- **Turned about the vertical:** no calibration sees this, neither that of LABSIS nor that of the app. 5 to 10° stay within 4 points, but 20° cost up to 16, because braking and cornering mix. The board has to be mounted straight.
+- **GPS delay:** up to 0.5 s changed one score, by 1 point. The limits are checked with the IMU, and the speed plays a smaller part. From 1 s on it upsets the slope tracker, which takes the change in speed out of the tilt, and combined incidents appear or go missing. The delay of the real board is 0.1 to 0.3 s.
 - A change to a better score is an error too: a tilted sensor measures less of the cornering.
 
 1224 gradings of 24 drives (3 drivers, 4 roads, 2 seeds), with normal IMU noise and one more error at a time. Each cell counts the drives whose score differs from that of the level board with LABSIS, and gives the range of the difference in points.
 
 | Board | LABSIS | app recalibration | no calibration |
 | --- | --- | --- | ---: |
-| level, no delay | same | same | 3/24, -1 to +2 |
-| roll 2° | 1/24, -1 to 0 | 1/24, -1 to 0 | 12/24, -6 to +2 |
-| roll 5° | 3/24, -2 to +3 | 3/24, -2 to +3 | 12/24, -13 to +4 |
-| roll 10° | 7/24, -2 to +3 | 7/24, -2 to +3 | 13/24, -16 to +4 |
-| roll 20° | 11/24, -2 to +11 | 11/24, -2 to +11 | 24/24, -32 to -9 |
-| pitch 2° | same | same | 7/24, -2 to 0 |
-| pitch 5° | same | same | 13/24, -9 to 0 |
-| pitch 10° | same | same | 16/24, -20 to 0 |
-| pitch 20° | 4/24, -1 to +3 | 5/24, -2 to +3 | 16/24, -32 to 0 |
-| turned 5° | 5/24, -2 to +2 | 5/24, -2 to +2 | 5/24, -2 to +2 |
-| turned 10° | 6/24, -2 to +2 | 6/24, -2 to +2 | 7/24, -2 to +2 |
-| turned 20° | 14/24, -16 to +5 | 14/24, -16 to +5 | 14/24, -16 to +3 |
-| turned 45° | 13/24, -3 to +10 | 13/24, -3 to +10 | 12/24, -5 to +8 |
-| GPS speed 0.2 s late | same | same | 3/24, -1 to +2 |
-| GPS speed 0.5 s late | same | same | 3/24, -1 to +2 |
-| GPS speed 1 s late | 2/24, 0 to +1 | 2/24, 0 to +1 | 3/24, -1 to +2 |
-| GPS speed 2 s late | 7/24, -8 to +3 | 7/24, -8 to +3 | 3/24, -1 to +2 |
+| level, no delay | same | same | 3/24, 0 to +2 |
+| roll 2° | 1/24, -1 to 0 | 1/24, -1 to 0 | 13/24, -6 to +3 |
+| roll 5° | 2/24, 0 to +3 | 2/24, 0 to +3 | 12/24, -14 to +4 |
+| roll 10° | 7/24, -1 to +5 | 7/24, -1 to +5 | 13/24, -16 to +5 |
+| roll 20° | 10/24, -2 to +12 | 10/24, -2 to +12 | 24/24, -32 to -9 |
+| pitch 2° | same | same | 7/24, -4 to 0 |
+| pitch 5° | same | same | 12/24, -9 to 0 |
+| pitch 10° | 1/24, 0 to +1 | 1/24, 0 to +1 | 16/24, -19 to 0 |
+| pitch 20° | 5/24, -1 to +3 | 7/24, -1 to +3 | 17/24, -32 to 0 |
+| turned 5° | 6/24, -3 to +3 | 6/24, -3 to +3 | 6/24, -2 to +3 |
+| turned 10° | 8/24, -2 to +4 | 8/24, -2 to +4 | 7/24, -2 to +4 |
+| turned 20° | 14/24, -16 to +4 | 14/24, -16 to +4 | 14/24, -16 to +4 |
+| turned 45° | 12/24, -4 to +11 | 12/24, -4 to +11 | 12/24, -4 to +7 |
+| GPS speed 0.2 s late | 1/24, 0 to +1 | 1/24, 0 to +1 | 3/24, 0 to +2 |
+| GPS speed 0.5 s late | 1/24, 0 to +1 | 1/24, 0 to +1 | 3/24, 0 to +2 |
+| GPS speed 1 s late | 3/24, 0 to +2 | 3/24, 0 to +2 | 3/24, 0 to +2 |
+| GPS speed 2 s late | 9/24, -8 to +2 | 9/24, -8 to +2 | 3/24, 0 to +2 |
 
 "App recalibration" is the option of the app that starts from the raw axes. "No calibration" uses the raw axes as they are.
 
@@ -193,18 +193,18 @@ The body is a mass on linear springs (1.25 Hz, damping 0.3), with the front and 
 | Error of the board | Speed (km/h) | Distance (%) | Along (g) | Across (g) | Vertical (g) | Yaw rate (°/s) | Heading (°) | Position (m) |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | none | 0.00 | 0.07 | 0.013 | 0.012 | 0.007 | 0.01 | 0.6 | 0.00 |
-| IMU noise | 0.00 | 0.07 | 0.017 | 0.023 | 0.018 | 0.46 | 0.6 | 0.00 |
+| IMU noise | 0.00 | 0.07 | 0.017 | 0.023 | 0.018 | 0.46 | 0.7 | 0.00 |
 | IMU offset | 0.00 | 0.07 | 0.013 | 0.012 | 0.048 | 0.20 | 0.7 | 0.00 |
-| IMU scale 3% | 0.00 | 0.07 | 0.015 | 0.007 | 0.031 | 0.19 | 0.4 | 0.00 |
+| IMU scale 3% | 0.00 | 0.07 | 0.015 | 0.007 | 0.031 | 0.20 | 0.4 | 0.00 |
 | IMU resolution | 0.00 | 0.07 | 0.013 | 0.012 | 0.007 | 0.01 | 0.6 | 0.00 |
-| tilt 4°, 4°, 3° | 0.00 | 0.07 | 0.016 | 0.013 | 0.017 | 0.07 | 0.7 | 0.00 |
-| GPS drift | 0.00 | 0.09 | 0.013 | 0.012 | 0.007 | 0.01 | 0.8 | 2.37 |
-| GPS speed 0.2 s late | 0.73 | 0.07 | 0.012 | 0.012 | 0.007 | 0.01 | 0.6 | 0.00 |
+| tilt 4°, 4°, 3° | 0.00 | 0.07 | 0.016 | 0.013 | 0.017 | 0.08 | 0.7 | 0.00 |
+| GPS drift | 0.00 | 0.09 | 0.013 | 0.012 | 0.007 | 0.01 | 0.8 | 2.36 |
+| GPS speed 0.2 s late | 0.74 | 0.07 | 0.012 | 0.012 | 0.007 | 0.01 | 0.6 | 0.00 |
 | GPS speed steps | 0.15 | 0.08 | 0.013 | 0.012 | 0.007 | 0.01 | 0.6 | 0.00 |
-| tunnel of 30 s | 3.96 | 0.39 | 0.014 | 0.012 | 0.007 | 0.01 | 0.7 | 4.32 |
+| tunnel of 30 s | 4.13 | 0.38 | 0.014 | 0.012 | 0.007 | 0.01 | 0.7 | 4.59 |
 | repeated times | 0.03 | 0.07 | 0.013 | 0.012 | 0.007 | 0.01 | 0.6 | 0.09 |
-| gap of 10 s | 0.00 | 1.77 | 0.013 | 0.012 | 0.007 | 0.01 | 1.0 | 0.00 |
-| all together | 4.07 | 1.69 | 0.021 | 0.021 | 0.051 | 0.54 | 1.5 | 5.28 |
+| gap of 10 s | 0.00 | 1.79 | 0.013 | 0.012 | 0.007 | 0.01 | 1.0 | 0.00 |
+| all together | 4.22 | 1.70 | 0.021 | 0.021 | 0.051 | 0.54 | 1.5 | 5.44 |
 
 ## Limits of this study
 
