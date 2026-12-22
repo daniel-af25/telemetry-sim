@@ -5,10 +5,14 @@
  * Tests:
  *   npx vitest run test/ui/ghostPanel.test.ts
  */
+import type { CalibrationMethod } from '../core/calibration.ts';
+import { GPS_TIME_ERROR_SEC, type GhostComparison } from '../core/ghostSync.ts';
 import type { TelemetryPipelineSummary } from '../core/pipeline.ts';
 import { gradeVersionTag } from './gradeLabel.ts';
 
 export const NO_SHARED_ROAD = 'Sem troço comum';
+/** A shorter time without a measured speed hides no stop worth a warning. */
+const MIN_UNVERIFIED_SEC = 2;
 
 /** `2,3 s`, or `1 min 05 s` from a minute on. */
 export function formatSeconds(sec: number): string {
@@ -33,8 +37,50 @@ export function describeSpeedDifference(speedMs: number): string {
 /** The result over the whole shared road. */
 export function describeTotal(timeSec: number): string {
   if (Math.abs(timeSec) < 0.05) return 'o mesmo tempo';
-  return `fantasma ${formatSeconds(timeSec)} mais ${timeSec > 0 ? 'rápido' : 'lento'}`;
+  return (
+    `fantasma ${formatSeconds(timeSec)} mais ${timeSec > 0 ? 'rápido' : 'lento'}` +
+    (Math.abs(timeSec) < GPS_TIME_ERROR_SEC ? ' (dentro do erro do GPS)' : '')
+  );
 }
+
+export const GPS_ERROR_NOTE = `Abaixo de cerca de ${GPS_TIME_ERROR_SEC} s, a diferença está dentro do erro do GPS.`;
+
+/** What makes the comparison less certain than it looks. */
+export function describeGhostWarnings(
+  unverified: GhostComparison['unverifiedSec'] | null,
+  mainMethod: CalibrationMethod | null,
+  ghostMethod: CalibrationMethod | null,
+): string[] {
+  const warnings: string[] = [];
+  const blind = unverified
+    ? ([
+        ['na principal', unverified.main],
+        ['na fantasma', unverified.ghost],
+      ] as const).filter(([, sec]) => sec >= MIN_UNVERIFIED_SEC)
+    : [];
+  if (blind.length > 0) {
+    const where = blind.map(([name, sec]) => `${formatSeconds(sec)} ${name}`).join(' e ');
+    warnings.push(
+      `Sem velocidade medida durante ${where}: uma paragem nesse tempo conta como condução na ` +
+        'diferença sem paragens.',
+    );
+  }
+  if (mainMethod !== null && ghostMethod !== null && mainMethod !== ghostMethod) {
+    warnings.push(
+      'As duas viagens usam métodos de calibração diferentes ' +
+        `(principal: ${METHOD_LABELS[mainMethod]}; fantasma: ${METHOD_LABELS[ghostMethod]}): ` +
+        'as notas podem não ser comparáveis.',
+    );
+  }
+  return warnings;
+}
+
+const METHOD_LABELS: Record<CalibrationMethod, string> = {
+  csv_compensated: 'compensação do LABSIS',
+  stationary_tare: 'recalibração bruta, com o carro parado',
+  moving_median_tare: 'recalibração bruta, em andamento',
+  passthrough_iso: 'valores do ficheiro',
+};
 
 export function describeSharedRoad(sharedDistM: number, stretches: number): string {
   const km = (sharedDistM / 1000).toFixed(1).replace('.', ',');

@@ -10,12 +10,14 @@ import type { GhostComparison, GhostDifference, GhostProfile } from '../core/gho
 import type { AppState } from '../state/appStore.ts';
 import { describeQuality } from './dataQualityPanel.ts';
 import {
+  describeGhostWarnings,
   describeGrade,
   describeSharedRoad,
   describeSpeedDifference,
   describeTimeDifference,
   describeTotal,
   formatSeconds,
+  GPS_ERROR_NOTE,
   NO_SHARED_ROAD,
 } from './ghostLabels.ts';
 import { GHOST_COLOR } from './ghostRoute.ts';
@@ -55,6 +57,30 @@ export function profileShareAt({ distM, mainSec }: GhostProfile, sec: number): n
   return (
     (d0 + (((distM[i + 1] ?? 0) - d0) * (sec - t0)) / ((mainSec[i + 1] ?? 0) - t0)) / total
   );
+}
+
+/**
+ * The point that a key moves to from a time of the main trip, or `null` for another key. It goes by
+ * time, because two stretches meet at the same place of the chart.
+ */
+export function profileKeyIndex({ mainSec }: GhostProfile, key: string, sec: number): number | null {
+  const last = mainSec.length - 1;
+  if (last < 0) return null;
+  const before = lastAtOrBelow(mainSec, sec);
+  const after = Math.min(last, before + 1);
+  const now = sec - (mainSec[before] ?? 0) <= (mainSec[after] ?? 0) - sec ? before : after;
+  const step = Math.max(1, Math.round(last / 50));
+  const target = {
+    ArrowLeft: now - step,
+    ArrowDown: now - step,
+    ArrowRight: now + step,
+    ArrowUp: now + step,
+    PageDown: now - 5 * step,
+    PageUp: now + 5 * step,
+    Home: 0,
+    End: last,
+  }[key];
+  return target === undefined ? null : Math.max(0, Math.min(last, target));
 }
 
 /** How far the chart goes above and below "side by side". Both sides always have some room. */
@@ -156,6 +182,8 @@ export interface GhostPanel {
 
 export function createGhostPanel(callbacks: GhostPanelCallbacks): GhostPanel {
   let comparison: GhostComparison | null = null;
+  let shownState: Readonly<AppState> | null = null;
+  let shownSec = 0;
 
   // Section of the side panel
   const section = el('section', 'panel-section ghost-section');
@@ -167,6 +195,7 @@ export function createGhostPanel(callbacks: GhostPanelCallbacks): GhostPanel {
   const gradeList = el('dl', 'ghost-grades');
   const quality = el('div', 'field-hint');
   const total = el('div', 'field-hint ghost-section__total');
+  const warnings = el('div', 'alert-banner alert-banner--warn is-hidden');
   const message = el('div', 'alert-banner alert-banner--error');
   message.setAttribute('role', 'alert');
   const button = (text: string, onClick: () => void): HTMLButtonElement => {
@@ -178,8 +207,13 @@ export function createGhostPanel(callbacks: GhostPanelCallbacks): GhostPanel {
   const loadBtn = button('Carregar segunda viagem', () => fileInput.click());
   let visible = true;
   const visibleBtn = button('Ocultar', () => callbacks.onVisibleChange(!visible));
+  /** The latest file that is still being read. */
+  let reading: File | null = null;
+  let readError: string | null = null;
   const removeBtn = button('Remover', () => {
-    callbacks.onRemove();
+    // While a file is read, the ghost on screen stays
+    if (reading) setReading(null);
+    else callbacks.onRemove();
     loadBtn.focus(); // The focused button is gone
   });
   const buttons = el('div', 'preset-row');
@@ -191,6 +225,7 @@ export function createGhostPanel(callbacks: GhostPanelCallbacks): GhostPanel {
     gradeList,
     quality,
     total,
+    warnings,
     buttons,
     message,
     fileInput,
@@ -200,8 +235,28 @@ export function createGhostPanel(callbacks: GhostPanelCallbacks): GhostPanel {
     const file = fileInput.files?.[0];
     // The same file can be chosen again
     fileInput.value = '';
-    if (file) void file.text().then((text) => callbacks.onFile(text, file.name));
+    if (file) void readFile(file);
   });
+
+  async function readFile(file: File): Promise<void> {
+    setReading(file);
+    try {
+      const text = await file.text();
+      // It was cancelled, or another file was chosen
+      if (reading !== file) return;
+      setReading(null);
+      callbacks.onFile(text, file.name);
+    } catch {
+      if (reading !== file) return;
+      setReading(null, 'Erro: não foi possível ler o ficheiro.');
+    }
+  }
+
+  function setReading(file: File | null, error: string | null = null): void {
+    reading = file;
+    readError = error;
+    if (shownState) syncState(shownState);
+  }
 
   // Row of the HUD
   const hudRow = el('section', 'ghost-row glass-panel is-hidden');
@@ -213,7 +268,12 @@ export function createGhostPanel(callbacks: GhostPanelCallbacks): GhostPanel {
   readout.append(timeText, movingText, speedText);
 
   const chart = el('div', 'ghost-chart');
-  chart.title = 'Diferença de tempo ao longo do troço comum. Clicar salta para esse ponto.';
+  chart.title = `Diferença de tempo ao longo do troço comum. Clicar salta para esse ponto. ${GPS_ERROR_NOTE}`;
+  chart.tabIndex = 0;
+  chart.setAttribute('role', 'slider');
+  chart.setAttribute('aria-label', 'Posição no troço comum com a viagem fantasma');
+  chart.setAttribute('aria-valuemin', '0');
+  chart.setAttribute('aria-valuemax', '100');
   const canvas = el('canvas', 'ghost-chart__canvas');
   const playhead = el('div', 'ghost-chart__line ghost-chart__line--now');
   const crosshair = el('div', 'ghost-chart__line is-hidden');
@@ -230,6 +290,7 @@ export function createGhostPanel(callbacks: GhostPanelCallbacks): GhostPanel {
   legend.append(
     legendItem(GHOST_COLOR, 'com paragens'),
     legendItem(MOVING_COLOR, 'sem paragens'),
+    el('span', undefined, 'erro do GPS: cerca de 1 s'),
     pointed,
   );
   const plot = el('div', 'ghost-row__plot');
@@ -245,10 +306,23 @@ export function createGhostPanel(callbacks: GhostPanelCallbacks): GhostPanel {
     const sec = comparison?.profile.mainSec[indexAt(event)];
     if (sec !== undefined) callbacks.onSeek(sec);
   });
-  chart.addEventListener('pointermove', (event) => {
+  chart.addEventListener('keydown', (event) => {
     const profile = comparison?.profile;
+    const i = profile && profileKeyIndex(profile, event.key, shownSec);
+    const sec = profile?.mainSec[i ?? -1];
+    if (!profile || sec === undefined) return;
+    event.preventDefault();
+    callbacks.onSeek(sec);
+    point(profile, i ?? 0);
+  });
+  chart.addEventListener('blur', leaveChart);
+  chart.addEventListener('pointermove', (event) => {
     const i = indexAt(event);
-    if (!profile || i < 0) return;
+    if (comparison && i >= 0) point(comparison.profile, i);
+  });
+  chart.addEventListener('pointerleave', leaveChart);
+
+  function point(profile: GhostProfile, i: number): void {
     const distM = profile.distM[i] ?? 0;
     crosshair.style.left = `${(distM / (profile.distM[profile.distM.length - 1] || 1)) * 100}%`;
     crosshair.classList.remove('is-hidden');
@@ -256,11 +330,13 @@ export function createGhostPanel(callbacks: GhostPanelCallbacks): GhostPanel {
       `${(distM / 1000).toFixed(1).replace('.', ',')} km: ` +
       `${describeTimeDifference(profile.timeSec[i] ?? 0)} ` +
       `(sem paragens: ${describeTimeDifference(profile.movingTimeSec[i] ?? 0)})`;
-  });
-  chart.addEventListener('pointerleave', () => {
+    chart.setAttribute('aria-valuetext', pointed.textContent);
+  }
+
+  function leaveChart(): void {
     crosshair.classList.add('is-hidden');
     pointed.textContent = '';
-  });
+  }
 
   let drawnWidth = 0;
   function redraw(): void {
@@ -271,7 +347,9 @@ export function createGhostPanel(callbacks: GhostPanelCallbacks): GhostPanel {
     if (Math.round(chart.clientWidth) !== drawnWidth) redraw();
   }).observe(chart);
 
-  function syncState({ ghostCar, summary, vehicleSpecs }: Readonly<AppState>): void {
+  function syncState(state: Readonly<AppState>): void {
+    shownState = state;
+    const { ghostCar, summary, vehicleSpecs, dataQuality } = state;
     const { trip, isLoading } = ghostCar;
     visible = ghostCar.visible;
     hint.classList.toggle('is-hidden', trip !== null);
@@ -279,17 +357,32 @@ export function createGhostPanel(callbacks: GhostPanelCallbacks): GhostPanel {
     fileName.classList.toggle('is-hidden', !trip);
     loadBtn.disabled = summary === null;
     loadBtn.title = summary === null ? 'Carregar primeiro a viagem principal' : '';
-    loadBtn.textContent = isLoading ? 'A comparar...' : trip ? 'Trocar' : 'Carregar segunda viagem';
+    loadBtn.textContent = reading
+      ? 'A ler o ficheiro...'
+      : isLoading
+        ? 'A comparar...'
+        : trip
+          ? 'Trocar'
+          : 'Carregar segunda viagem';
     visibleBtn.textContent = visible ? 'Ocultar' : 'Mostrar';
     visibleBtn.classList.toggle('is-hidden', !trip);
-    removeBtn.classList.toggle('is-hidden', !trip && !isLoading);
-    removeBtn.textContent = trip ? 'Remover' : 'Cancelar';
-    message.textContent = ghostCar.message ?? '';
-    message.classList.toggle('is-hidden', ghostCar.message === null);
+    removeBtn.classList.toggle('is-hidden', !trip && !isLoading && !reading);
+    removeBtn.textContent = trip && !reading ? 'Remover' : 'Cancelar';
+    message.textContent = readError ?? ghostCar.message ?? '';
+    message.classList.toggle('is-hidden', message.textContent === '');
     hudRow.classList.toggle('is-hidden', !trip || !visible || !comparison);
 
     quality.textContent = trip ? `Fantasma. ${describeQuality(trip.dataQuality)}` : '';
     quality.classList.toggle('is-hidden', !trip);
+    const texts = trip
+      ? describeGhostWarnings(
+          comparison?.unverifiedSec ?? null,
+          dataQuality?.calibration.method ?? null,
+          trip.dataQuality.calibration.method,
+        )
+      : [];
+    warnings.textContent = texts.join(' ');
+    warnings.classList.toggle('is-hidden', texts.length === 0);
     gradeList.replaceChildren();
     gradeList.classList.toggle('is-hidden', !trip);
     if (trip && summary && vehicleSpecs) {
@@ -318,7 +411,8 @@ export function createGhostPanel(callbacks: GhostPanelCallbacks): GhostPanel {
     total.textContent =
       `${describeSharedRoad(next.sharedDistM, next.profile.starts.length)}: ` +
       `${describeTotal(next.totalTimeSec)}; sem paragens, ` +
-      `${describeTotal(next.totalMovingTimeSec)}. As notas são das viagens completas.`;
+      `${describeTotal(next.totalMovingTimeSec)}. ${GPS_ERROR_NOTE} ` +
+      'As notas são das viagens completas.';
     const range = profileRangeSec(next.profile);
     upLabel.textContent = `▲ fantasma à frente (${formatSeconds(range.up)})`;
     downLabel.textContent = `▼ fantasma atrás (${formatSeconds(range.down)})`;
@@ -326,6 +420,7 @@ export function createGhostPanel(callbacks: GhostPanelCallbacks): GhostPanel {
   }
 
   function update(mainSec: number, difference: GhostDifference): void {
+    shownSec = mainSec;
     const shared = difference.stretch >= 0;
     hudRow.classList.toggle('is-apart', !shared);
     playhead.classList.toggle('is-hidden', !shared);
@@ -338,7 +433,10 @@ export function createGhostPanel(callbacks: GhostPanelCallbacks): GhostPanel {
     setText(timeText, describeTimeDifference(difference.timeSec));
     setText(movingText, `Sem paragens: ${describeTimeDifference(difference.movingTimeSec)}`);
     setText(speedText, describeSpeedDifference(difference.speedMs));
-    playhead.style.left = `${profileShareAt(comparison.profile, mainSec) * 100}%`;
+    const share = profileShareAt(comparison.profile, mainSec);
+    playhead.style.left = `${share * 100}%`;
+    const percent = String(Math.round(share * 100));
+    if (chart.getAttribute('aria-valuenow') !== percent) chart.setAttribute('aria-valuenow', percent);
   }
 
   return { section, hudRow, syncState, setComparison, update };
