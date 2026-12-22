@@ -46,6 +46,16 @@ describe('a protected file', () => {
     expect([...forms].filter((form) => file.includes(form))).toEqual([]);
   });
 
+  it('has no number that is precise enough for a coordinate, also with an added offset', () => {
+    const page = file.replace(/<style>.*<\/style>/, '').replace(/#[0-9a-f]{3,6}\b/g, '');
+    const numbers = page.match(/\d+(?:[.,]\d+)?/g) ?? [];
+    expect(numbers.length).toBeGreaterThan(1000);
+    expect(numbers.filter((number) => /[.,]\d{3}|\d{5}/.test(number))).toEqual([]);
+    // One decimal of a degree is 11 km
+    const drawings = page.match(/<svg.*?<\/svg>/g)!.join('').replace(/>[^<]*</g, '><');
+    expect(drawings.match(/\d\.\d{2}/g)).toBeNull();
+  });
+
   it('has no local metres of the hidden places', () => {
     const { track } = source;
     const pieces = findShownPieces(track, DEFAULT_HIDDEN_RANGE);
@@ -86,7 +96,7 @@ describe('a protected file', () => {
   });
 
   it('says what is hidden and that the values are of the shown part', () => {
-    expect(file).toContain('pelo menos 200 m em cada lado');
+    expect(file).toContain('O percurso desenhado fica a pelo menos 200 m');
     expect(file).toContain('são só da parte mostrada');
     expect(file).toContain('cerca de ');
   });
@@ -140,6 +150,34 @@ describe('the content', () => {
   it('says clearly that it is not protected', () => {
     expect(render(source, OPEN)).toContain('Sem proteção do percurso');
     expect(file).not.toContain('Sem proteção do percurso');
+  });
+});
+
+describe('many incidents', () => {
+  const many = render(
+    makeReportSource({
+      rowAt: (i) => (i > 1400 && i < 2150 && i % 12 === 0 ? { accel_lon_comp_g: -0.8 } : {}),
+    }),
+  );
+
+  it('says that the list is shortened and how many are missing', () => {
+    const [, missing] = many.match(/Lista encurtada: 24 de \d+ incidentes\. Faltam (\d+)/) ?? [];
+    expect(Number(missing)).toBeGreaterThan(10);
+    expect(file).not.toContain('Lista encurtada');
+  });
+
+  it('keeps the numbers on the timeline apart and inside the drawing', () => {
+    const chart = many.match(/<svg[^>]*aria-label="Velocidade e.*?<\/svg>/)![0];
+    const dots = [...chart.matchAll(/<circle cx="([\d.]+)" cy="([\d.]+)"/g)].map(
+      ([, x, y]) => [Number(x), Number(y)] as const,
+    );
+    expect(dots).toHaveLength(24);
+    dots.forEach(([x, y], i) => {
+      expect(x).toBeLessThanOrEqual(692);
+      for (const [ox, oy] of dots.slice(i + 1)) {
+        expect(Math.hypot(ox - x, oy - y)).toBeGreaterThan(15);
+      }
+    });
   });
 });
 

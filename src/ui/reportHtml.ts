@@ -237,6 +237,29 @@ function niceStep(max: number, steps: readonly number[], most: number): number {
   return steps.find((step) => max / step <= most) ?? Math.ceil(max / most);
 }
 
+const PIN_ROWS = 3;
+const PIN_ROW_HEIGHT = 17;
+const PIN_GAP = 2 * LABEL_RADIUS + 1;
+
+/** Spreads the numbers over a few rows, and moves them sideways where that is not enough. */
+function placeOnRows(places: readonly number[], right: number): Array<{ x: number; row: number }> {
+  const lastX = new Array<number>(PIN_ROWS).fill(-Infinity);
+  const labels = places.map((place) => {
+    const free = lastX.findIndex((last) => place - last >= PIN_GAP);
+    const row = free >= 0 ? free : lastX.indexOf(Math.min(...lastX));
+    const x = Math.max(place, lastX[row]! + PIN_GAP);
+    lastX[row] = x;
+    return { x, row };
+  });
+  // Back from the right edge
+  const nextX = new Array<number>(PIN_ROWS).fill(right - LABEL_RADIUS + PIN_GAP);
+  for (const label of labels.toReversed()) {
+    label.x = Math.min(label.x, nextX[label.row]! - PIN_GAP);
+    nextX[label.row] = label.x;
+  }
+  return labels;
+}
+
 function drawChart({ chart, incidents }: ShownPart): string {
   const left = 44;
   const right = 692;
@@ -298,32 +321,29 @@ function drawChart({ chart, incidents }: ShownPart): string {
     (sec) =>
       `<path d="M${n(xAt(sec))} 20V${gripTop + gripHeight}" stroke="${INK}" stroke-width="1" stroke-dasharray="1.5 2.5"/>`,
   );
-  let lastX = -Infinity;
-  let row = 0;
-  let lowestRow = 0;
-  const pins = incidents.map(({ timeSec }, i) => {
+  const labels = placeOnRows(incidents.map(({ timeSec }) => xAt(timeSec)), right);
+  const lowestRow = labels.reduce((lowest, { row }) => Math.max(lowest, row), 0);
+  const leaders: string[] = [];
+  const dots: string[] = [];
+  incidents.forEach(({ timeSec }, i) => {
     const x = xAt(timeSec);
-    // Close ones go on another line
-    row = x - lastX < 2 * LABEL_RADIUS + 1 ? (row + 1) % 3 : 0;
-    lowestRow = Math.max(lowestRow, row);
-    lastX = x;
-    const y = 260 + row * 17;
-    return (
-      `<path d="M${n(x)} ${gripTop + gripHeight - 3}v6M${n(x)} 249V${y - LABEL_RADIUS}" stroke="${INK}" stroke-width="0.8"/>` +
-      numberedDot(x, y, i + 1)
-    );
+    const label = labels[i]!;
+    const y = 260 + label.row * PIN_ROW_HEIGHT;
+    leaders.push(`M${n(x)} ${gripTop + gripHeight - 3}v6M${n(x)} 249L${n(label.x)} ${n(y)}`);
+    dots.push(numberedDot(label.x, y, i + 1));
   });
+  const pins = [`<path d="${leaders.join('')}" stroke="${INK}" stroke-width="0.8"/>`, ...dots];
 
   return (
     svg(
       700,
-      incidents.length > 0 ? 270 + lowestRow * 17 : 252,
+      incidents.length > 0 ? 270 + lowestRow * PIN_ROW_HEIGHT : 252,
       'Velocidade e aderência usada ao longo do tempo',
       plot(speedKmh, 'Velocidade (km/h)', 20, 105, speedMax, speedStep, '') +
         plot(gripPct, 'Aderência usada (% do limite)', gripTop, gripHeight, gripMax, gripMax > 200 ? 100 : 50, '%') +
         `<path d="M${left} ${n(limitY)}H${right}" stroke="${INK}" stroke-width="1" stroke-dasharray="6 3"/>` +
         cuts.join('') +
-        pins.join('') +
+        (incidents.length > 0 ? pins.join('') : '') +
         ticks.join(''),
     ) +
     '<p class="legend">Tempo em minutos e segundos. Tracejado horizontal: limite de aderência.' +
@@ -431,7 +451,7 @@ function describeIncidents({ incidents, omittedIncidents }: ShownPart): string {
     `<div class="columns">${table(rows.slice(0, half))}${half < rows.length ? table(rows.slice(half)) : ''}</div>` +
     '<p class="legend">Mais pontos: mais grave.' +
     (omittedIncidents > 0
-      ? ` Estão aqui os ${incidents.length} mais graves. Há mais ${omittedIncidents}, só na contagem.`
+      ? ` <b>Lista encurtada: ${incidents.length} de ${incidents.length + omittedIncidents} incidentes. Faltam ${omittedIncidents}</b>, menos graves ou, com a mesma gravidade, mais tarde na viagem.`
       : '') +
     '</p>'
   );
@@ -457,7 +477,7 @@ export function describeProtection({ hidden, shown }: ReportData): string {
   if (!hidden) {
     return 'Sem proteção do percurso: este relatório mostra a viagem completa, incluindo onde começa e onde acaba.';
   }
-  const zone = `O início e o fim do percurso estão escondidos, pelo menos ${hidden.minM} m em cada lado.`;
+  const zone = `O início e o fim estão escondidos. O percurso desenhado fica a pelo menos ${hidden.minM} m deles.`;
   if (!shown) return zone;
   return (
     `${zone} Distância, durações, valores máximos, incidentes e gráficos são só da parte mostrada, ` +
