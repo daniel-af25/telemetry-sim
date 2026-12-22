@@ -16,7 +16,7 @@ import {
 import { makeFrame, makeModelScene, manifest, SPECS } from '../fixtures/vehicleModels.ts';
 
 const URLS = { models: '/app/models/', localModels: '/app/local-models/' };
-const LOCAL = { '25374': 'audi.glb' };
+const LOCAL = { '25374': 'my-car.glb' };
 
 /** Lets every pending load settle. */
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -66,7 +66,7 @@ describe('chooseVehicleModel', () => {
 
   it('takes the local model of the exact car first', () => {
     expect(choose({ id: 25374, bodyStyle: 'Hatchback' })).toEqual({
-      url: '/app/local-models/audi.glb',
+      url: '/app/local-models/my-car.glb',
       exact: true,
     });
   });
@@ -134,7 +134,7 @@ describe('createVehicleRigFactory', () => {
     });
     show(development.factory, { ...SPECS, id: 25374 });
     await settle();
-    expect(development.loadScene).toHaveBeenCalledExactlyOnceWith('/app/local-models/audi.glb');
+    expect(development.loadScene).toHaveBeenCalledExactlyOnceWith('/app/local-models/my-car.glb');
   });
 
   it('never shows the car of a rig that was replaced while loading', async () => {
