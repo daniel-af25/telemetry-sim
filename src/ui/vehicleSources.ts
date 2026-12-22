@@ -39,7 +39,7 @@ export function describeVehicleSources(
     unidentified.push(
       catalogAvailable
         ? 'Carro do CSV não identificado: o catálogo ainda não tinha carregado. É procurado no ' +
-            'próximo carregamento ou alteração What-If.'
+            'próximo carregamento ou reavaliação.'
         : 'Catálogo indisponível: o carro do CSV não foi procurado.',
     );
   }

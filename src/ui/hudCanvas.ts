@@ -187,7 +187,8 @@ export interface HudCanvasOptions {
 }
 
 export interface HudCanvasController {
-  setSessionData(data: HudSessionData): void;
+  /** `regraded`: the same trip with other limits, so the panel and the chart stay as they are. */
+  setSessionData(data: HudSessionData, options?: { regraded?: boolean }): void;
   updateFrame(tSec: number, frame: SampleFrame | null): void;
   setCollapsed(collapsed: boolean): void;
   isCollapsed(): boolean;
@@ -798,7 +799,7 @@ export function createHudCanvas(options: HudCanvasOptions): HudCanvasController 
   // -------------------------------------------------------------------------
   // Cold Session Data Binding (Pillars, Metadata, Extra Channel Selector)
   // -------------------------------------------------------------------------
-  function setSessionData(data: HudSessionData): void {
+  function setSessionData(data: HudSessionData, { regraded = false } = {}): void {
     session = data;
     cachedSparkKey = '';
     cachedSparkData = null;
@@ -834,6 +835,8 @@ export function createHudCanvas(options: HudCanvasOptions): HudCanvasController 
       row.append(label, trackBar, val);
       pillarsList.append(row);
     }
+
+    if (regraded) return;
 
     // 4. Populate Extra Channels selector dynamically (sanitized via textContent)
     sparkSelect.replaceChildren();

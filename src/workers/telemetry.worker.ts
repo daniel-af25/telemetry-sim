@@ -1,11 +1,11 @@
 /**
  * Telemetry processing Web Worker (`telemetry.worker.ts`).
- * - `LOAD_CATALOG`: lazy-loads `/data/vehicles.index.json` (~480 KB gzip) with search index.
+ * - `LOAD_CATALOG`: lazy-loads `data/vehicles.index.json` (~480 KB gzip) with search index.
  *   A CSV sent while it loads waits for it, at most 8 s, so that its car can be identified.
- * - `SEARCH_VEHICLES`: instant token search (< 5 ms across 25k entries).
+ * - `SEARCH_VEHICLES`: instant token search (< 5 ms across 25k entries), once the catalog is there.
  * - `PROCESS_PRIMARY_CSV` / `PROCESS_GHOST_CSV`: runs `pipeline.ts` + `kinematics.ts` + `packToSoA()`
  *   and returns `TelemetryTrackSoA` via `postMessage(msg, getTransferables(track))` (zero-copy).
- * - `CANCEL`: cooperative cancellation between stages with clean `PROGRESS` and `ERROR` events.
+ *   A primary trip that was replaced while it waited for the catalog is skipped.
  *
  * Typecheck & build:
  *   npm run typecheck && npm run build
@@ -38,7 +38,7 @@ import type {
 } from './protocol.ts';
 
 const GRAVITY_MS2 = 9.80665;
-const DEFAULT_CATALOG_URL = '/data/vehicles.index.json';
+const DEFAULT_CATALOG_URL = `${import.meta.env.BASE_URL}data/vehicles.index.json`;
 const DEFAULT_SEARCH_LIMIT = 30;
 /** Longest a trip waits for the catalog before it is processed without identifying its car. */
 const CATALOG_WAIT_MS = 8000;
@@ -138,28 +138,24 @@ function placeIncidents(incidents: Incident[], points: readonly KinematicPoint[]
 
 /**
  * Runs the full headless pipeline (`pipeline.ts` + `kinematics.ts` + `packToSoA`),
- * reporting progress stages and checking cancellation cooperatively.
+ * reporting progress stages.
  */
 export function processCsvToTrack(
   csvText: string,
   options: Omit<PipelineOptions, 'catalogEntry'> | undefined,
   catalogEntry: Partial<VehicleCatalogEntry> | undefined,
   onProgress?: (stage: WorkerProgressStage, progress: number, message?: string) => void,
-  isCancelled?: () => boolean,
-): ProcessedTrackPayload | null {
+): ProcessedTrackPayload {
   onProgress?.('parsing', 0.1, 'Parsing telemetry CSV');
-  if (isCancelled?.()) return null;
 
   onProgress?.('calibrating', 0.3, 'Calibrating IMU & resolving vehicle specs');
   const pipeline = runTelemetryPipeline(csvText, {
     ...options,
     catalogEntry: catalogEntry ?? null,
   });
-  if (isCancelled?.()) return null;
 
   onProgress?.('kinematics', 0.65, 'Reconstructing ENU trajectory & tunnels');
   const kinematics = reconstructKinematics(pipeline.samplesIso);
-  if (isCancelled?.()) return null;
 
   onProgress?.('scoring', 0.85, 'Packing zero-copy SoA telemetry buffers');
   const n = Math.min(
@@ -211,7 +207,6 @@ export function processCsvToTrack(
   }
 
   const track = packToSoA(frames);
-  if (isCancelled?.()) return null;
 
   onProgress?.('ready', 1.0, 'Telemetry ready');
 
@@ -247,7 +242,7 @@ let cachedCatalog: IndexedCatalog | null = null;
 let catalogLoad: Promise<unknown> | null = null;
 /** The wait of the latest CSV that needed one. Sending that CSV again does not start it over. */
 let catalogWait: { csvText: string; timeout: Promise<void> } | null = null;
-const cancelledRequestIds = new Set<string>();
+let latestPrimaryRequestId: string | null = null;
 
 function getWorkerScope(): WorkerScopeLike | null {
   if (typeof self !== 'undefined' && typeof (self as unknown as WorkerScopeLike).postMessage === 'function') {
@@ -311,13 +306,18 @@ function waitForCatalog(csvText: string): Promise<unknown> {
   return Promise.race([catalogLoad, catalogWait.timeout]);
 }
 
-function handleSearchVehicles(requestId: string, query: string, limit?: number): void {
+async function handleSearchVehicles(
+  requestId: string,
+  query: string,
+  limit?: number,
+): Promise<void> {
+  if (!cachedCatalog) await catalogLoad;
   if (!cachedCatalog) {
     send({
       type: 'ERROR',
       requestId,
       code: 'CATALOG_NOT_LOADED',
-      message: 'Vehicle catalog must be loaded with LOAD_CATALOG before searching.',
+      message: 'Catálogo de veículos indisponível. Recarrega a página para tentar de novo.',
     });
     return;
   }
@@ -351,14 +351,7 @@ function handleProcessCsv(
     (stage, progress, message) => {
       send({ type: 'PROGRESS', requestId, stage, progress, ...(message ? { message } : {}) });
     },
-    () => cancelledRequestIds.has(requestId),
   );
-
-  if (payload === null || cancelledRequestIds.has(requestId)) {
-    cancelledRequestIds.delete(requestId);
-    send({ type: 'CANCELLED', requestId, targetRequestId: requestId });
-    return;
-  }
 
   const transferables = getTransferables(payload.track);
   if (payload.extraChannelSeries) {
@@ -389,10 +382,12 @@ if (workerScope) {
             await handleLoadCatalog(req.requestId, req.url ?? DEFAULT_CATALOG_URL);
             break;
           case 'SEARCH_VEHICLES':
-            handleSearchVehicles(req.requestId, req.query, req.limit);
+            await handleSearchVehicles(req.requestId, req.query, req.limit);
             break;
           case 'PROCESS_PRIMARY_CSV':
           case 'PROCESS_GHOST_CSV': {
+            const role = req.type === 'PROCESS_PRIMARY_CSV' ? 'primary' : 'ghost';
+            if (role === 'primary') latestPrimaryRequestId = req.requestId;
             // A trip sent before the catalog arrives still gets its car; if loading fails or takes
             // too long it goes on without one
             if (!cachedCatalog && catalogLoad) {
@@ -404,23 +399,11 @@ if (workerScope) {
                 message: 'A aguardar o catálogo de veículos',
               });
               await waitForCatalog(req.csvText);
-              // Cancelled or replaced during the wait: CANCEL has already been answered
-              if (cancelledRequestIds.delete(req.requestId)) return;
+              if (role === 'primary' && req.requestId !== latestPrimaryRequestId) return;
             }
-            const role = req.type === 'PROCESS_PRIMARY_CSV' ? 'primary' : 'ghost';
             handleProcessCsv(req.requestId, role, req.csvText, req.vehicleId, req.options);
             break;
           }
-          case 'CANCEL':
-            if (req.targetRequestId) {
-              cancelledRequestIds.add(req.targetRequestId);
-            }
-            send({
-              type: 'CANCELLED',
-              requestId: req.requestId,
-              ...(req.targetRequestId ? { targetRequestId: req.targetRequestId } : {}),
-            });
-            break;
         }
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);

@@ -1,8 +1,9 @@
 /**
  * Top telemetry bar, collapsible left panel (CSV drag-and-drop,
- * 25k vehicle autocomplete, What-If controls), and bottom 60 FPS timeline dock.
+ * 25k vehicle autocomplete, re-grading controls), and bottom 60 FPS timeline dock.
  * All dynamic strings use `textContent` or `escapeHtml()` exclusively.
  */
+import type { CalibrationMode } from '../core/calibration.ts';
 import type { SampleFrame } from '../core/interpolator.ts';
 import type { TelemetryDataQuality } from '../core/pipeline.ts';
 import type { TripMode } from '../core/types.ts';
@@ -15,12 +16,15 @@ import type { AppState, CameraMode, RibbonMetric } from '../state/appStore.ts';
 import type { PlaybackRate } from '../state/playbackClock.ts';
 import type { VehicleSummary, WorkerProgressStage } from '../workers/protocol.ts';
 import type { BlackBoxWindow } from './blackboxPanel.ts';
+import { describeCalibration } from './calibrationLabel.ts';
+import { createDebouncedEdit } from './debouncedEdit.ts';
 import { gradeVersionTag } from './gradeLabel.ts';
 import {
   getRibbonMetricMeta,
   RDYLGN_R_PALETTE,
   type BasemapMode,
 } from './mapView.ts';
+import { bindPayloadField, MAX_PAYLOAD_KG } from './payloadField.ts';
 import { escapeHtml } from './sanitize.ts';
 import { describeVehicleSources } from './vehicleSources.ts';
 
@@ -30,6 +34,10 @@ const GRIP_PRESETS: ReadonlyArray<{ label: string; value: number }> = [
   { label: 'Seco 0.95', value: 0.95 },
   { label: 'Chuva 0.55', value: 0.55 },
   { label: 'Gelo 0.25', value: 0.25 },
+];
+const CALIBRATION_OPTIONS: ReadonlyArray<{ value: CalibrationMode; label: string }> = [
+  { value: 'auto', label: 'LABSIS' },
+  { value: 'recalibrate_raw', label: 'Recalibração bruta' },
 ];
 const RIBBON_OPTIONS: ReadonlyArray<{ value: RibbonMetric; label: string }> = [
   { value: 'kammIndex', label: 'Kamm Index' },
@@ -56,6 +64,7 @@ export interface ControlsBarCallbacks {
   onTripModeChange(mode: TripMode): void;
   onSurfaceGripChange(grip: number): void;
   onPayloadChange(payloadKg: number): void;
+  onCalibrationModeChange(mode: CalibrationMode): void;
   onExaggerateChange(exaggerate: number): void;
   onToggleForceVectors(enabled: boolean): void;
   onRibbonMetricChange(metric: RibbonMetric): void;
@@ -73,6 +82,7 @@ export interface ControlsBarCallbacks {
 export interface ControlsBarController {
   syncState(state: Readonly<AppState>): void;
   setSearchResults(results: readonly VehicleSummary[], elapsedMs: number): void;
+  setSearchError(message: string): void;
   setProgress(stage: WorkerProgressStage | null, progress: number, message?: string): void;
   setPlaybackState(isPlaying: boolean, rate: PlaybackRate, durationSec: number): void;
   setBlackBoxWindow(window: BlackBoxWindow | null): void;
@@ -127,9 +137,8 @@ export function createControlsBar(
   let durationSec = 0;
   let isScrubbing = false;
   let searchDebounceTimer: ReturnType<typeof setTimeout> | null = null;
-  let gripDebounceTimer: ReturnType<typeof setTimeout> | null = null;
-  let payloadDebounceTimer: ReturnType<typeof setTimeout> | null = null;
   let hasTrackLoaded = false;
+  let catalogReady = false;
   let catalogFailed = false;
 
   // -------------------------------------------------------------------------
@@ -294,6 +303,9 @@ export function createControlsBar(
     const reader = new FileReader();
     reader.onload = () => {
       if (typeof reader.result === 'string') {
+        // An edit still held back belongs to the trip on screen, not to this file
+        gripEdit.flush();
+        payloadField.flush();
         callbacks.onCsvFileLoaded(reader.result, file.name);
       }
     };
@@ -345,18 +357,19 @@ export function createControlsBar(
   searchWrap.append(searchInput, clearVehicleBtn, dropdown);
   vehicleSection.append(vehicleHeader, searchWrap, searchMeta, sourcesInfo, sourcesWarning);
 
+  function searchVehicles(query: string): void {
+    if (!catalogReady) searchMeta.textContent = 'À espera do catálogo para pesquisar...';
+    callbacks.onSearchVehicles(query);
+  }
+
   searchInput.addEventListener('input', () => {
     if (searchDebounceTimer !== null) clearTimeout(searchDebounceTimer);
     const q = searchInput.value;
-    searchDebounceTimer = setTimeout(() => {
-      callbacks.onSearchVehicles(q);
-    }, 120);
+    searchDebounceTimer = setTimeout(() => searchVehicles(q), 120);
   });
 
   searchInput.addEventListener('focus', () => {
-    if (searchInput.value.trim().length > 0) {
-      callbacks.onSearchVehicles(searchInput.value);
-    }
+    if (searchInput.value.trim().length > 0) searchVehicles(searchInput.value);
   });
 
   clearVehicleBtn.addEventListener('click', () => {
@@ -374,9 +387,12 @@ export function createControlsBar(
   };
   document.addEventListener('click', handleDocClick);
 
-  // Section C: What-If Physics Parameters
+  // Section C: the same drive judged with other limits
   const physicsSection = el('section', 'panel-section');
-  physicsSection.append(el('h2', 'panel-heading', 'PARÂMETROS WHAT-IF'));
+  physicsSection.append(
+    el('h2', 'panel-heading', 'REAVALIAR COM OUTROS LIMITES'),
+    el('div', 'field-hint', 'A mesma condução, avaliada com outros limites. Nada é simulado.'),
+  );
 
   // TripMode toggle
   const modeRow = el('div', 'control-block');
@@ -410,6 +426,8 @@ export function createControlsBar(
   gripSlider.value = initialState.surfaceGrip.toFixed(2);
   gripSlider.setAttribute('aria-label', 'Aderência do piso');
 
+  const gripEdit = createDebouncedEdit<number>(150, (grip) => callbacks.onSurfaceGripChange(grip));
+
   const presetRow = el('div', 'preset-row');
   const presetBtns: Array<{ btn: HTMLButtonElement; value: number }> = [];
   for (const preset of GRIP_PRESETS) {
@@ -419,6 +437,7 @@ export function createControlsBar(
       gripSlider.value = preset.value.toFixed(2);
       gripValLabel.textContent = preset.value.toFixed(2);
       updateGripPresetHighlight(preset.value);
+      gripEdit.cancel();
       callbacks.onSurfaceGripChange(preset.value);
     });
     presetBtns.push({ btn: pBtn, value: preset.value });
@@ -436,10 +455,7 @@ export function createControlsBar(
     const val = Number(gripSlider.value);
     gripValLabel.textContent = val.toFixed(2);
     updateGripPresetHighlight(val);
-    if (gripDebounceTimer !== null) clearTimeout(gripDebounceTimer);
-    gripDebounceTimer = setTimeout(() => {
-      callbacks.onSurfaceGripChange(val);
-    }, 150);
+    gripEdit.set(val);
   });
 
   gripBlock.append(gripHeader, gripSlider, presetRow);
@@ -452,22 +468,16 @@ export function createControlsBar(
   payloadInput.type = 'number';
   payloadInput.className = 'telemetry-input telemetry-input--compact tabular-nums';
   payloadInput.min = '0';
-  payloadInput.max = '600';
+  payloadInput.max = String(MAX_PAYLOAD_KG);
   payloadInput.step = '5';
   payloadInput.value = '75';
   payloadInput.setAttribute('aria-label', 'Carga útil em quilogramas');
   payloadRow.append(payloadInput);
   payloadBlock.append(payloadRow);
 
-  payloadInput.addEventListener('input', () => {
-    const raw = Number(payloadInput.value);
-    if (!Number.isFinite(raw)) return;
-    const clamped = Math.max(0, Math.min(600, raw));
-    if (payloadDebounceTimer !== null) clearTimeout(payloadDebounceTimer);
-    payloadDebounceTimer = setTimeout(() => {
-      callbacks.onPayloadChange(clamped);
-    }, 180);
-  });
+  const payloadField = bindPayloadField(payloadInput, (payloadKg) =>
+    callbacks.onPayloadChange(payloadKg),
+  );
 
   // Section C0: 3D Visualization (1x..6x suspension exaggeration + Fz/grip 3D vectors)
   const visual3DSection = el('section', 'panel-section');
@@ -576,7 +586,33 @@ export function createControlsBar(
   qualityBanner.style.whiteSpace = 'pre-line';
   const warningBanner = el('div', 'alert-banner alert-banner--warn is-hidden');
 
-  summarySection.append(summaryGrid, qualityBanner, warningBanner);
+  // Calibration method, right under the calibration warning
+  const calibrationBlock = el('div', 'control-block');
+  const calibrationGroup = el('div', 'segmented-group segmented-group--full');
+  calibrationGroup.setAttribute('role', 'group');
+  calibrationGroup.setAttribute('aria-label', 'Método de calibração');
+  const calibrationButtons = new Map<CalibrationMode, HTMLButtonElement>();
+  for (const option of CALIBRATION_OPTIONS) {
+    const btn = el('button', 'seg-btn', option.label);
+    btn.type = 'button';
+    btn.addEventListener('click', () => callbacks.onCalibrationModeChange(option.value));
+    calibrationButtons.set(option.value, btn);
+    calibrationGroup.append(btn);
+  }
+  const calibrationMethodEl = el('div', 'field-hint is-hidden');
+  calibrationBlock.append(
+    el('span', 'control-label', 'Método de calibração'),
+    calibrationGroup,
+    calibrationMethodEl,
+    el(
+      'div',
+      'field-hint',
+      'A recalibração bruta volta a calcular a inclinação do sensor a partir dos valores originais, ' +
+        'sem usar a compensação do LABSIS.',
+    ),
+  );
+
+  summarySection.append(summaryGrid, qualityBanner, warningBanner, calibrationBlock);
 
   sidePanel.append(uploadSection, vehicleSection, visual3DSection, physicsSection, summarySection);
   sideShell.append(sidePanel, collapseBtn);
@@ -782,9 +818,12 @@ export function createControlsBar(
       btn.classList.toggle('is-active', mode === state.cameraMode);
     }
 
-    gripSlider.value = state.surfaceGrip.toFixed(2);
-    gripValLabel.textContent = state.surfaceGrip.toFixed(2);
-    updateGripPresetHighlight(state.surfaceGrip);
+    // While the slider moves, it is ahead of the state
+    if (!gripEdit.isPending()) {
+      gripSlider.value = state.surfaceGrip.toFixed(2);
+      gripValLabel.textContent = state.surfaceGrip.toFixed(2);
+      updateGripPresetHighlight(state.surfaceGrip);
+    }
 
     const described = state.vehicleSpecs
       ? describeVehicleSources(state.vehicleSpecs, !catalogFailed)
@@ -836,6 +875,16 @@ export function createControlsBar(
       warningBanner.classList.add('is-hidden');
     }
 
+    for (const [mode, btn] of calibrationButtons.entries()) {
+      btn.classList.toggle('is-active', mode === state.calibrationMode);
+      btn.setAttribute('aria-pressed', String(mode === state.calibrationMode));
+    }
+    calibrationMethodEl.textContent = describeCalibration(
+      state.shownCalibrationMode,
+      state.calibrationMethod,
+    );
+    calibrationMethodEl.classList.toggle('is-hidden', calibrationMethodEl.textContent === '');
+
     if (state.errorMessage) {
       const text = `Erro: ${state.errorMessage}`;
       const isNew = errorBanner.textContent !== text;
@@ -850,10 +899,12 @@ export function createControlsBar(
 
   function setSearchResults(results: readonly VehicleSummary[], elapsedMs: number): void {
     dropdown.replaceChildren();
+    // A search that waited for the catalog can end after the user has moved on
+    const isSearching = document.activeElement === searchInput;
     if (results.length === 0) {
       const emptyItem = el('li', 'autocomplete-empty', 'Nenhum veículo encontrado');
       dropdown.append(emptyItem);
-      dropdown.classList.remove('is-hidden');
+      dropdown.classList.toggle('is-hidden', !isSearching);
       searchMeta.textContent = `0 resultados (${elapsedMs.toFixed(1)} ms)`;
       return;
     }
@@ -890,8 +941,13 @@ export function createControlsBar(
       dropdown.append(item);
     }
 
-    dropdown.classList.remove('is-hidden');
+    dropdown.classList.toggle('is-hidden', !isSearching);
     searchMeta.textContent = `${results.length} resultados em ${elapsedMs.toFixed(1)} ms`;
+  }
+
+  function setSearchError(message: string): void {
+    dropdown.classList.add('is-hidden');
+    searchMeta.textContent = message;
   }
 
   function setProgress(
@@ -1004,10 +1060,11 @@ export function createControlsBar(
   }
 
   function setPayloadInputValue(payloadKg: number): void {
-    payloadInput.value = String(Math.round(payloadKg));
+    payloadField.show(payloadKg);
   }
 
   function setCatalogLoadedCount(count: number): void {
+    catalogReady = true;
     catalogBadge.textContent = `${count.toLocaleString('pt-PT')} veículos`;
   }
 
@@ -1030,8 +1087,8 @@ export function createControlsBar(
 
   function dispose(): void {
     if (searchDebounceTimer !== null) clearTimeout(searchDebounceTimer);
-    if (gripDebounceTimer !== null) clearTimeout(gripDebounceTimer);
-    if (payloadDebounceTimer !== null) clearTimeout(payloadDebounceTimer);
+    gripEdit.cancel();
+    payloadField.dispose();
     document.removeEventListener('click', handleDocClick);
     window.removeEventListener('dragenter', onDragEnter);
     window.removeEventListener('dragover', onDragOver);
@@ -1043,6 +1100,7 @@ export function createControlsBar(
   return {
     syncState,
     setSearchResults,
+    setSearchError,
     setProgress,
     setPlaybackState,
     setBlackBoxWindow,

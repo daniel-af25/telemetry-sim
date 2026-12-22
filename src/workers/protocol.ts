@@ -2,7 +2,7 @@
  * Typed message protocol between the main thread and `src/workers/telemetry.worker.ts`.
  * Supports lazy-loading the vehicle catalog, < 5 ms search over 25k entries,
  * zero-copy processing (`TelemetryTrackSoA`) for primary trip and Ghost Car,
- * per-stage progress reporting, and clean cancellation.
+ * and per-stage progress reporting. A new trip request replaces the previous one.
  *
  * Typecheck:
  *   npm run typecheck
@@ -67,18 +67,11 @@ export interface ProcessGhostCsvRequest {
   options?: WorkerPipelineOptions;
 }
 
-export interface CancelRequest {
-  type: 'CANCEL';
-  requestId: string;
-  targetRequestId?: string;
-}
-
 export type WorkerRequest =
   | LoadCatalogRequest
   | SearchVehiclesRequest
   | ProcessPrimaryCsvRequest
-  | ProcessGhostCsvRequest
-  | CancelRequest;
+  | ProcessGhostCsvRequest;
 
 // ---------------------------------------------------------------------------
 // Responses (Worker -> Main Thread)
@@ -131,12 +124,6 @@ export interface ProcessedTrackResponse {
   payload: ProcessedTrackPayload;
 }
 
-export interface CancelledResponse {
-  type: 'CANCELLED';
-  requestId: string;
-  targetRequestId?: string;
-}
-
 export interface ErrorResponse {
   type: 'ERROR';
   requestId: string;
@@ -149,5 +136,4 @@ export type WorkerResponse =
   | SearchResultsResponse
   | ProgressResponse
   | ProcessedTrackResponse
-  | CancelledResponse
   | ErrorResponse;
