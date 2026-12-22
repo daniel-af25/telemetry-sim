@@ -6,6 +6,7 @@
 import type { CalibrationMode } from '../core/calibration.ts';
 import type { SampleFrame } from '../core/interpolator.ts';
 import type { TelemetryDataQuality } from '../core/pipeline.ts';
+import type { SlopeCheck } from '../core/slopeValidation.ts';
 import type { TripMode } from '../core/types.ts';
 import {
   formatVehicleName,
@@ -26,6 +27,7 @@ import {
 } from './mapView.ts';
 import { bindPayloadField, MAX_PAYLOAD_KG } from './payloadField.ts';
 import { escapeHtml } from './sanitize.ts';
+import { describeSlope, formatSlope, slopeTitle } from './slopeLabel.ts';
 import { describeVehicleSources } from './vehicleSources.ts';
 
 const GRAVITY_MS2 = 9.80665;
@@ -138,6 +140,7 @@ export function createControlsBar(
   let isScrubbing = false;
   let searchDebounceTimer: ReturnType<typeof setTimeout> | null = null;
   let hasTrackLoaded = false;
+  let shownSlope: SlopeCheck | null = null;
   let catalogReady = false;
   let catalogFailed = false;
 
@@ -585,6 +588,7 @@ export function createControlsBar(
   const qualityBanner = el('div', 'alert-banner alert-banner--warn is-hidden');
   qualityBanner.style.whiteSpace = 'pre-line';
   const warningBanner = el('div', 'alert-banner alert-banner--warn is-hidden');
+  const slopeNote = el('div', 'field-hint is-hidden');
 
   // Calibration method, right under the calibration warning
   const calibrationBlock = el('div', 'control-block');
@@ -612,7 +616,7 @@ export function createControlsBar(
     ),
   );
 
-  summarySection.append(summaryGrid, qualityBanner, warningBanner, calibrationBlock);
+  summarySection.append(summaryGrid, qualityBanner, warningBanner, slopeNote, calibrationBlock);
 
   sidePanel.append(uploadSection, vehicleSection, visual3DSection, physicsSection, summarySection);
   sideShell.append(sidePanel, collapseBtn);
@@ -779,7 +783,22 @@ export function createControlsBar(
   // CONTROLLER METHODS
   // -------------------------------------------------------------------------
 
+  function syncSlope({ slope, ribbonMetric }: Readonly<AppState>): void {
+    shownSlope = slope;
+    const untrusted = slope !== null && !slope.trusted;
+    const description = describeSlope(slope);
+    pillGrade.label.textContent = slopeTitle(slope);
+    pillGrade.root.title = description;
+    pillGrade.root.classList.toggle('is-warn', untrusted);
+    legendWrap.title = ribbonMetric === 'roadGradePct' ? description : '';
+    slopeNote.textContent = description;
+    slopeNote.classList.toggle('is-hidden', description === '');
+    slopeNote.classList.toggle('alert-banner', untrusted);
+    slopeNote.classList.toggle('alert-banner--warn', untrusted);
+  }
+
   function syncState(state: Readonly<AppState>): void {
+    syncSlope(state);
     hasTrackLoaded = state.summary !== null;
     emptyState.classList.toggle('is-hidden', hasTrackLoaded || state.isLoading);
 
@@ -1042,7 +1061,7 @@ export function createControlsBar(
     pillKamm.val.textContent = kamm.toFixed(2);
     pillLat.val.textContent = `${ayG >= 0 ? '+' : ''}${ayG.toFixed(2)}`;
     pillLon.val.textContent = `${axG >= 0 ? '+' : ''}${axG.toFixed(2)}`;
-    pillGrade.val.textContent = `${frame.roadGradePct >= 0 ? '+' : ''}${frame.roadGradePct.toFixed(1)}`;
+    pillGrade.val.textContent = formatSlope(frame.roadGradePct, shownSlope);
 
     pillKamm.root.classList.toggle('is-danger', kamm > 1.0);
     pillKamm.root.classList.toggle('is-warn', kamm >= 0.75 && kamm <= 1.0);

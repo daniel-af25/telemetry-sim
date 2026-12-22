@@ -7,6 +7,8 @@
  * Tests:
  *   npx vitest run test/ui/videoRecorder.test.ts
  */
+import type { SlopeCheck } from '../core/slopeValidation.ts';
+import { formatSlope, slopeTag } from './slopeLabel.ts';
 
 const PREFERRED_VIDEO_MIMES = [
   'video/webm;codecs=vp9',
@@ -30,6 +32,8 @@ export interface VideoOverlaySnapshot {
   latG: number;
   lonG: number;
   roadGradePct: number;
+  /** Says whether the slope was corrected or is no fact; absent without a trip. */
+  slope?: Pick<SlopeCheck, 'status' | 'trusted' | 'comparison'> | null;
   timeSec: number;
   durationSec: number;
   /** The trip grade and its scoring version; empty or absent when there is no grade. */
@@ -157,8 +161,9 @@ function drawTelemetryWatermark(
 ): void {
   const pad = 16;
   const boxW = Math.min(canvasW - pad * 2, 560);
-  const gradeH = data.gradeLine ? 20 : 0;
-  const boxH = 66 + gradeH;
+  const slopeText = slopeTag(data.slope ?? null);
+  const lines = [data.gradeLine, slopeText && `DECLIVE ${slopeText}`].filter(Boolean);
+  const boxH = 66 + 20 * lines.length;
   const x = pad;
   const y = canvasH - boxH - pad;
 
@@ -190,7 +195,7 @@ function drawTelemetryWatermark(
   // Bottom line: live metrics readout
   const latStr = `${data.latG >= 0 ? '+' : ''}${data.latG.toFixed(2)}G`;
   const lonStr = `${data.lonG >= 0 ? '+' : ''}${data.lonG.toFixed(2)}G`;
-  const gradeStr = `${data.roadGradePct >= 0 ? '+' : ''}${data.roadGradePct.toFixed(1)}%`;
+  const gradeStr = `${formatSlope(data.roadGradePct, data.slope ?? null)}%`;
   const timeStr = `${formatOverlayTime(data.timeSec)} / ${formatOverlayTime(data.durationSec)}`;
 
   ctx.font = '700 12px ui-monospace, SFMono-Regular, Consolas, monospace';
@@ -208,11 +213,9 @@ function drawTelemetryWatermark(
   ctx.textAlign = 'right';
   ctx.fillText(timeStr, x + boxW - 12, y + 46);
 
-  if (data.gradeLine) {
-    ctx.textAlign = 'left';
-    ctx.fillStyle = '#f8fafc';
-    ctx.fillText(data.gradeLine, x + 12, y + 68);
-  }
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#f8fafc';
+  lines.forEach((line, i) => ctx.fillText(line ?? '', x + 12, y + 68 + 20 * i));
 
   ctx.restore();
 }

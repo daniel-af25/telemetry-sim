@@ -56,6 +56,21 @@ There is **no overall grade** when the data cannot support one: more than 1% of 
 
 ---
 
+## Road Slope
+
+The recorded slope comes from the tilt of the board, so a tilted board or a tare on a hill shifts it. After a trip loads, the app compares it with terrain heights (the Terrarium tiles of the 3D map, at zoom 13, at most 48 per trip) and takes the shift out of the value it shows. The shift is one median for the whole trip, or a median over 750 m to each side when that predicts unseen stretches at least 10% better, as when the board moved during the drive.
+
+| Shown | Meaning |
+| :--- | :--- |
+| `CORR. -17.0` | Corrected, with the median shift in percentage points. The side panel gives the range and the error before and after. |
+| `NÃO VERIFICADO` | Plausible, but there was not enough terrain to compare with: offline, or under 800 m. |
+| `NÃO FIÁVEL` | Steeper than any road and not checked, or not explained by the terrain even after the correction. The value carries a `?` and the map no colour. |
+| `SEM DADOS` | The trip has no slope. |
+
+Without a network, or with an offline map, no terrain is requested. Physics, incidents, grades and the recorded values never change.
+
+---
+
 ## Vehicle Data
 
 Grades compare drivers and cars, so the values of two cars are never mixed.
@@ -214,6 +229,7 @@ src/
 │   ├── scoring.ts               # 7-category incidents, ISO slip, 5 Driving Skill Pillars & grades
 │   ├── pipeline.ts              # End-to-end headless orchestrator (runTelemetryPipeline)
 │   ├── kinematics.ts            # WGS84 <-> ENU projection, complementary yaw, tunnel loop-closure & trip distance
+│   ├── slopeValidation.ts       # Road slope against terrain heights: shift, errors & plausibility
 │   ├── soa.ts                   # Zero-copy TelemetryTrackSoA TypedArrays & getTransferables()
 │   └── interpolator.ts          # 60+ FPS Fritsch-Carlson Hermite & shortest-angle interpolator
 ├── workers/
@@ -221,11 +237,14 @@ src/
 │   └── telemetry.worker.ts      # Lazy 25k catalog search (< 5 ms) & zero-copy CSV processing
 ├── state/
 │   ├── appStore.ts              # Lightweight typed pub/sub store for cold UI/session state
+│   ├── slopeChecker.ts          # Keeps the shown slope checked while trips and network change
 │   ├── tripRequests.ts          # Which trip is shown, which file is pending and which answer counts
 │   └── playbackClock.ts         # Single master 60 FPS requestAnimationFrame clock (0.25x..4x)
 ├── ui/
 │   ├── sanitize.ts              # XSS-safe escapeHtml() for CSV/catalog metadata
 │   ├── mapView.ts               # MapLibre GL 2D/3D, 3 free basemaps, Terrarium DEM, 3D buildings & Ribbon
+│   ├── terrainHeights.ts        # Terrain heights along a route from Terrarium tiles
+│   ├── slopeLabel.ts            # How the slope and its check are written
 │   ├── vehicleRig.ts            # VehicleRig abstraction, moving skeleton + ProceduralVehicleRig (z=0)
 │   ├── gltfVehicleRig.ts        # VehicleRig drawn from a .glb car model
 │   ├── vehicleRigFactory.ts     # Model choice, loading, caching and fallback to the simple car

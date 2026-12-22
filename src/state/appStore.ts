@@ -10,6 +10,7 @@ import type { CalibrationMethod, CalibrationMode } from '../core/calibration.ts'
 import type { DynamicKammLimitsResult } from '../core/kamm.ts';
 import type { TelemetryPipelineSummary } from '../core/pipeline.ts';
 import type { DrivingSkillPillar, Incident } from '../core/scoring.ts';
+import type { SlopeCheck } from '../core/slopeValidation.ts';
 import type { TripMode } from '../core/types.ts';
 import type { ResolvedVehicleSpecs } from '../core/vehicleSpecs.ts';
 
@@ -44,6 +45,8 @@ export interface AppState {
   shownCalibrationMode: CalibrationMode;
   calibrationMethod: CalibrationMethod | null;
   calibrationWarning: string | null;
+  /** The road slope to show, checked against the terrain. */
+  slope: SlopeCheck | null;
   ghostCar: GhostCarState;
   isLoading: boolean;
   loadingMessage: string | null;
@@ -82,6 +85,7 @@ function createDefaultState(): AppState {
     shownCalibrationMode: 'auto',
     calibrationMethod: null,
     calibrationWarning: null,
+    slope: null,
     ghostCar: {
       enabled: false,
       loaded: false,

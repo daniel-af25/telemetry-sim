@@ -122,7 +122,10 @@ describe('videoRecorder — start/stop lifecycle with mock MediaRecorder', () =>
 
     const recorder = createTripVideoRecorder({
       getSourceCanvas: () => fakeCanvas,
-      getOverlayData: () => makeOverlay(true),
+      getOverlayData: () => ({
+        ...makeOverlay(true),
+        slope: { status: 'unreliable', trusted: false, comparison: null },
+      }),
       onStateChange,
       isTypeSupported: (m) => m === 'video/webm;codecs=vp9',
       createMediaRecorder,
@@ -133,6 +136,10 @@ describe('videoRecorder — start/stop lifecycle with mock MediaRecorder', () =>
     expect(recorder.isRecording()).toBe(true);
     expect(mockRecorderRef).not.toBeNull();
     expect(onStateChange).toHaveBeenCalledWith(true, 0);
+    // An impossible slope is no fact in the video either (issue #73)
+    const written = vi.mocked(fakeCtx.fillText).mock.calls.map(([text]) => text);
+    expect(written.some((text) => text.includes('+2.1?%'))).toBe(true);
+    expect(written).toContain('DECLIVE NÃO FIÁVEL');
 
     const filename = await recorder.stopAndDownload();
     expect(filename).toBe('telemetry_TRIP_20261117_172131_3d.webm');

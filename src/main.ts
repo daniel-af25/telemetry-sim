@@ -6,10 +6,12 @@
  */
 import './style.css';
 import { createInterpolator, type SampleFrame } from './core/interpolator.ts';
+import type { SlopeCheck } from './core/slopeValidation.ts';
 import type { TelemetryTrackSoA } from './core/soa.ts';
 import { resolveVehicleSpecs, type ResolvedVehicleSpecs } from './core/vehicleSpecs.ts';
 import { createAppStore } from './state/appStore.ts';
 import { createPlaybackClock } from './state/playbackClock.ts';
+import { createSlopeChecker } from './state/slopeChecker.ts';
 import { createTripRequests, type AcceptedTrip } from './state/tripRequests.ts';
 import {
   createBlackboxPanel,
@@ -20,6 +22,7 @@ import { gradeOverlayLine } from './ui/gradeLabel.ts';
 import { createHudCanvas } from './ui/hudCanvas.ts';
 import { createLabOverlay } from './ui/labOverlay.ts';
 import { createMapView, type BasemapMode } from './ui/mapView.ts';
+import { createTerrainHeights, mayRequestTerrain } from './ui/terrainHeights.ts';
 import { createThreeVehicleLayer } from './ui/threeLayer.ts';
 import { createVehicleRigFactory } from './ui/vehicleRigFactory.ts';
 import {
@@ -121,6 +124,38 @@ const trips = createTripRequests(() => {
 let currentTrack: TelemetryTrackSoA | null = null;
 let latestFrame: SampleFrame | null = null;
 
+// The road slope is checked against the terrain after the trip is on screen
+const slopeChecker = createSlopeChecker({
+  loadHeights: createTerrainHeights().load,
+  mayLoad: () => mayRequestTerrain(mapView.getBasemap()),
+  onChange(check) {
+    if (!currentTrack) return;
+    currentTrack = withSlope(currentTrack, check);
+    clock.setInterpolator(createInterpolator(currentTrack));
+    store.setState({ slope: check });
+    if (store.getState().ribbonMetric === 'roadGradePct') renderRibbon();
+    hudCanvas.setSlope(currentTrack, check);
+    clock.seek(clock.getTimeSec());
+  },
+});
+window.addEventListener('online', () => slopeChecker.refresh());
+
+/** The slope is only shown: physics, incidents and grades come from the worker. */
+function withSlope(track: TelemetryTrackSoA, check: SlopeCheck): TelemetryTrackSoA {
+  return { ...track, roadGradePct: check.gradePct };
+}
+
+function renderRibbon(fitToTrack = false): void {
+  if (!currentTrack) return;
+  const { ribbonMetric, slope } = store.getState();
+  // A slope that is no fact gets no colour
+  const track =
+    ribbonMetric === 'roadGradePct' && slope && !slope.trusted
+      ? { ...currentTrack, roadGradePct: currentTrack.roadGradePct.map(() => Number.NaN) }
+      : currentTrack;
+  mapView.renderTelemetryRibbon(track, ribbonMetric, fitToTrack);
+}
+
 function stopRecording(): void {
   if (videoRecorder.isRecording()) {
     void videoRecorder.stopAndDownload(store.getState().sessionId ?? undefined);
@@ -173,6 +208,7 @@ const videoRecorder = createTripVideoRecorder({
       latG: f ? f.ay / GRAVITY_MS2 : 0,
       lonG: f ? f.ax / GRAVITY_MS2 : 0,
       roadGradePct: f ? f.roadGradePct : 0,
+      slope: state.slope,
       timeSec: clock.getTimeSec(),
       durationSec: clock.getDurationSec(),
       gradeLine: state.summary ? gradeOverlayLine(state.summary) : '',
@@ -258,13 +294,12 @@ const controls = createControlsBar(appRoot, store.getState(), {
 
   onRibbonMetricChange(metric) {
     store.setState({ ribbonMetric: metric });
-    if (currentTrack) {
-      mapView.renderTelemetryRibbon(currentTrack, metric, false);
-    }
+    renderRibbon();
   },
 
   onBasemapChange(mode: BasemapMode) {
     mapView.setBasemap(mode);
+    slopeChecker.refresh();
   },
 
   onToggle3D(enabled) {
@@ -424,9 +459,11 @@ function applyPrimaryTrack(
     controls.setLoadedFileName(newTrip.fileName);
     if (newTrip.vehicleDropped) controls.setSelectedVehicleLabel(null);
   }
-  currentTrack = payload.track;
+  const slope = slopeChecker.start(payload.track);
+  const track = withSlope(payload.track, slope);
+  currentTrack = track;
 
-  const interpolator = createInterpolator(payload.track);
+  const interpolator = createInterpolator(track);
   clock.setInterpolator(interpolator);
   threeLayer.setSpecs(payload.vehicleSpecs);
   threeLayer.setVisible(true);
@@ -442,6 +479,7 @@ function applyPrimaryTrack(
     shownCalibrationMode: calibrationMode,
     calibrationMethod: payload.calibrationStats.method,
     calibrationWarning: payload.calibrationStats.warning ?? null,
+    slope,
     isLoading: false,
     loadingMessage: null,
   });
@@ -455,11 +493,7 @@ function applyPrimaryTrack(
     threeLayer.setCameraMode('free');
   }
 
-  mapView.renderTelemetryRibbon(
-    payload.track,
-    store.getState().ribbonMetric,
-    !regraded,
-  );
+  renderRibbon(!regraded);
 
   // Before the first frame, which shows the duration
   controls.setPlaybackState(clock.isPlaying(), clock.getRate(), clock.getDurationSec());
@@ -474,16 +508,17 @@ function applyPrimaryTrack(
     kammLimits: payload.kammLimits,
     pillars: payload.pillars,
     summary: payload.summary,
-    track: payload.track,
+    track,
     extraChannels: payload.extraChannels,
     ...(payload.extraChannelSeries ? { extraChannelSeries: payload.extraChannelSeries } : {}),
   }, { regraded });
+  hudCanvas.setSlope(track, slope);
 
   labOverlay.setSessionData({
     sessionLabel: payload.sessionVehicleMeta?.sessionId ?? 'Sessão',
     vehicleSpecs: payload.vehicleSpecs,
     kammLimits: payload.kammLimits,
-    track: payload.track,
+    track,
   });
 
   clock.seek(newTrip ? 0 : clock.getTimeSec());
