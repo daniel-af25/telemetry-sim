@@ -175,9 +175,11 @@ Grades compare drivers and cars, so the values of two cars are never mixed.
 - **Common road:** found like that of the ghost car, for all trips at once. A trip that shares no road with the others, or would leave less than half of the longest road that two trips share, only takes part in the totals, with a warning that the roads differ.
 - **Corners and straights** come only from the shape of the road, averaged over the trips. A corner has a radius under 250 m, turns by at least 30° and is at least 30 m long. A straight under 50 m belongs to the corners next to it. They are numbered in driving order. A corner close to these limits can be found in one comparison and not in another, but all trips of one comparison have the same parts.
 - **Values of each part:** time without stops, average and lowest speed, highest use of the car's own limits, braking and lateral g, incidents, and time standing still. The time is not judged where more than 5% of it, or either end, has no measured data; it is then marked *est.*
+- **Stops:** braking for a red light and pulling away cost seconds that are not standing still. So a trip that stopped on a part, or next to it and braked or pulled away on it, is not judged there, and the panel says so, for example *Sem comparação: B parou aqui*. The other trips are still compared. The row for the whole common road adds up only the parts where no trip stopped and says how many are missing. If they are less than half of the road, nobody wins it. Driving off from the start, or halting at the end, counts for nobody when all trips do it.
+- **Order:** the results do not depend on the order of the trips or on which one is on screen.
 - **Part in the replay:** a part chosen in the table (also with `↑` / `↓`) or in the drawing is marked in both, and **Ver** shows it in the replay. For a trip that is not on screen, **Abrir e ver** opens it first.
 
-**Clear differences.** A trip is called faster only when its lead is more than 3 standard deviations of what the GPS error causes on that part (up to 3.75 with six trips). Otherwise it says *Sem diferença clara*. With 4 m of error per axis, a synthetic trip that was 10% faster gave:
+**Clear differences.** A trip is called faster only when its lead is more than 3 standard deviations of what the GPS error causes on that part (up to 4.3 with six trips, because more pairs are compared). Otherwise it says *Sem diferença clara*. With 4 m of error per axis, a synthetic trip that was 10% faster gave:
 
 | Part | Error of the time difference (RMS) | Lead needed on average |
 | :--- | ---: | ---: |
@@ -186,7 +188,14 @@ Grades compare drivers and cars, so the values of two cars are never mixed.
 | Over 400 m, open road at 50 km/h | 0.41 s | 1.5 s |
 | Over 400 m, town at 30 km/h | 0.84 s | 3.6 s |
 
-Two equal trips showed a clear difference in fewer than 1% of the parts. These numbers come from synthetic trips. They have not been checked with real trips on one road, and a GPS with a larger error would need larger limits.
+Between trips driven at the same speed, this share of the parts showed a clear difference by chance:
+
+| GPS error per axis | Two trips | Six trips |
+| :--- | ---: | ---: |
+| 4 m, as assumed | 0.1% | 0.0% |
+| 6 m | 3.9% | 4.4% |
+
+These numbers come from synthetic trips. They have not been checked with real trips on one road, and a GPS with a larger error would need larger limits.
 
 ---
 
