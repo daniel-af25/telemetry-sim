@@ -93,6 +93,8 @@ export interface ReportSource {
   recordedAtMs: number | null;
   /** The margin of the grade, once it is calculated. */
   uncertainty?: ScoreUncertainty | null;
+  /** Says that nobody drove this trip. */
+  madeUpNote?: string | null;
 }
 
 export type RoutePoint = readonly [x: number, y: number];
@@ -147,6 +149,7 @@ export interface ShownPart {
 
 export interface ReportData {
   hidden: HiddenRange | null;
+  madeUpNote: string | null;
   driverName: string | null;
   /** The day, and without protection also the time. */
   recordedAt: string | null;
@@ -547,6 +550,7 @@ export function buildReportData(
 
   return {
     hidden,
+    madeUpNote: source.madeUpNote ?? null,
     driverName: showDriver ? source.driverName : null,
     recordedAt: describeRecordedAt(source.recordedAtMs, hidden === null, timeZone),
     tripMode: source.tripMode,

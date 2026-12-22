@@ -1212,6 +1212,31 @@ button:focus-visible,
   line-height: 1.5;
 }
 
+.empty-state__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+
+.empty-state__small-screen {
+  display: none;
+}
+
+/* Whatever car or driver is shown: nobody drove this trip */
+#app.is-made-up :is(.brand-title, .presentation__title)::after {
+  content: 'MADE-UP TRIP';
+  margin-left: 10px;
+  padding: 2px 7px;
+  border: 1px solid color-mix(in srgb, var(--warning) 40%, transparent);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--warning) 16%, transparent);
+  color: var(--warning-text);
+  font-family: var(--font-sans);
+  font-size: 0.8em;
+  letter-spacing: 0.02em;
+}
+
 .primary-btn {
   margin-top: 6px;
   height: 36px;
@@ -2282,6 +2307,29 @@ button:focus-visible,
 @media (max-height: 719px) {
   #app:has(.hud-shell:not(.is-collapsed)) .force-vectors-legend {
     display: none;
+  }
+}
+
+/* A phone: only what the app is and where to open it */
+@media (max-width: 760px), (max-height: 480px) and (pointer: coarse) {
+  #app:not(.has-trip) {
+    --free-left: 0px;
+  }
+
+  #app:not(.has-trip) :is(.side-shell, .top-bar__tools, .empty-state__actions, .empty-state .field-hint, .maplibregl-ctrl-top-right) {
+    display: none;
+  }
+
+  .empty-state {
+    width: min(440px, calc(100vw - 32px));
+  }
+
+  .empty-state__small-screen {
+    display: block;
+    margin: 0;
+    color: var(--warning-text);
+    font-size: var(--text-md);
+    font-weight: 600;
   }
 }
 

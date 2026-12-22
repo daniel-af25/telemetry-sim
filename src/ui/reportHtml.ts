@@ -590,6 +590,7 @@ export function renderReportHtml(data: ReportData): string {
 
   const head =
     `<header><h1>Relatório de viagem</h1><p>${subtitle.map(escapeHtml).join(' · ')}</p></header>` +
+    (data.madeUpNote ? `<p class="notice notice--open"><b>${escapeHtml(data.madeUpNote)}</b></p>` : '') +
     `<p class="notice${isProtected ? '' : ' notice--open'}">${escapeHtml(describeProtection(data))}</p>` +
     describeGrade(data);
   const pages = shown

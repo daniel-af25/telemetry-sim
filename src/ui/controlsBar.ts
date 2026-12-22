@@ -16,6 +16,7 @@ import type { VehicleSummary, WorkerProgressStage } from '../workers/protocol.ts
 import type { BlackBoxWindow } from './blackboxPanel.ts';
 import { PILLAR_LABELS } from './comparisonLabels.ts';
 import { createDebouncedEdit } from './debouncedEdit.ts';
+import { runOnce } from './demoTrip.ts';
 import {
   describeMargin,
   formatInterval,
@@ -69,8 +70,8 @@ const BASEMAP_OPTIONS: ReadonlyArray<{ value: BasemapMode; label: string }> = [
   { value: 'offline', label: 'Offline' },
 ];
 const BASEMAP_PRIVACY_NOTE =
-  'O CSV fica neste dispositivo. Os mapas online mostram aos fornecedores a zona que está a ver; ' +
-  'o mapa Offline não lhes faz pedidos.';
+  'The CSV stays on this device. Online maps show their providers the area you are viewing; ' +
+  'the Offline map sends them no requests.';
 const MAP_STATUS_NOTES: Record<MapStatus, string> = {
   ok: '',
   slow: 'Mapa online sem resposta',
@@ -90,6 +91,8 @@ const VEHICLE_LIST_ID = 'vehicle-search-list';
 
 export interface ControlsBarCallbacks {
   onCsvFileLoaded(csvText: string, fileName: string): void;
+  /** Ends once the example was loaded, or the error is on screen. */
+  onTryExample(): Promise<void>;
   onSearchVehicles(query: string): void;
   onSelectVehicle(vehicle: VehicleSummary | null): void;
   onTripModeChange(mode: TripMode): void;
@@ -892,17 +895,33 @@ export function createControlsBar(
   progressOverlay.append(progressText, progressBarTrack);
 
   const emptyState = el('div', 'empty-state glass-panel');
-  const emptyTitle = el('h1', 'empty-state__title', 'Abrir uma viagem');
+  const emptyTitle = el('h1', 'empty-state__title', 'Replay and grade a drive');
   const emptyDesc = el(
     'p',
     'empty-state__desc',
-    'Arrasta um ficheiro CSV do LABSIS para aqui ou escolhe-o. O percurso aparece no mapa, com a nota e os incidentes da condução.',
+    'This app replays a car trip on a 3D map and grades the driving, from a LABSIS v2.2 CSV file ' +
+      'recorded at 5 Hz, and your trips stay on your computer.',
   );
-  const emptyAction = el('button', 'primary-btn', 'Escolher ficheiro CSV');
+  const emptyActions = el('div', 'empty-state__actions');
+  const exampleAction = el('button', 'primary-btn', 'Try an example');
+  exampleAction.type = 'button';
+  exampleAction.addEventListener('click', () => runOnce(exampleAction, callbacks.onTryExample));
+  const emptyAction = el('button', 'primary-btn', 'Choose CSV file');
   emptyAction.type = 'button';
   emptyAction.addEventListener('click', () => fileInput.click());
   const emptyPrivacy = el('p', 'field-hint', BASEMAP_PRIVACY_NOTE);
-  emptyState.append(emptyTitle, emptyDesc, emptyAction, emptyPrivacy);
+  emptyActions.append(exampleAction, emptyAction);
+  const exampleHint = el(
+    'p',
+    'field-hint',
+    'The example is a made-up trip on the Algarve race track. You can also drop a file here.',
+  );
+  const smallScreenNote = el(
+    'p',
+    'empty-state__small-screen',
+    'This app is made for a computer. Open this page there, or in a larger window.',
+  );
+  emptyState.append(emptyTitle, emptyDesc, smallScreenNote, emptyActions, exampleHint, emptyPrivacy);
 
   const dragOverlay = el('div', 'drag-overlay is-hidden');
   dragOverlay.append(el('div', 'drag-overlay__card', 'Largar o ficheiro CSV para o abrir'));
