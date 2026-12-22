@@ -10,8 +10,8 @@
  */
 import {
   buildReportData,
-  DEFAULT_HIDDEN_RANGE,
   DEFAULT_REPORT_OPTIONS,
+  HIDDEN_RANGES,
   type HiddenRange,
   type ReportOptions,
   type ReportSource,
@@ -19,17 +19,17 @@ import {
 import { describeRange, renderReportHtml, REPORT_FILE_NAME } from './reportHtml.ts';
 
 /** `null` switches the protection off. */
-const RANGES: ReadonlyArray<HiddenRange | null> = [
-  DEFAULT_HIDDEN_RANGE,
-  { minM: 500, maxM: 1000 },
-  { minM: 1000, maxM: 2000 },
-  null,
-];
+const RANGES: ReadonlyArray<HiddenRange | null> = [...HIDDEN_RANGES, null];
 
-const PRIVACY_NOTE =
+const PRIVACY_NOTES = [
+  'As distâncias a esconder dizem onde o desenho do percurso começa e acaba, não a precisão com que ' +
+    'alguém pode adivinhar o local. Numa viagem de ida e volta ao mesmo sítio, um só relatório com ' +
+    '200 a 500 m coloca-o a cerca de 150 m, no máximo, do centro da zona escondida. Para essas ' +
+    'viagens, esconde 500 m ou mais.',
+  'Vários relatórios de viagens com o mesmo início ou fim também dão mais pistas: esconde mais.',
   'A forma do percurso pode ser reconhecida por quem conhece a zona, mesmo sem mapa nem ' +
-  'coordenadas. Só são escondidos o início e o fim: paragens a meio continuam visíveis. Vários ' +
-  'relatórios de viagens com o mesmo início ou fim dão mais pistas: nesse caso, esconde mais.';
+    'coordenadas. Paragens a meio continuam visíveis.',
+];
 
 export interface ReportView {
   readonly section: HTMLElement;
@@ -117,10 +117,10 @@ export function createReportView(container: HTMLElement): ReportView {
     rangeField,
     driverField,
     warning,
-    el('p', 'field-hint', PRIVACY_NOTE),
     printBtn,
     saveBtn,
     button('preset-btn', 'Fechar', () => dialog.close()),
+    ...PRIVACY_NOTES.map((note) => el('p', 'field-hint', note)),
     el('p', 'field-hint', 'Para um PDF, escolhe "Guardar como PDF" ao imprimir.'),
   );
 

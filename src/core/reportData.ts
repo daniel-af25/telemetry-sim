@@ -5,12 +5,13 @@
  *
  * By default a zone is hidden around the place where the trip starts and where it ends, for every
  * time the trip passes there:
- * - The zone is a circle around a point near the place, not around the place itself, so the cuts do
- *   not lie on a circle that has the place in its centre. The place is between `minM` and `maxM`
- *   from every point of the circle.
- * - The shift is random for each trip, but the same whenever that trip is exported: otherwise several
- *   reports of it would show more and more. It is derived from all its positions and times, also the
- *   hidden ones, so nobody can work it out from a report.
+ * - The zone is a circle around a point near the place, not around the place itself. The place is
+ *   between `minM` and `maxM` from every point of the circle. Who can work out the circle, as from a
+ *   round trip, knows the place to within half the difference of the two.
+ * - The shift is random for each trip, but the same whenever that trip is exported, and a wider zone
+ *   is shifted from the narrower one. So several reports of a trip say no more than the narrowest.
+ *   It is derived from all measured positions, also the hidden ones, so nobody can work it out from
+ *   a report. Estimated positions are left out, because they change with the calibration.
  * - The outer edge is rounded outwards to a fixed grid. Trips along the same street then end on the
  *   same few lines, instead of spreading over a range whose limits give the place away.
  *
@@ -24,7 +25,7 @@ import {
   type QualityLevel,
   type QualityReason,
 } from './dataQuality.ts';
-import { enuToWgs84, wgs84ToEnu, type Wgs84Coord } from './kinematics.ts';
+import { enuToWgs84, wgs84ToEnu, type EnuCoord, type Wgs84Coord } from './kinematics.ts';
 import type { TelemetryPipelineSummary } from './pipeline.ts';
 import { MIN_SUFFICIENT_MOVING_SEC, type DrivingSkillPillar, type Incident } from './scoring.ts';
 import { TRACK_FLAG, type TelemetryTrackSoA } from './soa.ts';
@@ -40,14 +41,20 @@ export interface HiddenRange {
 }
 
 export const DEFAULT_HIDDEN_RANGE: HiddenRange = { minM: 200, maxM: 500 };
+/** The settings, from the narrowest to the widest. */
+export const HIDDEN_RANGES: readonly HiddenRange[] = [
+  DEFAULT_HIDDEN_RANGE,
+  { minM: 500, maxM: 1000 },
+  { minM: 1000, maxM: 2000 },
+];
 /** Height of a grid cell in degrees of latitude, about 111 m. Cells are about as wide as high. */
 export const GRID_STEP_DEG = 0.001;
 /** Shorter pieces between two hidden ones say more about the hidden part than about the trip. */
 const MIN_PIECE_M = 200;
 /** Pillars of a protected report. Exact ones can give away the length of the whole trip. */
 const PILLAR_STEP = 5;
-/** Places closer than this are the same one. */
-const SAME_PLACE_M = 1;
+/** A trip that ends this close to its start is a round trip. */
+const ROUND_TRIP_M = 100;
 
 /** Size of the drawing of the route. Its unit has no fixed length in metres. */
 export const ROUTE_BOX = { width: 700, height: 255 } as const;
@@ -160,11 +167,12 @@ export interface ReportData {
   };
 }
 
-/** Two numbers from 0 to 1 for each call, always the same ones for the same trip. */
-function createTripRandom({ t, lat, lon }: TelemetryTrackSoA): () => number {
+/** Numbers from 0 to 1, always the same ones for the same trip. */
+function createTripRandom(track: TelemetryTrackSoA): () => number {
   let hash = 0x811c9dc5;
-  for (const { buffer, byteOffset, byteLength } of [t, lat, lon]) {
-    for (const word of new Uint32Array(buffer, byteOffset, byteLength / 4)) {
+  for (const values of [track.t, track.lat, track.lon]) {
+    const measured = values.filter((_, row) => hasFix(track, row));
+    for (const word of new Uint32Array(measured.buffer)) {
       hash = Math.imul(hash ^ word, 0x01000193);
       hash ^= hash >>> 15;
     }
@@ -177,12 +185,41 @@ function createTripRandom({ t, lat, lon }: TelemetryTrackSoA): () => number {
   };
 }
 
-/** Whether a grid cell with a part inside the circle contains the position. */
-function createZone(place: Wgs84Coord, { minM, maxM }: HiddenRange, random: () => number) {
+export interface HiddenZone {
+  centre: Wgs84Coord;
+  /** Whether the grid cell of this position has a part inside the circle. */
+  contains(lat: number, lon: number): boolean;
+}
+
+/**
+ * How far the zone is moved away from its place. Each wider zone is moved from the narrower one, in a
+ * direction of its own: a shift that only grew would point back to the place.
+ */
+function createShifts(random: () => number): (range: HiddenRange) => EnuCoord {
+  let usedM = 0;
+  const steps = HIDDEN_RANGES.map(({ minM, maxM }) => {
+    const mostM = (maxM - minM) / 2;
+    const stepM = (mostM - usedM) * Math.sqrt(random());
+    const angle = 2 * Math.PI * random();
+    usedM = mostM;
+    return { minM, x: stepM * Math.cos(angle), y: stepM * Math.sin(angle) };
+  });
+  return (range) => {
+    const used = steps.filter(({ minM }) => minM <= range.minM);
+    return {
+      x: used.reduce((sum, { x }) => sum + x, 0),
+      y: used.reduce((sum, { y }) => sum + y, 0),
+    };
+  };
+}
+
+function createZone(
+  place: Wgs84Coord,
+  { minM, maxM }: HiddenRange,
+  shift: EnuCoord,
+): HiddenZone {
   const radiusM = (minM + maxM) / 2;
-  const shiftM = ((maxM - minM) / 2) * Math.sqrt(random());
-  const angle = 2 * Math.PI * random();
-  const centre = enuToWgs84(shiftM * Math.cos(angle), shiftM * Math.sin(angle), place);
+  const centre = enuToWgs84(shift.x, shift.y, place);
   // From whole degrees, so that all trips of an area share one grid
   const lonStep = GRID_STEP_DEG / Math.max(0.01, Math.cos((Math.round(place.lat) * Math.PI) / 180));
 
@@ -190,7 +227,7 @@ function createZone(place: Wgs84Coord, { minM, maxM }: HiddenRange, random: () =
     const low = Math.floor(value / step) * step;
     return Math.max(low, Math.min(low + step, target));
   };
-  return (lat: number, lon: number): boolean => {
+  const contains = (lat: number, lon: number): boolean => {
     const nearest = wgs84ToEnu(
       nearestInCell(lat, GRID_STEP_DEG, centre.lat),
       nearestInCell(lon, lonStep, centre.lon),
@@ -198,6 +235,7 @@ function createZone(place: Wgs84Coord, { minM, maxM }: HiddenRange, random: () =
     );
     return Math.hypot(nearest.x, nearest.y) <= radiusM;
   };
+  return { centre, contains };
 }
 
 interface Piece {
@@ -210,32 +248,50 @@ function hasFix(track: TelemetryTrackSoA, row: number): boolean {
   return ((track.flags[row] ?? 0) & TRACK_FLAG.GPS_VALID) !== 0;
 }
 
-/** The pieces of the trip that stay outside the hidden zones. */
-export function findShownPieces(track: TelemetryTrackSoA, range: HiddenRange): Piece[] {
+function findFixes(track: TelemetryTrackSoA): { firstFix: number; lastFix: number } | null {
   let firstFix = 0;
   while (firstFix < track.length && !hasFix(track, firstFix)) firstFix++;
-  if (firstFix === track.length) return [];
+  if (firstFix === track.length) return null;
   let lastFix = track.length - 1;
   while (!hasFix(track, lastFix)) lastFix--;
+  return { firstFix, lastFix };
+}
 
-  // Without a GPS signal at an end, both the estimated place and the nearest measured one count
-  const places: number[] = [];
-  for (const row of [0, firstFix, lastFix, track.length - 1]) {
-    const isKnown = places.some(
-      (other) =>
-        Math.hypot(track.x[row]! - track.x[other]!, track.y[row]! - track.y[other]!) < SAME_PLACE_M,
-    );
-    if (!isKnown) places.push(row);
-  }
+/** Those around the measured start and end come first. */
+export function findHiddenZones(track: TelemetryTrackSoA, range: HiddenRange): HiddenZone[] {
+  const fixes = findFixes(track);
+  if (!fixes) return [];
+  const { firstFix, lastFix } = fixes;
   const random = createTripRandom(track);
-  const zones = places.map((row) =>
-    createZone({ lat: track.lat[row]!, lon: track.lon[row]! }, range, random),
-  );
+  const [startShift, otherShift] = [createShifts(random)(range), createShifts(random)(range)];
+  // Two different shifts around one place would close in on it
+  const isRoundTrip =
+    Math.hypot(track.x[firstFix]! - track.x[lastFix]!, track.y[firstFix]! - track.y[lastFix]!) <
+    ROUND_TRIP_M;
+  const endShift = isRoundTrip ? startShift : otherShift;
 
+  // Without a GPS signal at an end, both the nearest measured place and the estimated one count
+  const places: Array<[row: number, shift: EnuCoord]> = [
+    [firstFix, startShift],
+    [lastFix, endShift],
+  ];
+  if (firstFix > 0) places.push([0, startShift]);
+  if (lastFix < track.length - 1) places.push([track.length - 1, endShift]);
+  return places.map(([row, shift]) =>
+    createZone({ lat: track.lat[row]!, lon: track.lon[row]! }, range, shift),
+  );
+}
+
+/** The pieces of the trip that stay outside the hidden zones. */
+export function findShownPieces(track: TelemetryTrackSoA, range: HiddenRange): Piece[] {
+  const fixes = findFixes(track);
+  if (!fixes) return [];
+  const { firstFix, lastFix } = fixes;
+  const zones = findHiddenZones(track, range);
   const pieces: Piece[] = [];
   let current: Piece | null = null;
   for (let row = firstFix; row <= lastFix; row++) {
-    if (zones.some((isInside) => isInside(track.lat[row]!, track.lon[row]!))) {
+    if (zones.some((zone) => zone.contains(track.lat[row]!, track.lon[row]!))) {
       current = null;
     } else if (current) {
       current.end = row;

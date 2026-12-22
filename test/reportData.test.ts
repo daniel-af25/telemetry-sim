@@ -9,10 +9,15 @@ import {
   buildReportData,
   DEFAULT_HIDDEN_RANGE,
   DEFAULT_REPORT_OPTIONS,
+  findHiddenZones,
   findShownPieces,
+  GRID_STEP_DEG,
+  HIDDEN_RANGES,
   MAX_REPORT_INCIDENTS,
   type ReportSource,
 } from '../src/core/reportData.ts';
+import { wgs84ToEnu } from '../src/core/kinematics.ts';
+import { TRACK_FLAG } from '../src/core/soa.ts';
 import { DRIVER, HIDDEN_SPEED_KMH, makeReportSource } from './fixtures/reportTrips.ts';
 
 const source = makeReportSource();
@@ -91,7 +96,127 @@ describe('the hidden zones', () => {
   });
 });
 
+describe('several reports of one trip', () => {
+  /** The centres of the zones around the start, in metres from it, one for each setting. */
+  function centresFromStart(trip: ReportSource): Array<{ x: number; y: number }> {
+    const { lat, lon } = trip.track;
+    return HIDDEN_RANGES.map((range) =>
+      wgs84ToEnu(
+        findHiddenZones(trip.track, range)[0]!.centre.lat,
+        findHiddenZones(trip.track, range)[0]!.centre.lon,
+        { lat: lat[0]!, lon: lon[0]! },
+      ),
+    );
+  }
+  const trips = Array.from({ length: 60 }, (_, k) =>
+    makeReportSource({ rows: 300, from: { lat: 41 + k / 97, lon: -8 } }),
+  );
+
+  it('with other settings do not give the place away together', () => {
+    let along = 0;
+    for (const trip of trips) {
+      const centres = centresFromStart(trip);
+      for (let k = 1; k < centres.length; k++) {
+        const [narrow, wide] = [centres[k - 1]!, centres[k]!];
+        const step = { x: wide.x - narrow.x, y: wide.y - narrow.y };
+        const size = Math.hypot(step.x, step.y) * Math.hypot(narrow.x, narrow.y);
+        // 1 when the wider zone is moved further in the same direction, as seen from the place
+        along += (step.x * narrow.x + step.y * narrow.y) / size;
+      }
+    }
+    expect(Math.abs(along / (trips.length * 2))).toBeLessThan(0.25);
+  });
+
+  it('keep the place within the promised distance of each zone, one zone inside the next', () => {
+    for (const trip of trips) {
+      const centres = centresFromStart(trip);
+      HIDDEN_RANGES.forEach(({ minM, maxM }, k) => {
+        const radiusM = (minM + maxM) / 2;
+        const { x, y } = centres[k]!;
+        expect(radiusM - Math.hypot(x, y)).toBeGreaterThanOrEqual(minM - 0.5);
+        const wider = centres[k + 1];
+        if (!wider) return;
+        const { minM: nextMin, maxM: nextMax } = HIDDEN_RANGES[k + 1]!;
+        expect(Math.hypot(wider.x - x, wider.y - y) + radiusM).toBeLessThan((nextMin + nextMax) / 2);
+      });
+    }
+  });
+
+  it('are cut at the same place when another calibration moves the estimated positions', () => {
+    const { track } = makeReportSource({
+      rowAt: (i) => (i < 60 || (i > 1000 && i < 1250) ? { lat: '', lon: '', speed_kmh: 0 } : {}),
+    });
+    const move = (values: Float64Array, by: number) =>
+      values.map((value, row) => ((track.flags[row]! & TRACK_FLAG.GPS_VALID) !== 0 ? value : value + by));
+    const other = {
+      ...track,
+      lat: move(track.lat, 0.0001) as Float64Array,
+      lon: move(track.lon, 0.0001) as Float64Array,
+      x: move(track.x, 8) as Float64Array,
+      y: move(track.y, 11) as Float64Array,
+    };
+    for (const range of HIDDEN_RANGES.slice(0, 2)) {
+      const measured = ({ centre }: { centre: unknown }) => centre;
+      expect(findHiddenZones(other, range).slice(0, 2).map(measured)).toEqual(
+        findHiddenZones(track, range).slice(0, 2).map(measured),
+      );
+    }
+  });
+});
+
+describe('a round trip', () => {
+  it('shifts the zones of the start and the end alike, so they do not close in on the place', () => {
+    const loop = makeReportSource({ headingAt: (share) => share * 2 * Math.PI });
+    const last = loop.track.length - 1;
+    expect(distanceM(loop, 0, last)).toBeLessThan(100);
+    const [start, end] = findHiddenZones(loop.track, DEFAULT_HIDDEN_RANGE);
+    const from = (row: number, centre: { lat: number; lon: number }) =>
+      wgs84ToEnu(centre.lat, centre.lon, { lat: loop.track.lat[row]!, lon: loop.track.lon[row]! });
+    const [a, b] = [from(0, start!.centre), from(last, end!.centre)];
+    expect(a.x).toBeCloseTo(b.x, 1);
+    expect(a.y).toBeCloseTo(b.y, 1);
+  });
+});
+
+describe('the edge of a zone', () => {
+  it.each([
+    ['latitude', Math.PI / 2],
+    ['longitude', 0],
+  ])('lies on a line of the grid of %s', (axis, heading) => {
+    for (let k = 0; k < 8; k++) {
+      const trip = makeReportSource({
+        rows: 1000,
+        headingAt: () => heading,
+        rowAt: (i) => (i === 500 + k ? { lat: '', lon: '' } : {}),
+      });
+      const row = shownRows(trip)[0]!;
+      const step =
+        axis === 'latitude' ? GRID_STEP_DEG : GRID_STEP_DEG / Math.cos((41 * Math.PI) / 180);
+      const value = (axis === 'latitude' ? trip.track.lat : trip.track.lon)[row]!;
+      // One row at 58 km/h is 3.2 m, a cell more than 100 m
+      expect(value / step - Math.floor(value / step)).toBeLessThan(0.05);
+    }
+  });
+
+  it('leaves no short piece where the trip looks out of the zone and turns back', () => {
+    for (let turnRow = 110; turnRow < 240; turnRow += 6) {
+      const trip = makeReportSource({
+        headingAt: (share) => (share * 2400 < turnRow ? 0 : Math.PI + 0.02),
+      });
+      for (const { start, end } of findShownPieces(trip.track, DEFAULT_HIDDEN_RANGE)) {
+        expect(trip.track.distM[end]! - trip.track.distM[start]!).toBeGreaterThanOrEqual(200);
+      }
+    }
+  });
+});
+
 describe('a protected report', () => {
+  it('marks only the ends of the drawn lines', () => {
+    const { route } = protectedData.shown!;
+    expect(route!.starts).toEqual([route!.lines[0]!.points[0]]);
+    expect(route!.ends).toEqual([route!.lines.at(-1)!.points.at(-1)]);
+  });
+
   it('has no name, time of day or exact numbers of the whole trip', () => {
     expect(protectedData.driverName).toBeNull();
     expect(protectedData.recordedAt).toBe('17/11/2026');
