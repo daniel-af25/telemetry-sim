@@ -16,6 +16,9 @@ import {
   type BlackboxPanelController,
 } from './ui/blackboxPanel.ts';
 import { createControlsBar } from './ui/controlsBar.ts';
+import { createGhostCar } from './ui/ghostCar.ts';
+import { createGhostPanel } from './ui/ghostPanel.ts';
+import { createGhostRoute } from './ui/ghostRoute.ts';
 import { gradeOverlayLine } from './ui/gradeLabel.ts';
 import { createHudCanvas } from './ui/hudCanvas.ts';
 import { createLabOverlay } from './ui/labOverlay.ts';
@@ -59,20 +62,29 @@ let showForceVectors = false;
 let lastTickSec = 0;
 
 // 2. Three.js 3D Vehicle Custom Layer (Phase 4)
+const rigFactory = createVehicleRigFactory({
+  baseUrl: import.meta.env.BASE_URL,
+  // A build has no local models and never asks for them
+  ...(import.meta.env.DEV
+    ? { localModelsUrl: `${import.meta.env.BASE_URL}local-models/` }
+    : {}),
+});
 const threeLayer = createThreeVehicleLayer({
   initialSpecs: defaultVehicleSpecs,
-  rigFactory: createVehicleRigFactory({
-    baseUrl: import.meta.env.BASE_URL,
-    // A build has no local models and never asks for them
-    ...(import.meta.env.DEV
-      ? { localModelsUrl: `${import.meta.env.BASE_URL}local-models/` }
-      : {}),
-  }),
+  rigFactory,
   initialCameraMode: store.getState().cameraMode,
   initial3D: store.getState().is3D,
   onCameraModeChange: (mode) => {
     store.setState({ cameraMode: mode });
   },
+});
+
+/** The second trip. In the free camera mode it never moves the map. */
+const ghostLayer = createThreeVehicleLayer({
+  id: 'three-ghost-layer',
+  initialSpecs: defaultVehicleSpecs,
+  rigFactory: (specs, onModelLoaded) => rigFactory(specs, onModelLoaded, { ghost: true }),
+  initialCameraMode: 'free',
 });
 
 // 3. MapLibre GL 2D/3D view (hosts the Three.js 3D vehicle layer across basemap switches)
@@ -86,6 +98,11 @@ const mapView = createMapView(mapContainer, {
     if (!map.getLayer(threeLayer.layer.id)) {
       map.addLayer(threeLayer.layer);
     }
+    // After the main car, which must be visible through the ghost
+    if (!map.getLayer(ghostLayer.layer.id)) {
+      map.addLayer(ghostLayer.layer);
+    }
+    ghostRoute.syncMapLayers();
     blackboxPanel?.syncMapLayers(map);
   },
   onOfflineFallback: (isOffline) => {
@@ -93,6 +110,7 @@ const mapView = createMapView(mapContainer, {
     if (isOffline) controls.setBasemap('offline');
   },
 });
+const ghostRoute = createGhostRoute(mapView.getMap());
 mapView.setVehicleMarkerVisible(false);
 mapView.setCameraMode(store.getState().cameraMode);
 
@@ -178,6 +196,7 @@ const videoRecorder = createTripVideoRecorder({
       timeSec: clock.getTimeSec(),
       durationSec: clock.getDurationSec(),
       gradeLine: state.summary ? gradeOverlayLine(state.summary) : '',
+      ghostLine: ghostCar.overlayLine(),
     };
   },
   onStateChange: (recording, elapsedSec) => {
@@ -386,6 +405,25 @@ const labOverlay = createLabOverlay({
   },
 });
 
+// 5e. Ghost: a second trip on the same road
+const ghostPanel = createGhostPanel({
+  onFile: (csvText, fileName) => ghostCar.openFile(csvText, fileName),
+  onVisibleChange: (visible) => ghostCar.setVisible(visible),
+  onRemove: () => ghostCar.remove(),
+  onSeek: (tSec) => clock.seek(tSec),
+});
+controls.addSection(ghostPanel.section);
+hudCanvas.addRow(ghostPanel.hudRow);
+const ghostCar = createGhostCar({
+  store,
+  getTimeSec: () => clock.getTimeSec(),
+  post: postWorker,
+  nextRequestId: () => nextRequestId('ghost'),
+  car: ghostLayer,
+  route: ghostRoute,
+  panel: ghostPanel,
+});
+
 // Single 60 FPS hot path driven by master PlaybackClock
 clock.onTick((tSec, frame) => {
   const rawDt = tSec - lastTickSec;
@@ -403,6 +441,7 @@ clock.onTick((tSec, frame) => {
     });
     mapView.updateVehiclePose(frame);
   }
+  ghostCar.update(tSec, dtSec);
   controls.updatePlaybackFrame(tSec, frame);
   hudCanvas.updateFrame(tSec, frame);
   labOverlay.updateFrame(tSec, frame, dtSec);
@@ -492,12 +531,14 @@ function applyPrimaryTrack(
     track: payload.track,
   });
 
+  ghostCar.mainTripShown(payload.track, { isNew: newTrip !== null, calibrationMode });
   clock.seek(newTrip ? 0 : clock.getTimeSec());
 }
 
 worker.addEventListener('message', (event: MessageEvent<WorkerResponse>) => {
   const msg = event.data;
   if (!msg || typeof msg !== 'object') return;
+  if (ghostCar.handleResponse(msg)) return;
 
   switch (msg.type) {
     case 'CATALOG_LOADED':
@@ -515,7 +556,7 @@ worker.addEventListener('message', (event: MessageEvent<WorkerResponse>) => {
       break;
 
     case 'PROCESSED_TRACK': {
-      const accepted = msg.role === 'primary' ? trips.accept(msg.requestId) : null;
+      const accepted = trips.accept(msg.requestId);
       if (accepted) {
         controls.setProgress(null, 1);
         applyPrimaryTrack(msg.payload, accepted);
@@ -552,6 +593,7 @@ worker.addEventListener('message', (event: MessageEvent<WorkerResponse>) => {
 
 worker.addEventListener('error', (err) => {
   trips.abort();
+  ghostCar.workerFailed();
   controls.setProgress(null, 0);
   store.setState({
     isLoading: false,

@@ -37,6 +37,7 @@ https://github.com/user-attachments/assets/06fbfd61-6547-4625-a162-fbc65d86253c
 | **Black Box Incident Replay (`0.25×`)** | Collapsible incident list ordered by severity (`points DESC, excessRatio DESC`), unified Pillar/Category filter, numbered Canvas pins on the map, and 1-click **Black Box Jump** (`t - 3.0 s`, `0.25×` slow-motion, Chase camera, `[t - 3 s, t + 2 s]` timeline highlight). |
 | **HiDPI Telemetry HUD** | Collapsible bottom deck featuring a **Dual Asymmetric G-G Diagram** (dashed safety envelope + physical `μ` circle + 2.0 s trail + edge clamp), **4-wheel `Fz` load bars** (`kN`, estimated `%` grip, `LIFT!` alert), **5 Driving Skill Pillars** (marked provisional, with the reason, when the trip has no grade), live KPIs, and dynamic **extra-channel sparklines**. |
 | **Live Engineering Lab (`Lab 2D/3D`)** | Full-viewport engineering mode toggled from the top bar — switches live between a **2D Top-Down Lab** (Canvas HiDPI scaled car, tire force vectors, grip discs, clickable time-series scrub, mini ENU map, G-G, `Fz` bars, input bars) and a **3D Isometric/Perspective Lab** (Three.js true orthographic isometric default, `coolwarm` suspension struts, spinning wheels, orbit/zoom, Chase lock, and HUD). |
+| **Ghost Car** | A second trip on the same road, as a translucent car with its own model, with the time and speed difference at each place, a clickable chart along the shared road and both grades (see [Ghost Car](#ghost-car)). |
 | **Video Export** | Native 30 FPS **WebM video recorder** with embedded telemetry HUD watermark. |
 
 ---
@@ -93,6 +94,18 @@ Grades compare drivers and cars, so the values of two cars are never mixed.
 - **Bumps:** a vertical deviation over 0.80 g with a pitch rate over 18 °/s above 35 km/h. Pitch is the `gyro_x` channel and roll is `gyro_y`; their bias is removed only when raw recalibration has a stationary tare. A sample that also exceeds the friction envelope counts as that manoeuvre, not as a bump. Current firmware averages 40 readings per row, which hides most bumps.
 - **One incident per event:** an event that starts at most 1.0 s after the last one joins it, keeping the most severe; a recording gap always separates them. Times keep the fraction of a second, and only the label is rounded.
 - **On the map:** an incident without a GPS fix is pinned on the reconstructed trajectory. A trip without any fix has no pins.
+
+---
+
+## Ghost Car
+
+**Carregar segunda viagem** in the side panel compares another trip with the main one. It can be hidden, replaced or removed at any time; playback, a recording and the grade of the main trip are not affected. A file dropped on the window is always the main trip.
+
+- **Shared road:** the trips are compared where their paths stay within 25 m of each other in the same direction, for at least 200 m. A trip without such a stretch is refused. Crossings, detours, repeated laps, tunnels and recording gaps of up to one minute are handled; after a detour or a longer gap a new stretch starts, again from zero. Each part of a trip is compared once, so one lap against three compares one lap.
+- **Differences:** both are taken at the same place. The time counts from the start of the stretch, with and without the time spent standing still (below 2 km/h). When both cars waited within 20 m of each other, for example at a traffic light, the waits are compared with each other.
+- **Ghost car:** it is where the second trip was after the same time since the stretch began. Outside the shared road it is hidden, and the HUD says *sem troço comum*.
+- **Grades:** both trips are graded with the same mode, grip, calibration and scoring version, each with the car and payload of its own CSV. Changing the car or payload changes only the main trip. The grades are for the whole trips, not only the shared road.
+- **Accuracy:** without GPS errors the time difference is exact to about 0.02 s. A GPS error of 4 m per axis in both trips typically adds 0.4 s at 50 km/h, and up to about 1.5 s for a moment. It cannot be removed, so small differences mean little. This was measured with synthetic trips; there are no real trips on the same road yet.
 
 ---
 
@@ -235,6 +248,7 @@ src/
 │   ├── scoring.ts               # 7-category incidents, ISO slip, 5 Driving Skill Pillars & grades
 │   ├── pipeline.ts              # End-to-end headless orchestrator (runTelemetryPipeline)
 │   ├── kinematics.ts            # WGS84 <-> ENU projection, complementary yaw, tunnel loop-closure & trip distance
+│   ├── ghostSync.ts             # Shared road of two trips & time/speed difference on it
 │   ├── soa.ts                   # Zero-copy TelemetryTrackSoA TypedArrays & getTransferables()
 │   └── interpolator.ts          # 60+ FPS Fritsch-Carlson Hermite & shortest-angle interpolator
 ├── workers/
@@ -242,7 +256,7 @@ src/
 │   └── telemetry.worker.ts      # Lazy 25k catalog search (< 5 ms) & zero-copy CSV processing
 ├── state/
 │   ├── appStore.ts              # Lightweight typed pub/sub store for cold UI/session state
-│   ├── tripRequests.ts          # Which trip is shown, which file is pending and which answer counts
+│   ├── tripRequests.ts          # Which trip and ghost are shown, which file is pending and which answer counts
 │   └── playbackClock.ts         # Single master 60 FPS requestAnimationFrame clock (0.25x..4x)
 ├── ui/
 │   ├── sanitize.ts              # XSS-safe escapeHtml() for CSV/catalog metadata
@@ -258,6 +272,10 @@ src/
 │   ├── view3dLab.ts             # Live 60 FPS 3D Isometric/Perspective Lab (Three.js)
 │   ├── labOverlay.ts            # Full-viewport Lab 2D/3D orchestrator synced with AppStore & Clock
 │   ├── videoRecorder.ts         # Native 30 FPS WebM video recorder with HUD watermark
+│   ├── ghostCar.ts              # Loads the ghost and moves its car, route and panel
+│   ├── ghostPanel.ts            # Ghost section, HUD row and clickable difference chart
+│   ├── ghostLabels.ts           # The comparison in words
+│   ├── ghostRoute.ts            # Route of the ghost on the map
 │   ├── vehicleSources.ts        # Where each vehicle value came from, for the side panel
 │   ├── gradeLabel.ts            # Scoring version next to a grade, or the reason why there is none
 │   ├── calibrationLabel.ts      # Calibration method behind the values on screen
@@ -298,5 +316,5 @@ All modules downstream of `src/core/calibration.ts` operate strictly in SI (`m`,
 - [x] **Phase 4:** Three.js 3D articulated vehicle (`VehicleRig`) with 4-wheel DEM slope alignment, 3D force/acceleration vectors, and `0.25×` Black Box incident replay.
 - [x] **Phase 5:** 60 FPS HiDPI Telemetry HUD (Dual Asymmetric G-G, 4-wheel `Fz` bars, 5 Pillars, dynamic extra-channel sparklines) with XSS hardening.
 - [x] **Phase 6 (Core):** Live 60 FPS **Engineering Lab (`Lab 2D/3D`)**.
-- [ ] **Planned — Ghost Car Comparison Overlay:** Synchronized translucent second-session replay (time/distance delta comparison on the same route).
+- [x] **Phase 6.3:** Ghost car: a second trip on the same road, with its time and speed difference.
 - [x] **Phase 4.5:** Real 3D car models (`.glb`) by car and body style, with the simple car as fallback.

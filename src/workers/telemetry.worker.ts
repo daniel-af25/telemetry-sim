@@ -5,11 +5,13 @@
  * - `SEARCH_VEHICLES`: instant token search (< 5 ms across 25k entries), once the catalog is there.
  * - `PROCESS_PRIMARY_CSV` / `PROCESS_GHOST_CSV`: runs `pipeline.ts` + `kinematics.ts` + `packToSoA()`
  *   and returns `TelemetryTrackSoA` via `postMessage(msg, getTransferables(track))` (zero-copy).
- *   A primary trip that was replaced while it waited for the catalog is skipped.
+ *   A ghost also needs the route of the main trip, and is refused when they share no road.
+ *   A trip that was replaced while it waited for the catalog is skipped.
  *
  * Typecheck & build:
  *   npm run typecheck && npm run build
  */
+import { alignTrips, extractRoute, MIN_SHARED_M, type RouteTrack } from '../core/ghostSync.ts';
 import { computeKammIndex } from '../core/kamm.ts';
 import { reconstructKinematics, type KinematicPoint } from '../core/kinematics.ts';
 import { runTelemetryPipeline, type PipelineOptions } from '../core/pipeline.ts';
@@ -27,8 +29,10 @@ import {
   type VehicleMatcher,
 } from '../core/vehicleIndex.ts';
 import type {
+  ProcessedGhostPayload,
   ProcessedTrackPayload,
-  TrackRole,
+  ProcessGhostCsvRequest,
+  ProcessPrimaryCsvRequest,
   VehicleIndexFile,
   VehicleSummary,
   WorkerPipelineOptions,
@@ -228,6 +232,33 @@ export function processCsvToTrack(
   };
 }
 
+/** Processes a second trip and compares it with the main one. Throws when they share no road. */
+export function processGhostCsv(
+  csvText: string,
+  options: Omit<PipelineOptions, 'catalogEntry'> | undefined,
+  mainRoute: RouteTrack,
+): ProcessedGhostPayload {
+  const { track, sessionVehicleMeta, vehicleSpecs, summary } = processCsvToTrack(
+    csvText,
+    options,
+    undefined,
+  );
+  const alignment = alignTrips(mainRoute, extractRoute(track));
+  if (alignment.stretches.length === 0) {
+    throw new Error(
+      'As duas viagens não partilham estrada: é preciso um troço comum de pelo menos ' +
+        `${MIN_SHARED_M} m, no mesmo sentido.`,
+    );
+  }
+  return {
+    track,
+    ...(sessionVehicleMeta ? { sessionVehicleMeta } : {}),
+    vehicleSpecs,
+    summary,
+    alignment,
+  };
+}
+
 // ---------------------------------------------------------------------------
 // Dedicated Web Worker Runtime Loop
 // ---------------------------------------------------------------------------
@@ -240,9 +271,11 @@ interface WorkerScopeLike {
 let cachedCatalog: IndexedCatalog | null = null;
 /** Settles, successfully or not, when the catalog that is loading is done. */
 let catalogLoad: Promise<unknown> | null = null;
+type CsvRequest = ProcessPrimaryCsvRequest | ProcessGhostCsvRequest;
+
 /** The wait of the latest CSV that needed one. Sending that CSV again does not start it over. */
-let catalogWait: { csvText: string; timeout: Promise<void> } | null = null;
-let latestPrimaryRequestId: string | null = null;
+const catalogWaits = new Map<CsvRequest['type'], { csvText: string; timeout: Promise<void> }>();
+const latestRequestIds = new Map<CsvRequest['type'], string>();
 
 function getWorkerScope(): WorkerScopeLike | null {
   if (typeof self !== 'undefined' && typeof (self as unknown as WorkerScopeLike).postMessage === 'function') {
@@ -299,11 +332,13 @@ async function handleLoadCatalog(requestId: string, url: string): Promise<void> 
   });
 }
 
-function waitForCatalog(csvText: string): Promise<unknown> {
-  if (catalogWait?.csvText !== csvText) {
-    catalogWait = { csvText, timeout: new Promise((done) => setTimeout(done, CATALOG_WAIT_MS)) };
+function waitForCatalog({ type, csvText }: CsvRequest): Promise<unknown> {
+  let wait = catalogWaits.get(type);
+  if (wait?.csvText !== csvText) {
+    wait = { csvText, timeout: new Promise((done) => setTimeout(done, CATALOG_WAIT_MS)) };
+    catalogWaits.set(type, wait);
   }
-  return Promise.race([catalogLoad, catalogWait.timeout]);
+  return Promise.race([catalogLoad, wait.timeout]);
 }
 
 async function handleSearchVehicles(
@@ -335,18 +370,26 @@ async function handleSearchVehicles(
   });
 }
 
-function handleProcessCsv(
-  requestId: string,
-  role: TrackRole,
-  csvText: string,
-  vehicleId?: number,
-  options?: WorkerPipelineOptions,
-): void {
+function withCatalog(options?: WorkerPipelineOptions): Omit<PipelineOptions, 'catalogEntry'> {
+  return { ...options, ...(cachedCatalog ? { findCatalogVehicle: cachedCatalog.match } : {}) };
+}
+
+function handleProcessGhost({ requestId, csvText, options, mainRoute }: ProcessGhostCsvRequest): void {
+  const payload = processGhostCsv(csvText, withCatalog(options), mainRoute);
+  send({ type: 'PROCESSED_GHOST', requestId, payload }, getTransferables(payload.track));
+}
+
+function handleProcessPrimary({
+  requestId,
+  csvText,
+  vehicleId,
+  options,
+}: ProcessPrimaryCsvRequest): void {
   const selected = vehicleId !== undefined ? cachedCatalog?.byId.get(vehicleId) : undefined;
 
   const payload = processCsvToTrack(
     csvText,
-    { ...options, ...(cachedCatalog ? { findCatalogVehicle: cachedCatalog.match } : {}) },
+    withCatalog(options),
     selected ? vehicleSummaryToEntry(selected) : undefined,
     (stage, progress, message) => {
       send({ type: 'PROGRESS', requestId, stage, progress, ...(message ? { message } : {}) });
@@ -363,7 +406,6 @@ function handleProcessCsv(
     {
       type: 'PROCESSED_TRACK',
       requestId,
-      role,
       payload,
     },
     transferables,
@@ -386,8 +428,7 @@ if (workerScope) {
             break;
           case 'PROCESS_PRIMARY_CSV':
           case 'PROCESS_GHOST_CSV': {
-            const role = req.type === 'PROCESS_PRIMARY_CSV' ? 'primary' : 'ghost';
-            if (role === 'primary') latestPrimaryRequestId = req.requestId;
+            latestRequestIds.set(req.type, req.requestId);
             // A trip sent before the catalog arrives still gets its car; if loading fails or takes
             // too long it goes on without one
             if (!cachedCatalog && catalogLoad) {
@@ -398,10 +439,11 @@ if (workerScope) {
                 progress: 0.05,
                 message: 'A aguardar o catálogo de veículos',
               });
-              await waitForCatalog(req.csvText);
-              if (role === 'primary' && req.requestId !== latestPrimaryRequestId) return;
+              await waitForCatalog(req);
+              if (req.requestId !== latestRequestIds.get(req.type)) return;
             }
-            handleProcessCsv(req.requestId, role, req.csvText, req.vehicleId, req.options);
+            if (req.type === 'PROCESS_GHOST_CSV') handleProcessGhost(req);
+            else handleProcessPrimary(req);
             break;
           }
         }

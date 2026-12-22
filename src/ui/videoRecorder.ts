@@ -1,7 +1,7 @@
 /**
  * Native WebM video recorder and exporter (2D & 3D) with offscreen `<canvas>` compositor
  * + compact telemetry bar (`TELEMETRY-SIM`, 2D/3D mode, speed, Kamm, G, road grade, time,
- * and the trip grade when there is one).
+ * the trip grade when there is one, and the difference to the ghost).
  * 100% native (`MediaRecorder` + `captureStream(30)`), zero external dependencies.
  *
  * Tests:
@@ -34,6 +34,8 @@ export interface VideoOverlaySnapshot {
   durationSec: number;
   /** The trip grade and its scoring version; empty or absent when there is no grade. */
   gradeLine?: string;
+  /** The time difference to the ghost, in words; empty or absent without a ghost. */
+  ghostLine?: string;
 }
 
 export interface MediaRecorderLike {
@@ -157,8 +159,8 @@ function drawTelemetryWatermark(
 ): void {
   const pad = 16;
   const boxW = Math.min(canvasW - pad * 2, 560);
-  const gradeH = data.gradeLine ? 20 : 0;
-  const boxH = 66 + gradeH;
+  const extraLines = [data.gradeLine, data.ghostLine].filter((line) => line);
+  const boxH = 66 + extraLines.length * 20;
   const x = pad;
   const y = canvasH - boxH - pad;
 
@@ -208,11 +210,11 @@ function drawTelemetryWatermark(
   ctx.textAlign = 'right';
   ctx.fillText(timeStr, x + boxW - 12, y + 46);
 
-  if (data.gradeLine) {
+  extraLines.forEach((line, i) => {
     ctx.textAlign = 'left';
     ctx.fillStyle = '#f8fafc';
-    ctx.fillText(data.gradeLine, x + 12, y + 68);
-  }
+    ctx.fillText(line ?? '', x + 12, y + 68 + i * 20);
+  });
 
   ctx.restore();
 }

@@ -19,6 +19,7 @@ import {
   type VehicleModel,
 } from './gltfVehicleRig.ts';
 import {
+  applyGhostLook,
   createProceduralVehicleRig,
   type VehicleRig,
   type VehicleRigUpdateOptions,
@@ -79,7 +80,12 @@ export interface VehicleRigFactoryOptions {
 }
 
 export interface VehicleRigFactory {
-  (specs: ResolvedVehicleSpecs, onModelLoaded?: () => void): VehicleRig;
+  /** `ghost`: translucent, in its own color. */
+  (
+    specs: ResolvedVehicleSpecs,
+    onModelLoaded?: () => void,
+    look?: { ghost?: boolean },
+  ): VehicleRig;
   /** Frees the cached models. */
   dispose(): void;
 }
@@ -145,10 +151,26 @@ export function createVehicleRigFactory(options: VehicleRigFactoryOptions): Vehi
     return { model, exact: choice.exact };
   }
 
-  function createRig(specs: ResolvedVehicleSpecs, onModelLoaded?: () => void): VehicleRig {
+  function createRig(
+    specs: ResolvedVehicleSpecs,
+    onModelLoaded?: () => void,
+    { ghost = false }: { ghost?: boolean } = {},
+  ): VehicleRig {
+    const withLook = (rig: VehicleRig): VehicleRig => {
+      if (!ghost) return rig;
+      const freeLook = applyGhostLook(rig.getObject3D());
+      return {
+        ...rig,
+        dispose() {
+          rig.dispose();
+          freeLook();
+        },
+      };
+    };
+
     const root = new THREE.Group();
     root.name = 'vehicle_rig';
-    let shown = createProceduralVehicleRig(specs);
+    let shown = withLook(createProceduralVehicleRig(specs));
     root.add(shown.getObject3D());
 
     let lastPose:
@@ -162,7 +184,7 @@ export function createVehicleRigFactory(options: VehicleRigFactoryOptions): Vehi
       // A rig that was replaced while loading must never show its car
       if (!loaded || disposed) return;
 
-      const next = createGltfVehicleRig(loaded.model, specs, { exact: loaded.exact });
+      const next = withLook(createGltfVehicleRig(loaded.model, specs, { exact: loaded.exact }));
       if (lastPose) {
         const [frame, poseSpecs, opts] = lastPose;
         next.updatePose(frame, poseSpecs, { ...opts, dtSec: 0 });

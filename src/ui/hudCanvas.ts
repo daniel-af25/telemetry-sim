@@ -190,6 +190,8 @@ export interface HudCanvasController {
   /** `regraded`: the same trip with other limits, so the panel and the chart stay as they are. */
   setSessionData(data: HudSessionData, options?: { regraded?: boolean }): void;
   updateFrame(tSec: number, frame: SampleFrame | null): void;
+  /** Adds a row above the deck, which stays when the deck is collapsed. */
+  addRow(row: HTMLElement): void;
   setCollapsed(collapsed: boolean): void;
   isCollapsed(): boolean;
   dispose(): void;
@@ -910,6 +912,7 @@ export function createHudCanvas(options: HudCanvasOptions): HudCanvasController 
   return {
     setSessionData,
     updateFrame,
+    addRow: (row) => toggleBtn.after(row),
     setCollapsed,
     isCollapsed: () => collapsed,
     dispose,
