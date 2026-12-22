@@ -90,6 +90,36 @@ interface EstimatedGeometry {
   maxSteerRad: number;
 }
 
+interface PickupClass {
+  wheelbaseL: number;
+  trackF: number;
+  trackR: number;
+  frontWeightRatio: number;
+}
+
+/**
+ * Dimensions of an empty pickup by catalog segment, from manufacturer spec sheets: Toyota Hilux
+ * double cab (midsize), Ford F-150 2020 SuperCrew 5.5 ft (full size) and Ram 2500 2013 Crew Cab
+ * 6'4" (heavy duty). Front weight shares come from the front and rear weights of the Ram 1500
+ * 2019 (full size) and Ram 3500 2027 preliminary (heavy duty, mean of the trucks with a box);
+ * midsize takes the 0.58 default.
+ */
+const PICKUP_CLASSES = new Map<string, PickupClass>([
+  ['midsize pickup', { wheelbaseL: 3.085, trackF: 1.54, trackR: 1.55, frontWeightRatio: 0.58 }],
+  ['fullsize pickup', { wheelbaseL: 3.68, trackF: 1.72, trackR: 1.72, frontWeightRatio: 0.58 }],
+  ['heavy duty pickup', { wheelbaseL: 3.8, trackF: 1.74, trackR: 1.73, frontWeightRatio: 0.59 }],
+]);
+/**
+ * Every other pickup takes the van and pickup class. That includes `Small Pickup`, whose catalog
+ * cars have wheelbases from 2.82 to 3.26 m, and trucks whose segment names no pickup class.
+ */
+const OTHER_PICKUP: PickupClass = {
+  wheelbaseL: 3.05,
+  trackF: 1.66,
+  trackR: 1.66,
+  frontWeightRatio: 0.58,
+};
+
 const DEFAULT_CURB_MASS_KG = 1400;
 const DEFAULT_PAYLOAD_KG = 75;
 const DEFAULT_POWER_HP = 150;
@@ -145,7 +175,18 @@ export function estimateVehicleGeometry(
   let cgHeight = 0.54;
   let maxSteerRad = 0.60;
 
-  if (
+  // Before every other rule: pickup segments also say "small" or "compact", and some trucks
+  // carry an SUV segment
+  const pickup =
+    body.includes('truck') || body.includes('pickup') || seg.includes('pickup')
+      ? (PICKUP_CLASSES.get(seg) ?? OTHER_PICKUP)
+      : undefined;
+
+  if (pickup) {
+    ({ wheelbaseL, trackF, trackR } = pickup);
+    cgHeight = 0.72;
+    maxSteerRad = 0.62;
+  } else if (
     body.includes('suv') ||
     seg.includes('suv') ||
     body.includes('crossover') ||
@@ -157,12 +198,7 @@ export function estimateVehicleGeometry(
     trackR = 1.62;
     cgHeight = 0.66;
     maxSteerRad = 0.60;
-  } else if (
-    body.includes('van') ||
-    body.includes('mpv') ||
-    body.includes('pickup') ||
-    seg.includes('van')
-  ) {
+  } else if (body.includes('van') || body.includes('mpv') || seg.includes('van')) {
     wheelbaseL = 3.05;
     trackF = 1.66;
     trackR = 1.66;
@@ -228,6 +264,9 @@ export function estimateVehicleGeometry(
     frontWeightRatio = 0.60;
     frontRollShare = 0.60;
   }
+
+  // An empty pickup is front heavy whichever axle drives it
+  if (pickup) frontWeightRatio = pickup.frontWeightRatio;
 
   return {
     wheelbaseL,
