@@ -16,8 +16,10 @@ import {
 } from '../core/sessionComparison.ts';
 import {
   describeCommonRoad,
+  describeCounted,
   describeExclusion,
   describeReservations,
+  describeRoadTotal,
   describeSettings,
   describeTimes,
   describeWarnings,
@@ -362,9 +364,10 @@ export function createComparisonPanel(
     if (metric.key === 'time') {
       const foot = el('tfoot');
       const row = el('tr');
-      const head = el('th', undefined, 'Todo o percurso comum');
+      const head = el('th', undefined, describeCounted(road));
       head.scope = 'row';
-      row.append(head, el('td', undefined, `${Math.round(road.lengthM)} m`));
+      const countedM = Math.round(road.lengthM - road.leftOut.lengthM);
+      row.append(head, el('td', undefined, `${countedM} m`));
       for (const total of road.totals) {
         row.append(
           el(
@@ -374,7 +377,7 @@ export function createComparisonPanel(
           ),
         );
       }
-      row.append(el('td', undefined, describeTimes(road.totals, letterOf)));
+      row.append(el('td', undefined, describeRoadTotal(road, letterOf)));
       foot.append(row);
       table.append(foot);
     }
@@ -522,7 +525,8 @@ export function createComparisonPanel(
         'div',
         'field-hint',
         `${describeCommonRoad(shownRoad)} Uma diferença de tempo só é clara quando é maior do que ` +
-          'a que um erro do GPS de 4 m pode causar nessa parte.',
+          'a que um erro do GPS de 4 m pode causar nessa parte. Onde uma viagem parou, a travagem ' +
+          'e o arranque também custam tempo, por isso não é comparada.',
       ),
       partsBlock,
       detail,
@@ -558,7 +562,9 @@ export function createComparisonPanel(
     settingsText.textContent = result ? describeSettings(result.settings) : '';
     results.classList.toggle('is-stale', progress !== null);
     status.textContent = progress
-      ? `A avaliar a viagem ${progress.done + 1} de ${progress.total}...`
+      ? progress.done === progress.total
+        ? 'A comparar as viagens...'
+        : `A avaliar a viagem ${progress.done + 1} de ${progress.total}...`
       : selected.size < 2
         ? 'Escolhe pelo menos duas viagens.'
         : '';

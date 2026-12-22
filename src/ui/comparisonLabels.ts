@@ -90,16 +90,52 @@ export function describeReservations(
 /** Who was clearly faster, if anyone. `letterOf` gives the letter of a trip. */
 export function describeTimes(times: readonly TripTime[], letterOf: (id: string) => string): string {
   const judged = times.filter(({ verdict }) => verdict !== 'unjudged');
-  if (judged.length === 0) return 'Não avaliado: velocidade estimada';
+  const reasons = describeUnjudged(times, letterOf);
+  if (judged.length === 0) return `Sem comparação: ${reasons}`;
+  const note = reasons === '' ? '' : ` (${reasons})`;
   const behind = judged.map(({ behindSec }) => behindSec).sort((a, b) => a - b);
   const slower = judged.filter(({ verdict }) => verdict === 'slower');
-  if (slower.length === 0) return NO_CLEAR_DIFFERENCE;
+  if (slower.length === 0) return NO_CLEAR_DIFFERENCE + note;
 
   const faster = judged.filter(({ verdict }) => verdict !== 'slower');
   const names = joinNames(faster.map(({ id }) => letterOf(id)));
   return faster.length === 1
-    ? `${names} mais rápida, por ${formatSeconds(behind[1] ?? 0)}`
-    : `${NO_CLEAR_DIFFERENCE} entre ${names}`;
+    ? `${names} mais rápida, por ${formatSeconds(behind[1] ?? 0)}${note}`
+    : `${NO_CLEAR_DIFFERENCE} entre ${names}${note}`;
+}
+
+/** Why trips are not judged. Braking for a stop and pulling away cost time that is no standstill. */
+function describeUnjudged(times: readonly TripTime[], letterOf: (id: string) => string): string {
+  const parts: string[] = [];
+  const add = (matches: (time: TripTime) => boolean, one: string, many: string): void => {
+    const letters = times.filter(matches).map(({ id }) => letterOf(id));
+    if (letters.length > 0) {
+      parts.push(`${joinNames(letters)} ${letters.length === 1 ? one : many}`);
+    }
+  };
+  add(({ stop }) => stop === 'here', 'parou aqui', 'pararam aqui');
+  add(({ stop }) => stop === 'beside', 'parou ao lado', 'pararam ao lado');
+  add(
+    ({ stop, isEstimated }) => stop === null && isEstimated,
+    'tem velocidade estimada',
+    'têm velocidade estimada',
+  );
+  return parts.join('; ');
+}
+
+/** The result on the whole common road, which leaves out the parts where a trip stopped. */
+export function describeRoadTotal(
+  { totals, leftOut }: Pick<CommonRoad, 'totals' | 'leftOut'>,
+  letterOf: (id: string) => string,
+): string {
+  return leftOut.isTooMuch
+    ? 'Sem comparação: as paragens deixam pouco percurso'
+    : describeTimes(totals, letterOf);
+}
+
+export function describeCounted({ leftOut }: Pick<CommonRoad, 'leftOut'>): string {
+  if (leftOut.parts === 0) return 'Todo o percurso comum';
+  return `Percurso comum sem ${leftOut.parts} ${leftOut.parts === 1 ? 'parte' : 'partes'} com paragens`;
 }
 
 export interface PartMetric {
@@ -131,7 +167,7 @@ export const PART_METRICS: readonly PartMetric[] = [
   {
     key: 'stopped',
     label: 'Parada',
-    format: ({ stoppedSec }) => (stoppedSec < 1 ? '–' : formatSeconds(stoppedSec)),
+    format: ({ stoppedSec }) => (stoppedSec < 0.05 ? '–' : formatSeconds(stoppedSec)),
   },
 ];
 

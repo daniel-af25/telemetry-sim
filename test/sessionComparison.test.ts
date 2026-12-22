@@ -15,7 +15,7 @@ import {
   type RoadPart,
 } from '../src/core/sessionComparison.ts';
 import { processCsvToTrack } from '../src/workers/telemetry.worker.ts';
-import { compareRoad, fasterBetween, graded, SETTINGS } from './fixtures/comparedTrips.ts';
+import { compareRoad, fasterBetween, graded, SETTINGS, withStops } from './fixtures/comparedTrips.ts';
 import { cruise, driveTrip, makeRoad, reverseRoad, type Road } from './fixtures/ghostTrips.ts';
 
 /** Corners of 51 and 39 degrees to the left, and of 73 and 44 to the right, in 4.6 km. */
@@ -124,7 +124,8 @@ describe('results on each part', () => {
         expect(Math.abs(other.movingSec - first!.movingSec)).toBeLessThan(1e-6);
         expect(Math.abs(other.stoppedSec - first!.stoppedSec)).toBeLessThan(1e-6);
       }
-      expect(results.map(({ verdict }) => verdict)).toEqual(['similar', 'similar', 'similar']);
+      const expected = results[0]!.stop === null ? 'similar' : 'unjudged';
+      expect(results.map(({ verdict }) => verdict)).toEqual([expected, expected, expected]);
     }
     expect(clearParts(parts)).toEqual([]);
     for (const { results } of parts) {
@@ -155,7 +156,7 @@ describe('results on each part', () => {
     expect(fast!.averageSpeedMs!).toBeGreaterThan(1.2 * slow!.averageSpeedMs!);
   });
 
-  it('measures each part like the truth, and the parts add up to the whole road', () => {
+  it('measures each part like the truth, and the parts without a stop add up to the total', () => {
     const a = driveTrip(ROAD, { stops: [{ atM: 1700, sec: 25 }] });
     const b = driveTrip(ROAD, { pace: 1.1 });
     const { parts, totals } = compareRoad(a, b);
@@ -172,7 +173,9 @@ describe('results on each part', () => {
       expect(lengthM).toBeGreaterThan(30);
     });
     totals.forEach((total, trip) => {
-      const sum = parts.reduce((seconds, { results }) => seconds + results[trip]!.movingSec, 0);
+      const counted = parts.filter(({ results }) => results.every(({ stop }) => stop === null));
+      expect(counted.length).toBeLessThan(parts.length);
+      const sum = counted.reduce((seconds, { results }) => seconds + results[trip]!.movingSec, 0);
       expect(total.movingSec).toBeCloseTo(sum, 6);
     });
   });
@@ -221,14 +224,86 @@ describe('results on each part', () => {
   });
 });
 
+describe('a trip that stopped at a red light', () => {
+  const verdicts = (results: readonly { verdict: string }[] | undefined) =>
+    results!.map(({ verdict }) => verdict);
+
+  it('neither wins nor loses the part, while the others are still compared', () => {
+    const steady = { speedAt: () => 14 };
+    const stopped = driveTrip(ROAD, withStops([{ atM: 1900, sec: 30 }], steady.speedAt));
+    const { parts, totals, leftOut } = compareRoad(driveTrip(ROAD, steady), stopped);
+    // Braking and pulling away cost seconds that are not standing still
+    expect(parts[4]!.results[1]!.movingSec - parts[4]!.results[0]!.movingSec).toBeGreaterThan(3);
+    expect(verdicts(parts[4]!.results)).toEqual(['unjudged', 'unjudged']);
+    expect(parts[4]!.results.map(({ stop }) => stop)).toEqual([null, 'here']);
+    expect(clearParts(parts)).toEqual([]);
+    expect(leftOut).toMatchObject({ parts: 1, isTooMuch: false });
+    expect(verdicts(totals)).toEqual(['similar', 'similar']);
+    expect(Math.abs(totals[0]!.movingSec - totals[1]!.movingSec)).toBeLessThan(0.3);
+
+    const three = compareRoad(
+      driveTrip(ROAD, steady),
+      stopped,
+      driveTrip(ROAD, { ...steady, pace: 1.2 }),
+    );
+    expect(verdicts(three.parts[4]!.results)).toEqual(['slower', 'unjudged', 'fastest']);
+  });
+
+  it('is not judged in the next part either, when it brakes or pulls away there', () => {
+    const plain = compareRoad(driveTrip(ROAD), driveTrip(ROAD));
+    const corner = startsOf(plain.parts)[5]!;
+    // Just before the corner, and just after it
+    for (const atM of [corner - 15, corner + plain.parts[5]!.lengthM + 15]) {
+      const { parts } = compareRoad(
+        driveTrip(ROAD),
+        driveTrip(ROAD, withStops([{ atM, sec: 20 }])),
+      );
+      expect(parts[5]!.results[1], `stop at ${atM}`).toMatchObject({ stop: 'beside', stoppedSec: 0 });
+      expect(clearParts(parts)).toEqual([]);
+    }
+  });
+
+  it('is not judged when it stopped only for a moment', () => {
+    const { parts } = compareRoad(driveTrip(ROAD), driveTrip(ROAD, withStops([{ atM: 1700, sec: 0.6 }])));
+    expect(parts[4]!.results[1]!.stop).toBe('here');
+    expect(clearParts(parts)).toEqual([]);
+  });
+
+  it('leaves no winner on the whole road when stops leave too little of it', () => {
+    const stops = [400, 1500, 2700, 4000].map((atM) => ({ atM, sec: 10 }));
+    const { totals, leftOut } = compareRoad(
+      driveTrip(ROAD, { pace: 1.2 }),
+      driveTrip(ROAD, withStops(stops)),
+    );
+    expect(leftOut).toMatchObject({ isTooMuch: true });
+    expect(verdicts(totals)).toEqual(['unjudged', 'unjudged']);
+  });
+
+  it('is still compared where all trips drive off together, but not where only one does', () => {
+    const start = withStops([{ atM: 0, sec: 0 }]);
+    const parked = (pace: number) => driveTrip(ROAD, { ...start, pace, parkedSec: 10 });
+    expect(verdicts(compareRoad(parked(1), parked(1.3)).parts[0]!.results)).toEqual([
+      'slower', 'fastest',
+    ]);
+    // The other trip comes from further back and passes at full speed
+    const from = withStops([{ atM: 200, sec: 0 }]);
+    const { parts } = compareRoad(driveTrip(ROAD), driveTrip(ROAD, { ...from, fromM: 200, parkedSec: 10 }));
+    expect(clearParts(parts)).toEqual([]);
+    expect(parts[0]!.results[1]!.stop).toBe('beside');
+  });
+});
+
 describe('what the GPS error can explain', () => {
   const speedOn = (road: Road) => (road === TOWN ? inTown : cruise);
 
   it.each([
-    ['open road', ROAD, 2],
-    ['town', TOWN, 2],
-    ['town', TOWN, 6],
-  ])('is almost never a clear difference on %s with %i trips', (_name, road, count) => {
+    ['open road', ROAD, 2, 4, 0.01],
+    ['town', TOWN, 2, 4, 0.01],
+    ['town', TOWN, 6, 4, 0.01],
+    // A larger error than assumed: more trips must not mean more chance wins
+    ['town', TOWN, 2, 6, 0.08],
+    ['town', TOWN, 6, 6, 0.08],
+  ])('is rarely a clear difference on %s with %i trips and %i m', (_name, road, count, driftM, rate) => {
     let judged = 0;
     let clear = 0;
     let squares = 0;
@@ -237,6 +312,7 @@ describe('what the GPS error can explain', () => {
         ...Array.from({ length: count as number }, (_, k) =>
           driveTrip(road as Road, {
             ...REAL_GPS,
+            driftM: driftM as number,
             speedAt: speedOn(road as Road),
             seed: 10 * seed + k,
           }),
@@ -249,7 +325,8 @@ describe('what the GPS error can explain', () => {
         squares += ((a!.movingSec - b!.movingSec) / Math.max(a!.errorSec, b!.errorSec)) ** 2;
       }
     }
-    expect(clear / judged).toBeLessThan(0.02);
+    expect(clear / judged).toBeLessThan(rate as number);
+    if (driftM !== 4) return;
     // The error that is assumed is the one that happens, neither much less nor much more
     const ratio = Math.sqrt(squares / judged);
     expect(ratio).toBeGreaterThan(0.6);
@@ -332,6 +409,28 @@ describe('roads that differ', () => {
       { id: 'other', reason: 'no_shared_road' },
       { id: 'short', reason: 'too_little' },
     ]);
+  });
+
+  it('gives the same results in any order of the trips', () => {
+    for (let seed = 1; seed <= 6; seed++) {
+      const trips = ['x', 'm', 'c', 'r'].map((id, k) =>
+        graded(id, driveTrip(ROAD, { ...REAL_GPS, pace: 1 + 0.05 * k, seed: 10 * seed + k })),
+      );
+      const outcome = (order: number[]) => {
+        const { road } = compareTrips(order.map((i) => trips[i]!), SETTINGS);
+        expect(road!.tripIds).toEqual(order.map((i) => trips[i]!.id));
+        const byId = <T extends { id: string }>(times: T[]) =>
+          Object.fromEntries(times.map((time) => [time.id, time]));
+        return {
+          parts: road!.parts.map((part) => ({ ...part, results: byId(part.results) })),
+          totals: byId(road!.totals),
+        };
+      };
+      const first = outcome([0, 1, 2, 3]);
+      for (const order of [[3, 0, 1, 2], [2, 3, 1, 0], [1, 0, 3, 2]]) {
+        expect(outcome(order)).toEqual(first);
+      }
+    }
   });
 
   it('uses the road that all trips have in common', () => {

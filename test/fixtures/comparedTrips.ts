@@ -6,7 +6,7 @@ import {
   type CommonRoad,
   type ComparisonSettings,
 } from '../../src/core/sessionComparison.ts';
-import { cruise, type Trip } from './ghostTrips.ts';
+import { cruise, type Trip, type TripOptions } from './ghostTrips.ts';
 import { SPECS } from './vehicleModels.ts';
 
 export const SETTINGS: ComparisonSettings = {
@@ -55,6 +55,21 @@ export function compareRoad(...trips: Trip[]): CommonRoad {
   );
   if (!road) throw new Error('no common road');
   return road;
+}
+
+/** Stops like at a red light: braking at 2 m/s² and pulling away at 1.5 m/s². */
+export function withStops(
+  stops: NonNullable<TripOptions['stops']>,
+  speedAt: (u: number) => number = cruise,
+): Pick<TripOptions, 'stops' | 'speedAt'> {
+  return {
+    stops,
+    speedAt: (u) =>
+      stops.reduce((speed, { atM }) => {
+        const roll = Math.sqrt(2 * (u < atM ? 2 : 1.5) * Math.abs(u - atM));
+        return Math.min(speed, Math.max(0.3, roll));
+      }, speedAt(u)),
+  };
 }
 
 /** The usual speed, multiplied between two places, with 20 m to change it. */

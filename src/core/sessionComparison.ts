@@ -66,9 +66,20 @@ const LONG_LENGTH_ERROR_M = 7;
 const LENGTH_ERROR_SCALE_M = 300;
 /**
  * Differences up to this many sigmas are not clear, for 2 to 6 trips. With more trips there are more
- * pairs, so a large difference by chance is more likely.
+ * pairs, so a large difference by chance is more likely. These keep such chance wins about as rare
+ * for six trips as for two, also with a GPS error of 6 m.
  */
-const CLEAR_SIGMAS = [3, 3.3, 3.5, 3.65, 3.75];
+const CLEAR_SIGMAS = [3, 3.6, 3.9, 4.15, 4.3];
+
+/** A car that brakes for a stop, or pulls away, changes its speed by at least this in 3 s. */
+const MIN_STOP_RAMP_MS = 0.75;
+const STOP_RAMP_SEC = 3;
+/** Braking or pulling away for less than this (2 rows) on a part does not matter there. */
+const MIN_STOP_OVERLAP_SEC = 0.4;
+/** A trip this close to an end of the common road is standing at that end. */
+const SAME_PLACE_M = 20;
+/** With less than this share of the common road free of stops, nobody wins on the whole of it. */
+const MIN_COUNTED_SHARE = 0.5;
 
 /** What every trip must have been graded with. */
 export interface ComparisonSettings {
@@ -78,6 +89,7 @@ export interface ComparisonSettings {
   scoringVersion: string;
 }
 
+/** Everything that the comparison reads of a trip. */
 export interface ComparableTrip {
   id: string;
   settings: Omit<ComparisonSettings, 'scoringVersion'>;
@@ -118,11 +130,17 @@ export interface TripTime {
   errorSec: number;
   /** Too much of it has no measured speed, so `movingSec` is not judged. */
   isEstimated: boolean;
+  /**
+   * The trip stopped on the part, or next to it and braked or pulled away on it. Those seconds are
+   * not standing still, so `movingSec` is not judged either.
+   */
+  stop: 'here' | 'beside' | null;
   /** Seconds behind the fastest judged trip. */
   behindSec: number;
   /**
    * `fastest` only when every other judged trip is clearly slower. `similar`: no clear difference
-   * to the fastest. `unjudged`: estimated, or nothing to compare with.
+   * to the fastest. `unjudged`: estimated, a stop, or nothing to compare
+   * with.
    */
   verdict: 'fastest' | 'similar' | 'slower' | 'unjudged';
 }
@@ -164,8 +182,10 @@ export interface CommonRoad {
   /** Separate stretches of road. A new one starts after a detour. */
   stretches: number;
   parts: RoadPart[];
-  /** The whole common road, in the order of `tripIds`. */
+  /** The parts where no trip stopped, added up, in the order of `tripIds`. */
   totals: TripTime[];
+  /** What is not in the totals, because at least one trip stopped there. */
+  leftOut: { parts: number; lengthM: number; isTooMuch: boolean };
 }
 
 export interface TripComparison {
@@ -231,7 +251,7 @@ interface CommonStretch {
 
 interface Group {
   reference: number;
-  /** Indices of the trips, the reference included. */
+  /** Indices of the trips, the reference first. */
   members: number[];
   progress: RouteProgress[];
   stretches: CommonStretch[];
@@ -301,19 +321,7 @@ function groupAround(
     group.progress.push(alignment.ghost);
     group.stretches = common;
   }
-  return group.members.length >= MIN_COMPARED_TRIPS ? inTripOrder(group) : null;
-}
-
-function inTripOrder(group: Group): Group {
-  const order = group.members.map((_, i) => i);
-  order.sort((a, b) => (group.members[a] ?? 0) - (group.members[b] ?? 0));
-  const sorted = <T>(values: readonly T[]): T[] => order.flatMap((i) => values.slice(i, i + 1));
-  return {
-    reference: group.reference,
-    members: sorted(group.members),
-    progress: sorted(group.progress),
-    stretches: group.stretches.map((stretch) => ({ ...stretch, maps: sorted(stretch.maps) })),
-  };
+  return group.members.length >= MIN_COMPARED_TRIPS ? group : null;
 }
 
 /** The largest group, and among equal ones the one with most road. */
@@ -482,7 +490,7 @@ function timeErrorSec({ distM, movingSec }: RouteProgress, fromM: number, toM: n
 
 /** Fills in who was clearly faster. */
 function judge<T extends TripTime>(times: T[]): T[] {
-  const judged = times.filter(({ isEstimated }) => !isEstimated);
+  const judged = times.filter(({ isEstimated, stop }) => !isEstimated && stop === null);
   if (judged.length < 2) return times;
   const sigmas = CLEAR_SIGMAS[Math.min(judged.length, MAX_COMPARED_TRIPS) - 2] ?? 0;
   const fastest = judged.reduce((best, time) => (time.movingSec < best.movingSec ? time : best));
@@ -495,6 +503,76 @@ function judge<T extends TripTime>(times: T[]): T[] {
     fastest.verdict = 'fastest';
   }
   return times;
+}
+
+/** A standstill, with the braking before it and the pulling away after it. */
+interface Pause {
+  atM: number;
+  brakesFromSec: number;
+  standsFromSec: number;
+  standsToSec: number;
+  drivesFromSec: number;
+}
+
+function findPauses({ length, t, speedMs }: ComparableTrip['track'], distM: Float64Array): Pause[] {
+  /** The last row, going one way from a standstill, where the speed still rises. */
+  const rampEnd = (row: number, way: 1 | -1): number => {
+    let at = row;
+    let ahead = row;
+    for (; at >= 0 && at < length; at += way) {
+      const next = (): number => ahead + way;
+      while (
+        next() >= 0 &&
+        next() < length &&
+        Math.abs((t[next()] ?? 0) - (t[at] ?? 0)) <= STOP_RAMP_SEC + 0.01
+      ) {
+        ahead = next();
+      }
+      if ((speedMs[ahead] ?? 0) - (speedMs[at] ?? 0) < MIN_STOP_RAMP_MS) return at;
+    }
+    return at - way;
+  };
+
+  const pauses: Pause[] = [];
+  for (let row = 1; row < length; row++) {
+    if (distM[row] !== distM[row - 1]) continue;
+    const first = row - 1;
+    while (row + 1 < length && distM[row + 1] === distM[row]) row++;
+    pauses.push({
+      atM: distM[row] ?? 0,
+      brakesFromSec: t[rampEnd(first, -1)] ?? 0,
+      standsFromSec: t[first] ?? 0,
+      standsToSec: t[row] ?? 0,
+      drivesFromSec: t[rampEnd(row, 1)] ?? 0,
+    });
+  }
+  return pauses;
+}
+
+/** Whether a stop is behind some of the time on a part. */
+function findStop(pauses: readonly Pause[], { fromSec, toSec }: Passage): TripTime['stop'] {
+  const overlap = (from: number, to: number): number =>
+    Math.min(to, toSec) - Math.max(from, fromSec);
+  if (pauses.some((pause) => overlap(pause.standsFromSec, pause.standsToSec) > 0.01)) return 'here';
+  const isBeside = pauses.some(
+    (pause) => overlap(pause.brakesFromSec, pause.drivesFromSec) > MIN_STOP_OVERLAP_SEC,
+  );
+  return isBeside ? 'beside' : null;
+}
+
+/**
+ * The stops that count, per trip. Where all trips drive off from the start of the road, or all of
+ * them halt at its end, it is the same for everyone.
+ */
+function withoutSharedEnds(pauses: readonly Pause[][], whole: readonly Passage[]): Pause[][] {
+  const standsAt = (pause: Pause, placeM: number | undefined): boolean =>
+    placeM !== undefined && Math.abs(pause.atM - placeM) <= SAME_PLACE_M;
+  const ends = (['fromM', 'toM'] as const).filter((end) =>
+    pauses.every((own, i) => own.some((pause) => standsAt(pause, whole[i]?.[end]))),
+  );
+  return pauses.map((own, i) =>
+    own.filter((pause) => !ends.some((end) => standsAt(pause, whole[i]?.[end]))),
+  );
 }
 
 interface Passage {
@@ -525,6 +603,7 @@ function measureTime(
       during(unverifiedSec) > MAX_UNVERIFIED_SHARE * moving ||
       !isMeasured(fromSec) ||
       !isMeasured(toSec),
+    stop: null,
     behindSec: 0,
     verdict: 'unjudged',
   };
@@ -566,7 +645,7 @@ function measurePart(trip: ComparableTrip, progress: RouteProgress, passage: Pas
   };
 }
 
-/** Adds up the times of separate stretches, whose errors have nothing to do with each other. */
+/** Adds up the times of separate pieces of road, whose errors have nothing to do with each other. */
 function addTimes(times: readonly TripTime[], id: string): TripTime {
   const sum = (value: (time: TripTime) => number): number =>
     times.reduce((total, time) => total + value(time), 0);
@@ -576,6 +655,7 @@ function addTimes(times: readonly TripTime[], id: string): TripTime {
     stoppedSec: sum((time) => time.stoppedSec),
     errorSec: Math.sqrt(sum((time) => time.errorSec ** 2)),
     isEstimated: times.some((time) => time.isEstimated),
+    stop: null,
     behindSec: 0,
     verdict: 'unjudged',
   };
@@ -599,7 +679,12 @@ function compareOnRoad(trips: readonly ComparableTrip[], group: Group): CommonRo
 
   const parts: RoadPart[] = [];
   const counts = { corner: 0, straight: 0 };
-  const stretchTimes: TripTime[][] = members.map(() => []);
+  const allPauses = members.map(({ track }, member) =>
+    findPauses(track, group.progress[member]?.distM ?? new Float64Array(0)),
+  );
+  /** The times on each piece of road without a stop. */
+  const countedTimes: TripTime[][] = members.map(() => []);
+  const leftOut = { parts: 0, lengthM: 0, isTooMuch: false };
 
   for (const stretch of group.stretches) {
     const lengthM = stretch.toM - stretch.fromM;
@@ -635,26 +720,44 @@ function compareOnRoad(trips: readonly ComparableTrip[], group: Group): CommonRo
       return { fromM, toM, fromSec, toSec: Math.max(fromSec, arrivalSec(track.t, distM, toM)) };
     };
 
-    members.forEach((trip, member) => {
-      const progress = group.progress[member];
-      if (!progress) return;
-      stretchTimes[member]?.push(
-        measureTime(trip.id, trip.track, progress, passageOf(member, 0, steps)),
-      );
-    });
+    const pauses = withoutSharedEnds(
+      allPauses,
+      members.map((_, member) => passageOf(member, 0, steps)),
+    );
+    // Neighbouring parts are measured in one go, because what one loses to the GPS the next one gains
+    let countedFrom = 0;
+    const countUntil = (to: number): void => {
+      if (to <= countedFrom) return;
+      members.forEach((trip, member) => {
+        const progress = group.progress[member];
+        if (!progress) return;
+        const passage = passageOf(member, countedFrom, to);
+        countedTimes[member]?.push(measureTime(trip.id, trip.track, progress, passage));
+      });
+    };
 
     for (const { kind, from, to, turnRad } of splitRoad(shape)) {
       const number = kind === 'straight' ? ++counts.straight : ++counts.corner;
       const results = judge(
         members.flatMap((trip, member) => {
           const progress = group.progress[member];
-          return progress ? [measurePart(trip, progress, passageOf(member, from, to))] : [];
+          if (!progress) return [];
+          const passage = passageOf(member, from, to);
+          const stop = findStop(pauses[member] ?? [], passage);
+          return [{ ...measurePart(trip, progress, passage), stop }];
         }),
       );
+      const lengthM = refAt(to) - refAt(from);
+      if (results.some(({ stop }) => stop !== null)) {
+        countUntil(from);
+        countedFrom = to;
+        leftOut.parts++;
+        leftOut.lengthM += lengthM;
+      }
       parts.push({
         kind,
         number,
-        lengthM: refAt(to) - refAt(from),
+        lengthM,
         turnRad,
         x: shape.x.slice(from, to + 1),
         y: shape.y.slice(from, to + 1),
@@ -662,14 +765,31 @@ function compareOnRoad(trips: readonly ComparableTrip[], group: Group): CommonRo
         isClear: results.some(({ verdict }) => verdict === 'slower'),
       });
     }
+    countUntil(steps);
   }
 
+  const roadM = lengthOf(group.stretches);
+  leftOut.isTooMuch = roadM - leftOut.lengthM < MIN_COUNTED_SHARE * roadM;
+  const totals = members.map(({ id }, member) => addTimes(countedTimes[member] ?? [], id));
   return {
     tripIds: members.map(({ id }) => id),
-    lengthM: lengthOf(group.stretches),
+    lengthM: roadM,
     stretches: group.stretches.length,
     parts,
-    totals: judge(members.map(({ id }, member) => addTimes(stretchTimes[member] ?? [], id))),
+    totals: leftOut.isTooMuch ? totals : judge(totals),
+    leftOut,
+  };
+}
+
+/** Puts the results of the road in the order of the trips. */
+function inOrder(road: CommonRoad, ids: readonly string[]): CommonRoad {
+  const sorted = <T extends { id: string }>(values: readonly T[]): T[] =>
+    ids.flatMap((id) => values.filter((value) => value.id === id));
+  return {
+    ...road,
+    tripIds: ids.filter((id) => road.tripIds.includes(id)),
+    parts: road.parts.map((part) => ({ ...part, results: sorted(part.results) })),
+    totals: sorted(road.totals),
   };
 }
 
@@ -707,21 +827,28 @@ export function compareTrips(
     };
   });
 
-  const group = findGroup(comparable);
-  const onRoad = new Set(group?.members);
+  // Always worked out in the same order: another trip on screen, which comes first, changes nothing
+  const byId = [...comparable].sort((a, b) => (a.id < b.id ? -1 : 1));
+  const group = findGroup(byId);
+  const onRoad = new Set(group?.members.map((index) => byId[index]?.id));
   const offRoad =
     comparable.length < 2
       ? []
-      : comparable.flatMap((trip, index) => {
-          if (onRoad.has(index)) return [];
-          const main = group ? comparable[group.reference] : undefined;
+      : comparable.flatMap((trip) => {
+          if (onRoad.has(trip.id)) return [];
+          const main = group ? byId[group.reference] : undefined;
           const shares = main && alignTrips(main.track, trip.track).stretches.length > 0;
           return [{ id: trip.id, reason: shares ? 'too_little' as const : 'no_shared_road' as const }];
         });
 
   return {
     trips: verdicts,
-    road: group && compareOnRoad(comparable, group),
+    road:
+      group &&
+      inOrder(
+        compareOnRoad(byId, group),
+        comparable.map(({ id }) => id),
+      ),
     offRoad,
     mixedCalibration:
       new Set(comparable.map(({ dataQuality }) => dataQuality.calibration.method)).size > 1,

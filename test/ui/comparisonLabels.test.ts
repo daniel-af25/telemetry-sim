@@ -10,8 +10,10 @@ import type { DataQualityReport } from '../../src/core/dataQuality.ts';
 import { compareTrips, type TripTime } from '../../src/core/sessionComparison.ts';
 import {
   describeCommonRoad,
+  describeCounted,
   describeExclusion,
   describeReservations,
+  describeRoadTotal,
   describeSettings,
   describeTimes,
   describeWarnings,
@@ -31,6 +33,7 @@ const time = (id: string, verdict: TripTime['verdict'], behindSec = 0): TripTime
   stoppedSec: 0,
   errorSec: 0.1,
   isEstimated: false,
+  stop: null,
 });
 
 describe('who was faster', () => {
@@ -50,8 +53,36 @@ describe('who was faster', () => {
     expect(describeTimes([time('a', 'similar', 0.4), time('b', 'similar')], letterOf)).toBe(
       'Sem diferença clara',
     );
-    expect(describeTimes([time('a', 'unjudged'), time('b', 'unjudged')], letterOf)).toBe(
-      'Não avaliado: velocidade estimada',
+    const estimated = { ...time('b', 'unjudged'), isEstimated: true };
+    expect(describeTimes([time('a', 'unjudged'), estimated], letterOf)).toBe(
+      'Sem comparação: B tem velocidade estimada',
+    );
+  });
+
+  it('is nobody next to a trip that stopped, and says which one', () => {
+    const stopped = (id: string, stop: TripTime['stop'] = 'here') => ({ ...time(id, 'unjudged'), stop });
+    expect(describeTimes([time('a', 'unjudged'), stopped('b')], letterOf)).toBe(
+      'Sem comparação: B parou aqui',
+    );
+    expect(describeTimes([stopped('a'), stopped('b'), stopped('c', 'beside')], letterOf)).toBe(
+      'Sem comparação: A e B pararam aqui; C parou ao lado',
+    );
+    expect(
+      describeTimes([time('a', 'slower', 2), stopped('b'), time('c', 'fastest')], letterOf),
+    ).toBe('C mais rápida, por 2,0 s (B parou aqui)');
+  });
+
+  it('says how many parts are not in the total', () => {
+    const totals = [time('a', 'slower', 2), time('b', 'fastest')];
+    const road = (parts: number, isTooMuch = false) => ({
+      totals,
+      leftOut: { parts, lengthM: 100, isTooMuch },
+    });
+    expect(describeCounted(road(0))).toBe('Todo o percurso comum');
+    expect(describeCounted(road(2))).toBe('Percurso comum sem 2 partes com paragens');
+    expect(describeRoadTotal(road(2), letterOf)).toBe('B mais rápida, por 2,0 s');
+    expect(describeRoadTotal(road(5, true), letterOf)).toBe(
+      'Sem comparação: as paragens deixam pouco percurso',
     );
   });
 
