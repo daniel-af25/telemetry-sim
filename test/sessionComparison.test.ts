@@ -341,14 +341,13 @@ describe('roads that differ', () => {
       driveTrip(ROAD, { pace: 1.2 }),
     ];
     const { tripIds, lengthM, parts } = compareRoad(...trips);
-    expect([...tripIds].sort()).toEqual(['a', 'b', 'c']);
+    expect(tripIds).toEqual(['a', 'b', 'c']);
     expect(Math.abs(lengthM - 3800)).toBeLessThan(40);
     const { results } = parts[0]!;
-    for (const { id, fromSec } of results) {
-      const trip = trips[id.charCodeAt(0) - 97]!;
-      expect(Math.abs(trip.placeAt(fromSec) - 200)).toBeLessThan(20);
-    }
-    expect(results.find(({ id }) => id === 'c')).toMatchObject({ verdict: 'fastest' });
+    results.forEach(({ fromSec }, i) =>
+      expect(Math.abs(trips[i]!.placeAt(fromSec) - 200)).toBeLessThan(20),
+    );
+    expect(results[2]).toMatchObject({ id: 'c', verdict: 'fastest' });
   });
 });
 

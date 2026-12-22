@@ -407,10 +407,7 @@ export function createComparisonPanel(
         line.setAttribute('points', points);
         group.append(line);
       }
-      group.addEventListener('click', () => {
-        selectPart(index);
-        partRows[index]?.row.scrollIntoView({ block: 'nearest' });
-      });
+      group.addEventListener('click', () => selectPart(index));
       svg.append(group);
       partLines.push(group);
     });
@@ -437,6 +434,8 @@ export function createComparisonPanel(
   function selectPart(index: number): void {
     selectedPart = index;
     markPart();
+    // Its numbers may have covered it
+    partRows[index]?.row.scrollIntoView({ block: 'nearest' });
   }
 
   /** Shows which part is chosen, everywhere, and all its numbers. */
@@ -529,10 +528,10 @@ export function createComparisonPanel(
       detail,
     );
     const { parts } = shownRoad;
-    const samePart = parts.findIndex(
+    // The numbers of a part cover some of the table, so none is chosen before the user does
+    selectedPart = parts.findIndex(
       ({ kind, number }) => kind === previousPart?.kind && number === previousPart.number,
     );
-    selectedPart = samePart >= 0 ? samePart : Math.max(0, parts.findIndex(({ isClear }) => isClear));
     renderParts(shownRoad);
   }
 

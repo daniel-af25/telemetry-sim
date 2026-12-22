@@ -114,8 +114,9 @@
 }
 
 .road-part.is-selected .road-part__line {
-  stroke-width: 6;
-  filter: drop-shadow(0 0 2px #ffffff);
+  stroke: var(--accent-cyan);
+  stroke-width: 9;
+  stroke-linecap: round;
 }
 
 .road-start {
@@ -212,6 +213,10 @@
   width: fit-content;
 }
 
+.comparison__parts :is(tbody tr, .comparison__part) {
+  scroll-margin-bottom: 38vh;
+}
+
 .comparison__parts tbody tr {
   cursor: pointer;
 }
@@ -253,8 +258,36 @@
   font-weight: 700;
 }
 
+/* Always in view, next to the part that was chosen */
+.comparison__detail {
+  position: sticky;
+  bottom: 0;
+  max-height: 36vh;
+  overflow-y: auto;
+  padding: 4px 8px;
+  border: 1px solid var(--panel-border-strong);
+  border-radius: var(--radius-sm);
+  background: #0b1326;
+}
+
+.comparison__detail :is(td, th) {
+  padding-block: 3px;
+  vertical-align: middle;
+}
+
 .comparison__detail td {
   white-space: nowrap;
+}
+
+.comparison__detail tbody th {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.comparison__detail .preset-btn {
+  padding: 2px 8px;
 }
 
 .comparison :is(button, input):focus-visible {

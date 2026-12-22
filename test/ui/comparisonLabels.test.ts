@@ -43,7 +43,7 @@ describe('who was faster', () => {
     ).toBe('B mais rápida, por 1,5 s');
     expect(
       describeTimes([time('a', 'similar', 0.1), time('b', 'similar'), time('c', 'slower', 3)], letterOf),
-    ).toBe('A e B mais rápidas, sem diferença clara entre si');
+    ).toBe('Sem diferença clara entre A e B');
   });
 
   it('is nobody without a clear difference or a measured speed', () => {

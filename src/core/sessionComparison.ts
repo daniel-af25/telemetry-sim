@@ -158,6 +158,7 @@ export interface RoadPart {
 }
 
 export interface CommonRoad {
+  /** In the order of the trips. */
   tripIds: string[];
   lengthM: number;
   /** Separate stretches of road. A new one starts after a detour. */
@@ -229,7 +230,8 @@ interface CommonStretch {
 }
 
 interface Group {
-  /** Indices of the trips. The first is the reference. */
+  reference: number;
+  /** Indices of the trips, the reference included. */
   members: number[];
   progress: RouteProgress[];
   stretches: CommonStretch[];
@@ -287,6 +289,7 @@ function groupAround(
   const [first] = shared;
   if (!first) return null;
   const group: Group = {
+    reference,
     members: [reference],
     progress: [first.alignment.main],
     stretches: [{ fromM: -Infinity, toM: Infinity, maps: [null] }],
@@ -298,7 +301,19 @@ function groupAround(
     group.progress.push(alignment.ghost);
     group.stretches = common;
   }
-  return group.members.length >= MIN_COMPARED_TRIPS ? group : null;
+  return group.members.length >= MIN_COMPARED_TRIPS ? inTripOrder(group) : null;
+}
+
+function inTripOrder(group: Group): Group {
+  const order = group.members.map((_, i) => i);
+  order.sort((a, b) => (group.members[a] ?? 0) - (group.members[b] ?? 0));
+  const sorted = <T>(values: readonly T[]): T[] => order.flatMap((i) => values.slice(i, i + 1));
+  return {
+    reference: group.reference,
+    members: sorted(group.members),
+    progress: sorted(group.progress),
+    stretches: group.stretches.map((stretch) => ({ ...stretch, maps: sorted(stretch.maps) })),
+  };
 }
 
 /** The largest group, and among equal ones the one with most road. */
@@ -658,10 +673,10 @@ function compareOnRoad(trips: readonly ComparableTrip[], group: Group): CommonRo
   };
 }
 
-/** The first measured position of the reference. */
-function findOrigin([reference]: readonly ComparableTrip[]): Wgs84Coord {
-  if (!reference) return { lat: 0, lon: 0 };
-  const { flags, lat, lon } = reference.track;
+/** The first measured position, for the local coordinates of all trips. */
+function findOrigin([first]: readonly ComparableTrip[]): Wgs84Coord {
+  if (!first) return { lat: 0, lon: 0 };
+  const { flags, lat, lon } = first.track;
   const row = Math.max(0, flags.findIndex((flag) => (flag & TRACK_FLAG.GPS_VALID) !== 0));
   return { lat: lat[row] ?? 0, lon: lon[row] ?? 0 };
 }
@@ -694,13 +709,12 @@ export function compareTrips(
 
   const group = findGroup(comparable);
   const onRoad = new Set(group?.members);
-  const [reference] = group?.members ?? [];
   const offRoad =
     comparable.length < 2
       ? []
       : comparable.flatMap((trip, index) => {
           if (onRoad.has(index)) return [];
-          const main = reference === undefined ? undefined : comparable[reference];
+          const main = group ? comparable[group.reference] : undefined;
           const shares = main && alignTrips(main.track, trip.track).stretches.length > 0;
           return [{ id: trip.id, reason: shares ? 'too_little' as const : 'no_shared_road' as const }];
         });

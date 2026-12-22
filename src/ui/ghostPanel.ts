@@ -290,7 +290,7 @@ export function createGhostPanel(callbacks: GhostPanelCallbacks): GhostPanel {
   legend.append(
     legendItem(GHOST_COLOR, 'com paragens'),
     legendItem(MOVING_COLOR, 'sem paragens'),
-    el('span', undefined, 'erro do GPS: cerca de 1 s'),
+    el('span', 'ghost-chart__note', 'erro do GPS: cerca de 1 s'),
     pointed,
   );
   const plot = el('div', 'ghost-row__plot');
@@ -368,7 +368,7 @@ export function createGhostPanel(callbacks: GhostPanelCallbacks): GhostPanel {
     visibleBtn.classList.toggle('is-hidden', !trip);
     removeBtn.classList.toggle('is-hidden', !trip && !isLoading && !reading);
     removeBtn.textContent = trip && !reading ? 'Remover' : 'Cancelar';
-    message.textContent = readError ?? ghostCar.message ?? '';
+    message.textContent = reading ? '' : (readError ?? ghostCar.message ?? '');
     message.classList.toggle('is-hidden', message.textContent === '');
     hudRow.classList.toggle('is-hidden', !trip || !visible || !comparison);
 

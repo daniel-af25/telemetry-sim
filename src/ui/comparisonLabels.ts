@@ -97,8 +97,9 @@ export function describeTimes(times: readonly TripTime[], letterOf: (id: string)
 
   const faster = judged.filter(({ verdict }) => verdict !== 'slower');
   const names = joinNames(faster.map(({ id }) => letterOf(id)));
-  if (faster.length === 1) return `${names} mais rápida, por ${formatSeconds(behind[1] ?? 0)}`;
-  return `${names} mais rápidas, sem diferença clara entre si`;
+  return faster.length === 1
+    ? `${names} mais rápida, por ${formatSeconds(behind[1] ?? 0)}`
+    : `${NO_CLEAR_DIFFERENCE} entre ${names}`;
 }
 
 export interface PartMetric {
