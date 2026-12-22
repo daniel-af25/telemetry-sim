@@ -509,7 +509,7 @@ worker.addEventListener('message', (event: MessageEvent<WorkerResponse>) => {
       break;
 
     case 'PROCESSED_TRACK': {
-      const accepted = msg.role === 'primary' ? trips.accept(msg.requestId) : null;
+      const accepted = trips.accept(msg.requestId);
       if (accepted) {
         controls.setProgress(null, 1);
         applyPrimaryTrack(msg.payload, accepted);
