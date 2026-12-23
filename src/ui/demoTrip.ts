@@ -16,7 +16,7 @@ export const DEMO_FILES = {
 } as const satisfies Record<DemoDriver, string>;
 
 /** `# place=` of the example trips. */
-export const DEMO_PLACE = 'Autódromo Internacional do Algarve, main circuit';
+export const DEMO_PLACE = 'Algarve International Circuit';
 const OSM_COPYRIGHT_URL = 'https://www.openstreetmap.org/copyright';
 const FIRST_LINE = '# synthetic=true';
 
@@ -116,8 +116,8 @@ export function createDemoSection(callbacks: {
       if (!driver) return;
       other = driver === 'brisk' ? 'calm' : 'brisk';
       text.textContent =
-        `A program drove this: a ${driver} virtual driver on the main circuit of the Autódromo ` +
-        'Internacional do Algarve, recorded by a virtual circuit board. Save both trips to compare them.';
+        `A program drove this: a ${driver} virtual driver on the Algarve International Circuit, ` +
+        'recorded by a virtual circuit board. Save both trips to compare them.';
       honesty.textContent =
         (driver === 'brisk'
           ? 'It is not a typical result: it was chosen from eight such drives, with scores of 81 to 88 ' +

@@ -2,7 +2,7 @@
 # note=Made-up trip. Nobody drove it. Only the shape of the race track is real.
 # trip=algarve circuit brisk
 # seed=1
-# place=Autódromo Internacional do Algarve, main circuit
+# place=Algarve International Circuit
 # attribution=© OpenStreetMap contributors, ODbL 1.0, https://www.openstreetmap.org/copyright
 sample_index,timestamp,timestamp_ms,elapsed_s,dt_s,lat,lon,speed_kmh,speed_ms,distance_cum_km,heading_deg,accel_x_raw_g,accel_y_raw_g,accel_z_raw_g,accel_lat_comp_g,accel_lon_comp_g,gyro_x_dps,gyro_y_dps,gyro_z_dps,road_grade_pct,kamm_index,session_id,driver,vehicle,power_hp,curb_weight_kg,pilot_weight_kg,passenger_weight_kg,payload_kg,gross_mass_kg,limit_lat_g,limit_accel_g,limit_brake_g
 0,2020-01-01 12:00:00.200,1577880000200,0.000,0.200,37.2297881,-8.6299734,0.00,0.000,0.00000,,-0.0160,-0.1020,1.0770,0.0004,-0.0002,0.28,-0.20,0.20,0.0,0.0011,SYNTHETIC_algarve_circuit_brisk,SYNTHETIC DRIVER,SYNTHETIC CAR,150,1400,75,0,75,1475,0.46,0.46,0.52

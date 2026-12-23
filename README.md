@@ -10,6 +10,8 @@
 
 **telemetry-sim** ingests **LABSIS v2.2** CSV driving logs recorded at 5 Hz, reconstructs 4-wheel vehicle dynamics, ENU kinematics, and driving skill scores inside a Web Worker with a dependency-free physics core, and renders synchronized 2D/3D telemetry visualizations directly in the browser.
 
+**Try it: https://daniel-af25.github.io/telemetry-sim/** and click **Try an example** (on a computer; no circuit board or file needed).
+
 ---
 
 ## Preview
@@ -44,6 +46,23 @@ https://github.com/user-attachments/assets/06fbfd61-6547-4625-a162-fbc65d86253c
 | **Saved Trips** | Trips are saved in the browser when you ask, and open again without the CSV, as the main trip or as the ghost (see [Saved Trips](#saved-trips)). |
 | **Trip Report** | A report of one or two A4 pages to print, save as PDF or share as one offline file, without the start and end of the route (see [Trip Report](#trip-report)). |
 | **Video Export** | Native 30 FPS **WebM video recorder** with embedded telemetry HUD watermark. |
+
+---
+
+## Example Trip
+
+**Try an example** on the start screen opens a **made-up trip**. Nobody drove it: a [virtual driver and a virtual circuit board](#virtual-trips) went round the Algarve International Circuit (Autódromo Internacional do Algarve). The top bar, the names of trip, driver and car, the report and the video say so. While an example is open, **Made-up trip** in the tab **Trip** adds the other one as a ghost or opens it.
+
+| Example | Driver | Laps | Length | Time | Score | Incidents |
+| :--- | :--- | ---: | ---: | ---: | ---: | ---: |
+| `made-up-trip-algarve-brisk.csv` (the button) | brisk | 3 | 13.87 km | 13 min 31 s | 88 (A) | 11 |
+| `made-up-trip-algarve-calm.csv` | calm | 1 | 4.62 km | 8 min 20 s | 100 (A+) | 0 |
+
+- **It is not a typical result.** The brisk trip was chosen from eight that differ only in their random numbers. They score 81 to 88 with 11 to 36 incidents, and the chosen one has the best score, the fewest incidents and the most real ones. `node scripts/buildDemoTrip.ts seeds` lists them.
+- **Most of its incidents are measurement errors.** In only 4 of the 11 did the true motion pass a limit. In the others the driver cornered or braked close to it, and the sensor read too much, as [the study](docs/VIRTUAL_STUDY.md) explains.
+- **Grip:** the driver had 1.05, an assumption for the asphalt of a race track. The app grades with its normal 0.95. The limits for accelerating, braking and cornering, and so the score, are the same with both.
+- **Track:** shape © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), [relation 7509968](https://www.openstreetmap.org/relation/7509968), downloaded on 22 December 2026, under the [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/). It is in `data/algarve-circuit.json`, which stays under that license. The heights come from the same [terrain tiles](https://registry.opendata.aws/terrain-tiles/) as the 3D map, smoothed over about 140 m. They are not a survey of the track.
+- **Files:** `npm run build:demo` makes both without internet, always with the same bytes, and a test compares them.
 
 ---
 
@@ -416,7 +435,7 @@ npm run dev
 ```
 
 Open **http://localhost:5173** and:
-1. **Load a CSV:** click **Choose CSV file** (or drag and drop a LABSIS v2.2 CSV recorded at 5 Hz).
+1. **Load a trip:** click **Try an example**, or **Choose CSV file** (or drag and drop a LABSIS v2.2 CSV recorded at 5 Hz).
 2. **Explore in 2D / 3D:** switch basemaps (**Dark 3D**, **Satellite**, **Vector**, **Offline**), camera modes (**Chase**, **Top**, **Free**), toggle **Fz 3D** force/acceleration vectors, or judge the drive again with another grip (**Analysis → Other limits**), load or vehicle (**Car**).
 3. **Inspect Deep Telemetry:** open the charts with **Telemetry HUD** beside the live values, click any incident in **Black Box** for `0.25×` slow-motion replay, or click **`Lab 2D/3D`** for the live 2D Top-Down / 3D Isometric engineering lab.
 4. **Export:** record a `.webm` clip (**Record video**).
@@ -451,8 +470,16 @@ npm run test:watch       # vitest watch mode
 npm run test:coverage    # vitest run --coverage
 npm run build:catalog    # Compile data/vehicles.csv -> public/data/vehicles.index.json
 npm run check            # typecheck + test + vite build
-npx vite build --base=/telemetry-sim/   # Build for a subfolder, for example GitHub Pages
+npm run build:demo       # Make the example trips in public/demo/
+npx vite build --base=/telemetry-sim/   # Build for the subfolder of GitHub Pages
+npm run check:public     # Privacy check of the built folder dist/
 ```
+
+### Publishing
+
+`.github/workflows/pages.yml` runs `npm run check`, the build and the privacy check on every pull request and on `main`, and publishes only from `main`. It can also be started by hand. While GitHub Pages is off, it says so and publishes nothing.
+
+The **privacy check** (`scripts/checkPublicBundle.ts`) accepts only the files that the app is known to need. It refuses other CSV files, car models that are not in `public/models/manifest.json`, anything from `local-models/` or `tmp/`, source maps, recorded trips inside other files, and an example that differs from what the script makes. It cannot recognize a private name or place in a file that it expects.
 
 ### Headless CLI Trip Analysis
 
@@ -481,14 +508,18 @@ Roads: `town`, `suburb`, `winding`, `hills`. Drivers: `calm`, `brisk`, `aggressi
 
 ```text
 data/
+├── algarve-circuit.json         # Race track of the example trips, © OpenStreetMap contributors (ODbL)
 └── vehicles.csv                 # Raw vehicle specifications catalog (~25k entries)
 
 public/
 ├── fonts/                       # Licenses of the bundled fonts (SIL Open Font License)
 ├── data/vehicles.index.json     # Compact compiled index (~500 KB gzip) for Worker lazy-load
+├── demo/                        # The two made-up example trips
 └── models/                      # 8 generic car models, manifest.json and CREDITS.md
 
 scripts/
+├── buildDemoTrip.ts             # Makes the example trips in public/demo/
+├── checkPublicBundle.ts         # Privacy check of the built folder before it is published
 ├── buildVehicleIndex.ts         # Compiles data/vehicles.csv -> public/data/vehicles.index.json
 ├── indexModel.ts                # Lossless vertex indexing of a .glb car model
 ├── runPipeline.ts               # CLI runner for headless CSV pipeline analysis
@@ -532,6 +563,7 @@ src/
 ├── ui/
 │   ├── sanitize.ts              # XSS-safe escapeHtml() for CSV/catalog metadata
 │   ├── mapView.ts               # MapLibre GL 2D/3D, 3 free basemaps, offline map, Terrarium DEM, 3D buildings & Ribbon
+│   ├── demoTrip.ts              # Loads the example trips and marks every made-up trip
 │   ├── terrainHeights.ts        # Terrain heights along a route from Terrarium tiles
 │   ├── slopeLabel.ts            # How the slope and its check are written
 │   ├── vehicleRig.ts            # VehicleRig abstraction, moving skeleton + ProceduralVehicleRig (z=0)
@@ -609,4 +641,5 @@ All modules downstream of `src/core/calibration.ts` operate strictly in SI (`m`,
 - [x] **Phase 8.4:** Trip report to print or share, with the start and end hidden.
 - [x] **Phase 8.7:** Simulated speed limit of the car along the recorded route.
 - [x] **Phase 8.8:** Margin of error of the grade.
+- [x] **Phase 8.11:** Public demonstration on GitHub Pages with a made-up example trip.
 - [x] **Phase 4.5:** Real 3D car models (`.glb`) by car and body style, with the simple car as fallback.

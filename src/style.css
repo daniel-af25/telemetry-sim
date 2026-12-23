@@ -2311,16 +2311,13 @@ button:focus-visible,
 }
 
 /* A phone: only what the app is and where to open it */
-@media (max-width: 760px), (max-height: 480px) and (pointer: coarse) {
-  #app:not(.has-trip) {
-    --free-left: 0px;
-  }
-
+@media (max-width: 760px), (max-height: 480px) {
   #app:not(.has-trip) :is(.side-shell, .top-bar__tools, .empty-state__actions, .empty-state .field-hint, .maplibregl-ctrl-top-right) {
     display: none;
   }
 
   .empty-state {
+    left: 50%;
     width: min(440px, calc(100vw - 32px));
   }
 
