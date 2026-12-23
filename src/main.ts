@@ -29,6 +29,15 @@ import { createCarLookPanel, loadCarLook, saveCarLook } from './ui/carLookPanel.
 import { createComparisonPanel } from './ui/comparisonPanel.ts';
 import { createControlsBar } from './ui/controlsBar.ts';
 import { createDataQualityPanel } from './ui/dataQualityPanel.ts';
+import {
+  createDemoSection,
+  DEMO_FILES,
+  demoDriver,
+  isMadeUp,
+  loadDemoTrip,
+  madeUpNote,
+  type DemoDriver,
+} from './ui/demoTrip.ts';
 import { createGhostCar } from './ui/ghostCar.ts';
 import { createGhostPanel } from './ui/ghostPanel.ts';
 import { createGhostRoute } from './ui/ghostRoute.ts';
@@ -169,6 +178,7 @@ const trips = createTripRequests(() => {
 });
 let currentTrack: TelemetryTrackSoA | null = null;
 let latestFrame: SampleFrame | null = null;
+let tripIsMadeUp = false;
 const scoreMargin = createScoreMargin(store);
 
 // The road slope is checked against the terrain after the trip is on screen
@@ -248,10 +258,28 @@ function processTrip(errorMessage: string | null = null): void {
   });
 }
 
-/** The one way in for a main trip, from a file or saved in the browser. */
+/** The one way in for a main trip, from a file, saved in the browser or an example. */
 function openTrip(csvText: string, fileName: string, choices?: TripChoices): void {
+  tripsOpened += 1;
   trips.openFile(csvText, fileName, choices);
   processTrip();
+}
+
+/** Any trip opened meanwhile, main or ghost, wins over an example that is still loading. */
+let tripsOpened = 0;
+async function openDemo(
+  driver: DemoDriver,
+  open: (csvText: string, fileName: string) => void,
+): Promise<void> {
+  const before = tripsOpened;
+  store.setState({ errorMessage: null });
+  try {
+    const csvText = await loadDemoTrip(import.meta.env.BASE_URL, driver);
+    if (tripsOpened === before) open(csvText, DEMO_FILES[driver]);
+  } catch (error) {
+    if (tripsOpened !== before) return;
+    store.setState({ errorMessage: error instanceof Error ? error.message : String(error) });
+  }
 }
 
 // 4. Native WebM Video Recorder (2D & 3D)
@@ -262,7 +290,7 @@ const videoRecorder = createTripVideoRecorder({
     const f = latestFrame;
     return {
       sessionLabel: state.sessionId ?? 'trip',
-      vehicleName: state.vehicleSpecs?.name ?? 'Unknown Vehicle',
+      vehicleName: `${tripIsMadeUp ? 'MADE-UP TRIP · ' : ''}${state.vehicleSpecs?.name ?? 'Unknown Vehicle'}`,
       is3D: state.is3D,
       speedKmh: f ? f.speedMs * 3.6 : 0,
       kammIndex: f ? f.kammIndex : 0,
@@ -289,6 +317,11 @@ const controls = createControlsBar(appRoot, store.getState(), {
   onCsvFileLoaded(csvText, fileName) {
     savedTrips.cancelOpening('main');
     openTrip(csvText, fileName);
+  },
+
+  onTryExample() {
+    savedTrips.cancelOpening('main');
+    return openDemo('brisk', openTrip);
   },
 
   onSearchVehicles(query) {
@@ -518,10 +551,7 @@ const carLookPanel = createCarLookPanel({
 
 // 5e. Ghost: a second trip on the same road
 const ghostPanel = createGhostPanel({
-  onFile: (csvText, fileName) => {
-    savedTrips.cancelOpening('ghost');
-    ghostCar.openFile(csvText, fileName);
-  },
+  onFile: (csvText, fileName) => openGhostFile(csvText, fileName),
   onVisibleChange: (visible) => ghostCar.setVisible(visible),
   onRemove: () => {
     savedTrips.cancelOpening('ghost');
@@ -529,6 +559,11 @@ const ghostPanel = createGhostPanel({
   },
   onSeek: (tSec) => clock.seek(tSec),
 });
+function openGhostFile(csvText: string, fileName: string, choices?: TripChoices): void {
+  tripsOpened += 1;
+  savedTrips.cancelOpening('ghost');
+  ghostCar.openFile(csvText, fileName, choices);
+}
 hudCanvas.addRow(ghostPanel.hudRow);
 const ghostCar = createGhostCar({
   store,
@@ -628,7 +663,7 @@ const savedTrips = createSavedTrips({
   },
   getChoices: () => trips.shownChoices(),
   openMain: openTrip,
-  openGhost: (csvText, fileName, choices) => ghostCar.openFile(csvText, fileName, choices),
+  openGhost: openGhostFile,
 });
 
 // 5h. How far the trip on screen can be trusted
@@ -650,7 +685,18 @@ store.subscribe((state) => dataQualityPanel.syncState(state));
 // 5i. Report of the trip on screen, to print or share
 const reportView = createReportView(appRoot);
 
+// 5i2. The example trips
+const demoSection = createDemoSection({
+  onLoadGhost: (driver) => openDemo(driver, openGhostFile),
+  onOpen(driver) {
+    controls.flushEdits();
+    savedTrips.cancelOpening('main');
+    return openDemo(driver, openTrip);
+  },
+});
+
 // 5j. The side panel, tab by tab
+controls.addSection(demoSection.section, 'trip');
 controls.addSection(sessionsPanel.section, 'trip');
 controls.addSection(reportView.section, 'trip');
 controls.addSection(dataQualityPanel.section, 'trip');
@@ -743,6 +789,9 @@ function applyPrimaryTrack(
       controls.setSelectedVehicleLabel(vehicle?.name ?? null);
     }
   }
+  tripIsMadeUp = isMadeUp(payload.metadata);
+  appRoot?.classList.toggle('is-made-up', tripIsMadeUp);
+  demoSection.show(demoDriver(payload.metadata));
   const slope = slopeChecker.start(payload.track);
   const track = withSlope(payload.track, slope);
   currentTrack = track;
@@ -817,6 +866,7 @@ function applyPrimaryTrack(
       kammLimits: payload.kammLimits,
       vehicleSpecs: payload.vehicleSpecs,
       driverName: payload.sessionVehicleMeta?.driver ?? null,
+      madeUpNote: madeUpNote(payload.metadata),
       // Every change of it starts another request, so it is the one of this answer
       tripMode: store.getState().tripMode,
       recordedAtMs: findRecordedAtMs(accepted.csvText),

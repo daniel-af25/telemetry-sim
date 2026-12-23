@@ -16,6 +16,7 @@ import type { VehicleSummary, WorkerProgressStage } from '../workers/protocol.ts
 import type { BlackBoxWindow } from './blackboxPanel.ts';
 import { PILLAR_LABELS } from './comparisonLabels.ts';
 import { createDebouncedEdit } from './debouncedEdit.ts';
+import { runOnce } from './demoTrip.ts';
 import {
   describeMargin,
   formatInterval,
@@ -90,6 +91,8 @@ const VEHICLE_LIST_ID = 'vehicle-search-list';
 
 export interface ControlsBarCallbacks {
   onCsvFileLoaded(csvText: string, fileName: string): void;
+  /** Ends once the example was loaded, or the error is on screen. */
+  onTryExample(): Promise<void>;
   onSearchVehicles(query: string): void;
   onSelectVehicle(vehicle: VehicleSummary | null): void;
   onTripModeChange(mode: TripMode): void;
@@ -896,13 +899,29 @@ export function createControlsBar(
   const emptyDesc = el(
     'p',
     'empty-state__desc',
-    'Drop a LABSIS CSV file here or choose it. The route appears on the map, with the score and the incidents of the drive.',
+    'This app shows a drive on a 3D map, with its score and incidents. It accepts LABSIS v2.2 CSV files ' +
+      'recorded at 5 Hz, and they stay on this device.',
   );
+  const emptyActions = el('div', 'empty-state__actions');
+  const exampleAction = el('button', 'primary-btn', 'Try an example');
+  exampleAction.type = 'button';
+  exampleAction.addEventListener('click', () => runOnce(exampleAction, callbacks.onTryExample));
   const emptyAction = el('button', 'primary-btn', 'Choose CSV file');
   emptyAction.type = 'button';
   emptyAction.addEventListener('click', () => fileInput.click());
   const emptyPrivacy = el('p', 'field-hint', BASEMAP_PRIVACY_NOTE);
-  emptyState.append(emptyTitle, emptyDesc, emptyAction, emptyPrivacy);
+  emptyActions.append(exampleAction, emptyAction);
+  const exampleHint = el(
+    'p',
+    'field-hint empty-state__hint',
+    'The example is a made-up trip on the Algarve race track. You can also drop a file here.',
+  );
+  const smallScreenNote = el(
+    'p',
+    'empty-state__small-screen',
+    'This app is made for a computer. Open this page there, or in a larger window.',
+  );
+  emptyState.append(emptyTitle, emptyDesc, smallScreenNote, emptyActions, exampleHint, emptyPrivacy);
 
   const dragOverlay = el('div', 'drag-overlay is-hidden');
   dragOverlay.append(el('div', 'drag-overlay__card', 'Drop the CSV file to open it'));

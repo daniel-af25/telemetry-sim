@@ -1212,6 +1212,47 @@ button:focus-visible,
   line-height: 1.5;
 }
 
+.empty-state__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+
+.empty-state__small-screen {
+  display: none;
+}
+
+/* An example that is still downloading */
+button[aria-busy='true'] {
+  font-size: 0;
+  opacity: 0.75;
+  cursor: progress;
+}
+
+button[aria-busy='true']::after {
+  content: 'Loading the example…';
+  font-size: var(--text-xs);
+}
+
+/* Whatever car or driver is shown: nobody drove this trip */
+#app.is-made-up :is(.brand-title, .presentation__title)::after {
+  content: 'MADE-UP TRIP';
+  margin-left: 10px;
+  padding: 2px 7px;
+  border: 1px solid color-mix(in srgb, var(--warning) 40%, transparent);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--warning) 16%, transparent);
+  color: var(--warning-text);
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+  letter-spacing: 0.02em;
+}
+
+#app.is-made-up .presentation__title::after {
+  font-size: 0.8em;
+}
+
 .primary-btn {
   margin-top: 6px;
   height: 36px;
@@ -2285,6 +2326,37 @@ button:focus-visible,
   }
 }
 
+/* The tools leave no room for the name and the badge, and the badge matters more */
+@media (max-width: 1240px) {
+  #app.is-made-up .brand-title {
+    font-size: 0;
+  }
+
+  #app.is-made-up .brand-title::after {
+    margin-left: 0;
+  }
+}
+
+/* A phone or tablet: only what the app is and where to open it */
+@media (max-width: 1000px), (max-height: 480px) {
+  #app:not(.has-trip) :is(.side-shell, .top-bar__tools, .empty-state__actions, .empty-state__hint, .maplibregl-ctrl-top-right) {
+    display: none;
+  }
+
+  .empty-state {
+    left: 50%;
+    width: min(440px, calc(100vw - 32px));
+  }
+
+  .empty-state__small-screen {
+    display: block;
+    margin: 0;
+    color: var(--warning-text);
+    font-size: var(--text-md);
+    font-weight: 600;
+  }
+}
+
 /* The charts in two rows, between two open side panels */
 @container (max-width: 679px) {
   .hud-deck {
@@ -2292,6 +2364,14 @@ button:focus-visible,
   }
 
   .hud-col:nth-child(2) {
+    padding-right: 0;
+    border-right: none;
+  }
+
+  /* Half the width is too little for the scores of the pillars */
+  .hud-col--pillars,
+  .hud-col--spark {
+    grid-column: 1 / -1;
     padding-right: 0;
     border-right: none;
   }
