@@ -9,13 +9,13 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
+    "build:desktop": "node scripts/buildDesktop.ts",
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "typecheck": "tsc --noEmit",
     "build:catalog": "node scripts/buildVehicleIndex.ts",
-    "build:desktop": "node scripts/buildDesktop.ts",
     "check": "npm run typecheck && npm run test && npm run build"
   },
   "devDependencies": {
