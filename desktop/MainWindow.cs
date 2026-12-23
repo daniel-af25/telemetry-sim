@@ -47,7 +47,7 @@ namespace TelemetrySim
         }
 
 #if TEST_BUILD
-        protected override bool ShowWithoutActivation { get { return true; } }
+        protected override bool ShowWithoutActivation { get { return TestHooks.Bounds.HasValue; } }
 #endif
 
         protected override async void OnLoad(EventArgs e)
@@ -210,11 +210,13 @@ namespace TelemetrySim
         private string AskWhereToSave(string name)
         {
 #if TEST_BUILD
-            if (TestHooks.SaveFolder == null) return null;
-            // As long as a person may take, and longer than the page keeps the address of the file
-            System.Threading.Thread.Sleep(6000);
-            return Path.Combine(TestHooks.SaveFolder, name);
-#else
+            if (TestHooks.SaveFolder != null)
+            {
+                // As long as a person may take, and longer than the page keeps the address of the file
+                System.Threading.Thread.Sleep(6000);
+                return Path.Combine(TestHooks.SaveFolder, name);
+            }
+#endif
             string extension = Path.GetExtension(name).TrimStart('.');
             using (var dialog = new SaveFileDialog())
             {
@@ -224,7 +226,6 @@ namespace TelemetrySim
                     + "All files|*.*";
                 return dialog.ShowDialog(this) == DialogResult.OK ? dialog.FileName : null;
             }
-#endif
         }
 
         private void OnDownloadChanged(CoreWebView2DownloadOperation download, string file)

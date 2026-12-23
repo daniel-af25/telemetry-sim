@@ -21,7 +21,7 @@ import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { findFileProblems, findProgramProblems, readProgram, type Secrets } from '../desktop/check.ts';
@@ -138,11 +138,16 @@ function assemblyInfo(title: string): string {
     .join('');
 }
 
-function compile(work: string, webView2: string, files: Files, options: { personal: boolean; test: boolean }): Buffer {
+function compile(
+  program: string,
+  webView2: string,
+  files: Files,
+  options: { personal: boolean; test: boolean },
+): Buffer {
+  const work = dirname(program);
   const title = options.personal ? 'telemetry-sim (personal, do not share)' : 'telemetry-sim';
   const pack = join(work, 'app.pak');
   const info = join(work, 'AssemblyInfo.cs');
-  const program = join(work, 'program.exe');
   writeFileSync(pack, packFiles(files));
   writeFileSync(info, assemblyInfo(title));
 
@@ -219,13 +224,15 @@ function main(): void {
       ...(personal ? readLocalModels(localModels) : []),
     ]);
     if (!personal) stopOn(findFileProblems(files, published, secrets));
-    const program = compile(work, webView2, files, { personal, test: values.test });
+    // Windows shows this name in the file properties
+    const draft = join(work, basename(programOf(personal)));
+    const program = compile(draft, webView2, files, { personal, test: values.test });
     if (personal) readProgram(program);
     // The only thing that a test build may have more is its test code
     else stopOn(findProgramProblems(program, published, secrets).filter((p) => !(values.test && p.includes('test build'))));
 
     mkdirSync(target, { recursive: true });
-    renameSync(join(work, 'program.exe'), programOf(personal));
+    renameSync(draft, programOf(personal));
     const sha256 = createHash('sha256').update(program).digest('hex');
     console.log(
       `${programOf(personal)}\n  ${(program.length / 1e6).toFixed(1)} MB, ${files.size} files, SHA-256 ${sha256}\n  ` +
