@@ -273,7 +273,7 @@ describe('trips that change or fail', () => {
     answerComparison(compared[0]);
     expect(view.result).toBeNull();
     comparison.workerFailed();
-    await vi.waitFor(() => expect(view.message).toContain('falhou'));
+    await vi.waitFor(() => expect(view.message).toContain('failed'));
     expect(view).toMatchObject({ progress: null, result: null });
 
     holdComparison = false;
@@ -303,7 +303,7 @@ describe('trips that change or fail', () => {
     comparison.setOpen(true);
     ids.forEach((id) => comparison.toggleTrip(id));
     await answerAll(2);
-    expect(view.failures).toEqual([{ id: ids[0], message: expect.stringContaining('já não está') }]);
+    expect(view.failures).toEqual([{ id: ids[0], message: expect.stringContaining('no longer') }]);
     expect(view.result!.trips.map(({ id }) => id)).toEqual(ids.slice(1));
   });
 
@@ -318,7 +318,7 @@ describe('trips that change or fail', () => {
     await vi.waitFor(() => expect(view.progress).toBeNull());
     expect(view.failures.map(({ message }) => message)).toEqual([
       'Motivo.',
-      'O processamento falhou. Tenta de novo.',
+      'Processing failed. Try again.',
     ]);
     expect(view.result!.comparison.road).toBeNull();
   });
@@ -374,7 +374,7 @@ describe('opening a part in the replay', () => {
     await listTrips();
     await storage.remove(id);
     await comparison.replay(id, 42);
-    expect(view.message).toContain('já não está guardada');
+    expect(view.message).toContain('no longer saved');
     expect(openMain).not.toHaveBeenCalled();
   });
 });

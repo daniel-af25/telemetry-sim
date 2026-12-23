@@ -130,7 +130,7 @@ export function createTripComparison(options: TripComparisonOptions): TripCompar
     progress: null,
     result: null,
     failures: [],
-    message: storage ? null : 'Este browser não permite guardar viagens, por isso não há outras para comparar.',
+    message: storage ? null : 'This browser cannot save trips, so there are no others to compare.',
   };
   let saved: SavedTripsView['trips'] = null;
   let screen: { csvText: string; name: string; id: string | null } | null = null;
@@ -201,7 +201,7 @@ export function createTripComparison(options: TripComparisonOptions): TripCompar
         vehicleOverrides: { surfaceGrip, ...(payloadKg !== null ? { payloadKg } : {}) },
       },
     }));
-    if (answer.type !== 'PROCESSED_COMPARISON') throw new Error('Resposta inesperada.');
+    if (answer.type !== 'PROCESSED_COMPARISON') throw new Error('Unexpected response.');
     return answer.payload;
   }
 
@@ -215,7 +215,7 @@ export function createTripComparison(options: TripComparisonOptions): TripCompar
       trips: trips.map(forWorker),
       settings,
     }));
-    if (answer.type !== 'TRIPS_COMPARED') throw new Error('Resposta inesperada.');
+    if (answer.type !== 'TRIPS_COMPARED') throw new Error('Unexpected response.');
     return answer.comparison;
   }
 
@@ -292,7 +292,7 @@ export function createTripComparison(options: TripComparisonOptions): TripCompar
       choices.push({
         id,
         name: entry?.info?.name ?? name,
-        details: entry?.info ? describeEntry(entry).lines.slice(0, 1) : ['Não guardada'],
+        details: entry?.info ? describeEntry(entry).lines.slice(0, 1) : ['Not saved'],
         isOnScreen: true,
         isReadable: true,
       });
@@ -410,7 +410,7 @@ export function createTripComparison(options: TripComparisonOptions): TripCompar
     },
 
     workerFailed() {
-      waiting?.reject(new Error('O processamento falhou. Tenta de novo.'));
+      waiting?.reject(new Error('Processing failed. Try again.'));
       waiting = null;
     },
   };

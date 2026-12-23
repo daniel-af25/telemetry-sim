@@ -29,27 +29,27 @@ import { describeVehicleSources } from './vehicleSources.ts';
 const MAX_VISIBLE_REASONS = 3;
 
 export const LEVEL_LABELS: Record<QualityLevel, string> = {
-  good: 'Boa',
-  reservations: 'Utilizável com reservas',
-  insufficient: 'Insuficiente para comparar',
+  good: 'Good',
+  reservations: 'Usable with reservations',
+  insufficient: 'Not enough to compare',
 };
 
 const VALUE_LABELS: Record<VehicleValue, string> = {
-  curbMass: 'massa em vazio',
-  power: 'potência',
-  payload: 'carga',
-  tireSize: 'pneus',
+  curbMass: 'curb mass',
+  power: 'power',
+  payload: 'payload',
+  tireSize: 'tyres',
 };
 
 function count(n: number, singular: string, plural: string): string {
   return `${n} ${n === 1 ? singular : plural}`;
 }
 
-const rowCount = (n: number): string => count(n, 'linha', 'linhas');
+const rowCount = (n: number): string => count(n, 'row', 'rows');
 
 /** Rounded down, so that only a complete trip reads 100%. */
 export function formatShare(share: number): string {
-  return `${String(Math.floor(share * 1000 + 1e-9) / 10).replace('.', ',')}%`;
+  return `${String(Math.floor(share * 1000 + 1e-9) / 10)}%`;
 }
 
 function rowsWithTime(rows: number): string {
@@ -59,11 +59,11 @@ function rowsWithTime(rows: number): string {
 function describeStretches(total: StretchTotal, singular: string, plural: string): string {
   const { longest } = total;
   if (!longest) return '';
-  const start = longest.startSec < 0.05 ? 'no início' : `aos ${formatSeconds(longest.startSec)}`;
-  if (total.count === 1) return `1 ${singular}, de ${formatSeconds(total.totalSec)}, ${start}`;
+  const start = longest.startSec < 0.05 ? 'at the start' : `at ${formatSeconds(longest.startSec)}`;
+  if (total.count === 1) return `1 ${singular}, of ${formatSeconds(total.totalSec)}, ${start}`;
   return (
-    `${total.count} ${plural}, ${formatSeconds(total.totalSec)} no total; ` +
-    `a maior de ${formatSeconds(stretchSec(longest))}, ${start}`
+    `${total.count} ${plural}, ${formatSeconds(total.totalSec)} in total; ` +
+    `the longest ${formatSeconds(stretchSec(longest))}, ${start}`
   );
 }
 
@@ -72,33 +72,33 @@ export function describeReason(reason: QualityReason, report: DataQualityReport)
   switch (reason) {
     case 'some_imu_faults': {
       const { missing, dead, frozen, invalid } = imu.rows;
-      return `Sensor de movimento (IMU) sem leituras fiáveis em ${rowsWithTime(missing + dead + frozen + invalid)}.`;
+      return `Motion sensor (IMU) without reliable readings in ${rowsWithTime(missing + dead + frozen + invalid)}.`;
     }
     case 'calibration_warning':
-      return 'A calibração tem um aviso: as acelerações podem estar desviadas.';
+      return 'The calibration has a warning: the accelerations may be offset.';
     case 'default_vehicle_values':
-      return `Limites calculados com valores por defeito: ${vehicle.defaults.map((value) => VALUE_LABELS[value]).join(', ')}.`;
+      return `Limits calculated with default values: ${vehicle.defaults.map((value) => VALUE_LABELS[value]).join(', ')}.`;
     case 'no_gps':
-      return 'Nenhuma posição de GPS medida.';
+      return 'No measured GPS position.';
     case 'low_gps_coverage':
-      return `Só ${formatShare(gps.coverage)} das linhas têm posição de GPS medida.`;
+      return `Only ${formatShare(gps.coverage)} of the rows have a measured GPS position.`;
     case 'long_gps_outage': {
       const outageSec = gps.outages.longest ? stretchSec(gps.outages.longest) : 0;
       const unmeasuredSec = unmeasured.longest ? stretchSec(unmeasured.longest) : 0;
       return outageSec > MAX_DOUBTFUL_STRETCH_SEC
-        ? `Falha de GPS de ${formatSeconds(outageSec)} seguidos.`
-        : `Sem GPS ou sem gravação durante ${formatSeconds(unmeasuredSec)} seguidos.`;
+        ? `GPS outage of ${formatSeconds(outageSec)} in a row.`
+        : `No GPS or no recording for ${formatSeconds(unmeasuredSec)} in a row.`;
     }
     case 'recording_gaps':
-      return `Faltam ${formatSeconds(gaps.totalSec)} de gravação.`;
+      return `${formatSeconds(gaps.totalSec)} of recording are missing.`;
     case 'estimated_speed':
-      return `Velocidade estimada em ${rowsWithTime(speed.estimatedRows)}.`;
+      return `Speed estimated in ${rowsWithTime(speed.estimatedRows)}.`;
     case 'rejected_rows':
-      return `${count(rows.rejectedTotal, 'linha rejeitada', 'linhas rejeitadas')} em ${rows.read}.`;
+      return `${count(rows.rejectedTotal, 'rejected row', 'rejected rows')} of ${rows.read}.`;
     case 'repaired_times':
-      return `Hora reparada em ${rowCount(rows.repairedTimes)}.`;
+      return `Time repaired in ${rowCount(rows.repairedTimes)}.`;
     default:
-      return `Sem nota: ${describeBlocker(reason, needs.movingSec)}.`;
+      return `No score: ${describeBlocker(reason, needs.movingSec)}.`;
   }
 }
 
@@ -113,59 +113,59 @@ export function describeMeasurements(report: DataQualityReport): Array<[label: s
   const { missing, dead, frozen, invalid } = imu.rows;
 
   const rejected = joinParts([
-    incompleteRow > 0 && count(incompleteRow, 'incompleta', 'incompletas'),
-    invalidValue > 0 && `${invalidValue} com valores inválidos`,
-    spike > 0 && `${spike} com picos`,
+    incompleteRow > 0 && count(incompleteRow, 'incomplete', 'incomplete'),
+    invalidValue > 0 && `${invalidValue} with invalid values`,
+    spike > 0 && `${spike} with spikes`,
   ]);
   const imuFaults = joinParts([
-    missing > 0 && `sem leituras em ${rowsWithTime(missing)}`,
-    dead > 0 && `a 0 g em ${rowsWithTime(dead)}`,
-    frozen > 0 && `bloqueado em ${rowsWithTime(frozen)}`,
-    invalid > 0 && `leituras inválidas em ${rowCount(invalid)} (rejeitadas)`,
+    missing > 0 && `no readings in ${rowsWithTime(missing)}`,
+    dead > 0 && `at 0 g in ${rowsWithTime(dead)}`,
+    frozen > 0 && `stuck in ${rowsWithTime(frozen)}`,
+    invalid > 0 && `invalid readings in ${rowCount(invalid)} (rejected)`,
   ]);
   const longestImu = imu.faults.count > 1 && imu.faults.longest;
 
   const details: Array<[string, string]> = [
-    ['Linhas', `${rows.read} lidas, ${rows.used} usadas`],
-    ['Rejeitadas', rejected === '' ? 'nenhuma' : rejected],
-    ['Horas reparadas', rows.repairedTimes === 0 ? 'nenhuma' : rowCount(rows.repairedTimes)],
-    ['Posição GPS', `medida em ${formatShare(gps.coverage)} das linhas`],
+    ['Rows', `${rows.read} read, ${rows.used} used`],
+    ['Rejected', rejected === '' ? 'none' : rejected],
+    ['Repaired times', rows.repairedTimes === 0 ? 'none' : rowCount(rows.repairedTimes)],
+    ['GPS position', `measured in ${formatShare(gps.coverage)} of the rows`],
     [
-      'Falhas de GPS',
-      gps.outages.count === 0 ? 'nenhuma' : describeStretches(gps.outages, 'falha', 'falhas'),
+      'GPS outages',
+      gps.outages.count === 0 ? 'none' : describeStretches(gps.outages, 'outage', 'outages'),
     ],
   ];
-  if (gps.firstFixSec === null) details.push(['Primeira posição', 'nunca']);
+  if (gps.firstFixSec === null) details.push(['First position', 'never']);
   else if (gps.firstFixSec > 0) {
-    details.push(['Primeira posição', `aos ${formatSeconds(gps.firstFixSec)}`]);
+    details.push(['First position', `at ${formatSeconds(gps.firstFixSec)}`]);
   }
   details.push(
     [
-      'Posições descartadas',
-      gps.droppedRows === 0 ? 'nenhuma' : `${rowCount(gps.droppedRows)} com saltos impossíveis`,
+      'Dropped positions',
+      gps.droppedRows === 0 ? 'none' : `${rowCount(gps.droppedRows)} with impossible jumps`,
     ],
     [
-      'Velocidade',
+      'Speed',
       speed.estimatedRows === 0
-        ? 'medida em todas as linhas'
-        : `estimada em ${rowCount(speed.estimatedRows)}: ` +
-          describeStretches(speed.estimated, 'troço', 'troços').replace('a maior', 'o maior'),
+        ? 'measured in all rows'
+        : `estimated in ${rowCount(speed.estimatedRows)}: ` +
+          describeStretches(speed.estimated, 'section', 'sections'),
     ],
     [
-      'Lacunas de gravação',
-      gaps.count === 0 ? 'nenhuma' : describeStretches(gaps, 'lacuna', 'lacunas'),
+      'Recording gaps',
+      gaps.count === 0 ? 'none' : describeStretches(gaps, 'gap', 'gaps'),
     ],
     [
       'IMU',
-      (imuFaults === '' ? 'sem falhas' : imuFaults) +
-        (longestImu ? `; a falha maior de ${formatSeconds(stretchSec(longestImu))}` : ''),
+      (imuFaults === '' ? 'no faults' : imuFaults) +
+        (longestImu ? `; the longest fault ${formatSeconds(stretchSec(longestImu))}` : ''),
     ],
     [
-      'Em movimento',
-      `${Math.floor(needs.measuredMovingSec + 1e-6)} s com velocidade medida ` +
-        `(mínimo ${needs.minMovingSec} s)`,
+      'Moving',
+      `${Math.floor(needs.measuredMovingSec + 1e-6)} s with measured speed ` +
+        `(minimum ${needs.minMovingSec} s)`,
     ],
-    ['Amostras', `${needs.samples} (mínimo ${needs.minSamples})`],
+    ['Samples', `${needs.samples} (minimum ${needs.minSamples})`],
   );
   return details;
 }
@@ -175,9 +175,9 @@ export function describeQuality(report: DataQualityReport): string {
   const [first] = report.reasons;
   const more = report.reasons.length - 1;
   return (
-    `Dados: ${LEVEL_LABELS[report.level]}.` +
+    `Data: ${LEVEL_LABELS[report.level]}.` +
     (first ? ` ${describeReason(first, report)}` : '') +
-    (more > 0 ? ` E mais ${count(more, 'motivo', 'motivos')}.` : '')
+    (more > 0 ? ` And ${count(more, 'more reason', 'more reasons')}.` : '')
   );
 }
 
@@ -210,10 +210,10 @@ export function createDataQualityPanel(callbacks: DataQualityPanelCallbacks): Da
   const badge = el('span', 'quality-badge');
   badge.setAttribute('role', 'status');
   const header = el('div', 'section-row');
-  header.append(el('h2', 'panel-heading', 'QUALIDADE DOS DADOS'), badge);
+  header.append(el('h2', 'panel-heading', 'DATA QUALITY'), badge);
   const reasonList = el('ul', 'quality-reasons');
 
-  const highlightBtn = el('button', 'preset-btn', 'Destacar no mapa');
+  const highlightBtn = el('button', 'preset-btn', 'Highlight on map');
   highlightBtn.type = 'button';
   highlightBtn.style.setProperty('--highlight-color', DOUBTFUL_COLOR);
   highlightBtn.addEventListener('click', () => callbacks.onHighlightChange(!highlighted));
@@ -225,12 +225,12 @@ export function createDataQualityPanel(callbacks: DataQualityPanelCallbacks): Da
   const legend = el(
     'div',
     'field-hint',
-    'Faixa rosa: dados estimados. Tracejado: sem gravação. O ponto marca o início.',
+    'Pink band: estimated data. Dashed: no recording. The dot marks the start.',
   );
 
   const details = el('details', 'quality-details');
   const facts = el('dl', 'quality-facts');
-  details.append(el('summary', undefined, 'Detalhes'), facts);
+  details.append(el('summary', undefined, 'Details'), facts);
   section.append(header, reasonList, buttons, legend, details);
 
   function addFact(label: string, lines: readonly string[]): void {
@@ -265,20 +265,20 @@ export function createDataQualityPanel(callbacks: DataQualityPanelCallbacks): Da
     buttons.classList.toggle('is-hidden', !longest);
     highlightBtn.disabled = !onMap;
     highlightBtn.title = onMap
-      ? 'Marca os troços com dados estimados ou em falta'
-      : 'A viagem não tem posições para mostrar no mapa';
-    jumpBtn.textContent = longest ? `Ir para o maior (${formatSeconds(stretchSec(longest))})` : '';
+      ? 'Marks the sections with estimated or missing data'
+      : 'The trip has no positions to show on the map';
+    jumpBtn.textContent = longest ? `Go to longest (${formatSeconds(stretchSec(longest))})` : '';
 
     facts.replaceChildren();
     if (reasons.length > MAX_VISIBLE_REASONS) {
-      addFact('Outros motivos', reasons.slice(MAX_VISIBLE_REASONS));
+      addFact('Other reasons', reasons.slice(MAX_VISIBLE_REASONS));
     }
     for (const [label, text] of describeMeasurements(report)) addFact(label, [text]);
-    addFact('Calibração', [describeCalibration(state.shownCalibrationMode, report.calibration.method)]);
+    addFact('Calibration', [describeCalibration(state.shownCalibrationMode, report.calibration.method)]);
     // A slope that is no fact has its own warning, with the whole explanation
-    addFact('Declive', [slope?.trusted ? describeSlope(slope) : slopeTag(slope).toLowerCase()]);
+    addFact('Slope', [slope?.trusted ? describeSlope(slope) : slopeTag(slope).toLowerCase()]);
     // The warnings about the car stay next to its search
-    if (vehicleSpecs) addFact('Carro', describeVehicleSources(vehicleSpecs, true).info);
+    if (vehicleSpecs) addFact('Car', describeVehicleSources(vehicleSpecs, true).info);
   }
 
   return { section, syncState };

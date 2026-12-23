@@ -25,58 +25,58 @@ const CHART_HEIGHT = 230;
 const PAD = { left: 34, right: 8, top: 10, bottom: 20 };
 
 export const SAFETY_NOTE =
-  'É uma margem de segurança, nunca uma velocidade recomendada. Não considera trânsito, limites ' +
-  'legais, visibilidade nem largura da estrada.';
+  'It is a safety margin, never a recommended speed. It does not consider traffic, legal ' +
+  'limits, visibility or the width of the road.';
 
 /** The asterisk of a corner in the table. */
 export const CORNER_NOTE =
-  '* Há uma paragem ou um troço desconhecido na curva ou perto dela, onde a simulação passa à ' +
-  'velocidade gravada, no máximo. Pode ser isso, e não a curva, a decidir a velocidade mínima. ' +
-  'Os tempos são sem paragens.';
+  '* There is a stop or an unknown section in or near the corner, where the simulation passes at ' +
+  'the recorded speed at most. That, and not the corner, may be what sets the lowest speed. ' +
+  'Times are without stops.';
 
 const LEVELS: ReadonlyArray<{ value: LimitLevel; label: string; title: string }> = [
-  { value: 'mode', label: 'Limite do modo', title: 'Os limites mais baixos do modo escolhido, os mesmos da nota.' },
-  { value: 'physical', label: 'Limite físico', title: 'Toda a aderência do piso: acima disto o carro não segue a estrada.' },
+  { value: 'mode', label: 'Mode limit', title: 'The lower limits of the chosen mode, the same ones the score uses.' },
+  { value: 'physical', label: 'Physical limit', title: 'All the grip of the road: above this the car does not follow the road.' },
 ];
 
 const ESTIMATE_LABELS: Record<LimitEstimate['value'], string> = {
-  dragCoefficient: 'Coeficiente de arrasto',
-  frontalArea: 'Área frontal (m²)',
-  drivelineEfficiency: 'Rendimento da transmissão',
-  rollingResistance: 'Resistência ao rolamento',
-  drivetrain: 'Tração',
-  geometry: 'Centro de gravidade, distância entre eixos e peso por eixo',
+  dragCoefficient: 'Drag coefficient',
+  frontalArea: 'Frontal area (m²)',
+  drivelineEfficiency: 'Driveline efficiency',
+  rollingResistance: 'Rolling resistance',
+  drivetrain: 'Drivetrain',
+  geometry: 'Center of gravity, wheelbase and weight per axle',
 };
 
 const kmh = (ms: number): string => String(Math.round(ms * 3.6));
-const decimal = (value: number): string => String(value).replace('.', ',');
+const decimal = (value: number): string => String(value);
 
 export function describeEstimate({ value, amount, source }: LimitEstimate): string {
   const shown = amount === null ? '' : `: ${decimal(amount)}`;
-  return `${ESTIMATE_LABELS[value]}${shown} (estimado, ${source})`;
+  return `${ESTIMATE_LABELS[value]}${shown} (estimated, ${source})`;
 }
 
 /** The result in one or two sentences. */
 export function describeLimit(result: LimitSpeedResult, level: LimitLevel): string {
   const { road, levels, recordedKnownSec } = result;
   const { knownSec, exceededM, impassableM } = levels[level];
-  if (road.knownM <= 0) return 'Não há nenhum troço com dados suficientes para simular.';
-  const parts = [`Limite conhecido em ${formatShare(road.knownM / Math.max(road.totalM, road.knownM))} do percurso.`];
+  if (road.knownM <= 0) return 'There is no section with enough data to simulate.';
+  const parts = [`Limit known on ${formatShare(road.knownM / Math.max(road.totalM, road.knownM))} of the route.`];
   const share = exceededM / road.knownM;
   parts.push(
     exceededM > 0
-      ? `Passaste o limite em ${share < 0.001 ? 'menos de 0,1%' : formatShare(share)} dele.`
-      : 'Ficaste sempre abaixo dele.',
+      ? `You passed the limit on ${share < 0.001 ? 'less than 0.1%' : formatShare(share)} of it.`
+      : 'You always stayed below it.',
   );
   if (impassableM > 0) {
     parts.push(
       level === 'physical'
-        ? `Em ${Math.ceil(impassableM)} m o carro não conseguiria subir ou travar, por isso não há tempo total.`
-        : `Em ${Math.ceil(impassableM)} m a inclinação pede mais do que os limites do modo permitem, por isso não há tempo total.`,
+        ? `On ${Math.ceil(impassableM)} m the car could not climb or brake, so there is no total time.`
+        : `On ${Math.ceil(impassableM)} m the slope asks for more than the mode limits allow, so there is no total time.`,
     );
   } else {
     parts.push(
-      `Em movimento: ${formatSeconds(recordedKnownSec)} gravados, ${formatSeconds(knownSec)} no limite.`,
+      `Moving: ${formatSeconds(recordedKnownSec)} recorded, ${formatSeconds(knownSec)} at the limit.`,
     );
   }
   return parts.join(' ');
@@ -87,7 +87,7 @@ export function describeCorner(corner: LimitCorner, level: LimitLevel): string[]
   const { kind, number, recorded, simulated, isPartial, isHeldBack } = corner;
   const pass = simulated[level];
   return [
-    `${number} ${kind === 'left' ? '↰ esquerda' : '↱ direita'}${isPartial || isHeldBack[level] ? ' *' : ''}`,
+    `${number} ${kind === 'left' ? '↰ left' : '↱ right'}${isPartial || isHeldBack[level] ? ' *' : ''}`,
     `${kmh(recorded.lowestMs)} km/h`,
     `${kmh(pass.lowestMs)} km/h`,
     formatSeconds(recorded.sec),
@@ -209,7 +209,7 @@ export function createLimitSpeedPanel(
   const levelButtons = (): { group: HTMLElement; sync(level: LimitLevel): void } => {
     const group = el('div', 'segmented-group limit-levels');
     group.setAttribute('role', 'group');
-    group.setAttribute('aria-label', 'Limite usado');
+    group.setAttribute('aria-label', 'Limit used');
     const buttons = LEVELS.map(({ value, label, title }) => {
       const node = button('seg-btn', label, () => callbacks.onLevelChange(value));
       node.title = title;
@@ -233,13 +233,13 @@ export function createLimitSpeedPanel(
   const text = el('div', 'field-hint limit-section__text');
   text.setAttribute('aria-live', 'polite');
   const playBtn = button('preset-btn', '', () => callbacks.onPlayingChange(!shown?.simulationPlaying));
-  const detailsBtn = button('preset-btn', 'Ver detalhes…', open);
+  const detailsBtn = button('preset-btn', 'See details…', open);
   const row = el('div', 'preset-row');
   row.append(playBtn, detailsBtn);
   const message = el('div', 'alert-banner alert-banner--error');
   message.setAttribute('role', 'alert');
   section.append(
-    el('h2', 'panel-heading', 'MARGEM ATÉ AO LIMITE'),
+    el('h2', 'panel-heading', 'MARGIN TO THE LIMIT'),
     panelLevels.group,
     text,
     row,
@@ -249,17 +249,17 @@ export function createLimitSpeedPanel(
 
   // Dialog
   const dialog = el('dialog', 'limit-dialog');
-  dialog.setAttribute('aria-label', 'Margem até ao limite');
+  dialog.setAttribute('aria-label', 'Margin to the limit');
   const head = el('div', 'limit-dialog__head');
   const dialogLevels = levelButtons();
   head.append(
-    el('h2', 'panel-heading', 'MARGEM ATÉ AO LIMITE'),
+    el('h2', 'panel-heading', 'MARGIN TO THE LIMIT'),
     dialogLevels.group,
-    button('preset-btn', 'Ver no mapa', () => {
+    button('preset-btn', 'Show on map', () => {
       dialog.close();
       callbacks.onShowOnMap();
     }),
-    button('preset-btn', 'Fechar', () => dialog.close()),
+    button('preset-btn', 'Close', () => dialog.close()),
   );
   const summary = el('p', 'limit-dialog__text');
   const chart = el('div', 'limit-chart');
@@ -274,14 +274,14 @@ export function createLimitSpeedPanel(
   };
   const pointed = el('span', 'ghost-chart__pointed tabular-nums');
   legend.append(
-    legendItem(COLORS.recorded, 'gravada'),
-    legendItem(COLORS.mode, 'limite do modo'),
-    legendItem(COLORS.physical, 'limite físico (tracejado)'),
+    legendItem(COLORS.recorded, 'recorded'),
+    legendItem(COLORS.mode, 'mode limit'),
+    legendItem(COLORS.physical, 'physical limit (dashed)'),
     pointed,
   );
   chart.append(canvas, crosshair);
   const cornerHead = el('tr');
-  for (const label of ['Curva', 'Mínima gravada', 'Mínima no limite', 'Tempo gravado', 'Tempo no limite']) {
+  for (const label of ['Corner', 'Lowest recorded', 'Lowest at limit', 'Time recorded', 'Time at limit']) {
     const cell = el('th', undefined, label);
     cell.scope = 'col';
     cornerHead.append(cell);
@@ -302,10 +302,10 @@ export function createLimitSpeedPanel(
     summary,
     chart,
     legend,
-    el('h3', 'panel-heading', 'CURVAS'),
+    el('h3', 'panel-heading', 'CORNERS'),
     table,
     cornerNote,
-    el('h3', 'panel-heading', 'O QUE A SIMULAÇÃO ASSUME'),
+    el('h3', 'panel-heading', 'WHAT THE SIMULATION ASSUMES'),
     assumptions,
   );
   dialog.append(head, body);
@@ -345,8 +345,8 @@ export function createLimitSpeedPanel(
     const point = rowAtDistance(road.distM, at);
     const place = `${decimal(Number((at / 1000).toFixed(2)))} km: `;
     pointed.textContent = Number.isFinite(limit('mode'))
-      ? `${place}gravada ${kmh(road.recordedMs[point] ?? 0)}, modo ${kmh(limit('mode'))}, físico ${kmh(limit('physical'))} km/h`
-      : `${place}limite desconhecido`;
+      ? `${place}recorded ${kmh(road.recordedMs[point] ?? 0)}, mode ${kmh(limit('mode'))}, physical ${kmh(limit('physical'))} km/h`
+      : `${place}limit unknown`;
   });
   chart.addEventListener('pointerleave', leaveChart);
   function leaveChart(): void {
@@ -374,7 +374,7 @@ export function createLimitSpeedPanel(
     summary.textContent = describeLimit(result, level);
     canvas.setAttribute(
       'aria-label',
-      `Velocidade gravada e limites ao longo do percurso. ${summary.textContent}`,
+      `Recorded speed and limits along the route. ${summary.textContent}`,
     );
     const { corners, road, estimates } = result;
     tbody.replaceChildren(
@@ -384,7 +384,7 @@ export function createLimitSpeedPanel(
           const node = el('td', undefined, i === 0 ? undefined : cell);
           if (i === 0) {
             const jump = button('limit-corners__jump', cell, () => seek(corner.startSec));
-            jump.title = 'Saltar para esta curva';
+            jump.title = 'Jump to this corner';
             node.append(jump);
           }
           row.append(node);
@@ -393,7 +393,7 @@ export function createLimitSpeedPanel(
       }),
     );
     if (corners.length === 0) {
-      const cell = el('td', undefined, 'Nenhuma curva encontrada nos troços conhecidos.');
+      const cell = el('td', undefined, 'No corner found in the known sections.');
       cell.colSpan = 5;
       const row = el('tr');
       row.append(cell);
@@ -406,13 +406,13 @@ export function createLimitSpeedPanel(
     assumptions.replaceChildren(
       ...[
         SAFETY_NOTE,
-        'O carro segue a linha gravada, não a melhor linha, com pneus e travões ideais e sem tempo para mudar de velocidade.',
-        'Lacunas, túneis e paragens não têm limite. A simulação entra e sai deles à velocidade gravada, ou mais devagar se for preciso, e para onde paraste.',
+        'The car follows the recorded line, not the best line, with ideal tyres and brakes and no time taken to change gear.',
+        'Gaps, tunnels and stops have no limit. The simulation enters and leaves them at the recorded speed, or slower if needed, and stops where you stopped.',
         road.usesSlope
-          ? `Declive incluído (${slopeTag(slope ?? null).toLowerCase()}).`
-          : 'Declive não incluído: ainda não foi verificado, não é fiável ou não existe.',
+          ? `Slope included (${slopeTag(slope ?? null).toLowerCase()}).`
+          : 'Slope not included: it has not been checked yet, is not reliable or does not exist.',
         ...estimates.map(describeEstimate),
-        'A nota, os pilares e os incidentes não mudam.',
+        'The score, the pillars and the incidents do not change.',
       ].map((item) => el('li', undefined, item)),
     );
     redraw();
@@ -439,13 +439,13 @@ export function createLimitSpeedPanel(
     const { result, isLoading, level } = limitSpeed;
     section.classList.toggle('is-hidden', trip === null);
     panelLevels.sync(level);
-    text.textContent = isLoading ? 'A calcular…' : result ? describeLimit(result, level) : '';
+    text.textContent = isLoading ? 'Calculating…' : result ? describeLimit(result, level) : '';
     const hasTrip = ghostCar.trip !== null || (ghostCar.isLoading && !simulationPlaying);
-    playBtn.textContent = simulationPlaying ? 'Parar simulação' : 'Ver como fantasma';
+    playBtn.textContent = simulationPlaying ? 'Stop simulation' : 'Watch as ghost';
     playBtn.disabled = !simulationPlaying && (hasTrip || !result || result.road.knownM <= 0);
     playBtn.title = hasTrip
-      ? 'Há uma segunda viagem como fantasma. Remove-a primeiro.'
-      : 'O carro simulado parte a teu lado em cada paragem ou troço desconhecido.';
+      ? 'There is a second trip as the ghost. Remove it first.'
+      : 'The simulated car starts beside you at every stop or unknown section.';
     detailsBtn.disabled = !result;
     message.textContent = limitSpeed.message ?? '';
     message.classList.toggle('is-hidden', !limitSpeed.message);

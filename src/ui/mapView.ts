@@ -21,8 +21,11 @@ import { TERRARIUM_TILES } from './terrainHeights.ts';
 const GRAVITY_MS2 = 9.80665;
 const RAD_TO_DEG = 180 / Math.PI;
 
-const DEFAULT_CENTER: [number, number] = [-8.611, 41.1579]; // Porto, Portugal
-const DEFAULT_ZOOM = 12;
+/** Mainland Portugal, which is on screen until there is a trip. */
+export const START_BOUNDS: [[number, number], [number, number]] = [
+  [-9.55, 36.95],
+  [-6.18, 42.16],
+];
 const MIN_3D_ZOOM = 14.8;
 const MAX_3D_PITCH_DEG = 85;
 
@@ -83,7 +86,7 @@ const RIBBON_METRIC_META: Record<RibbonMetric, RibbonMetricMeta> = {
   speed: { key: 'speed', label: 'Speed', unit: 'km/h', min: 0, max: 120 },
   ay: { key: 'ay', label: 'Lateral |ay|', unit: 'G', min: 0, max: 0.8 },
   ax: { key: 'ax', label: 'Longitudinal |ax|', unit: 'G', min: 0, max: 0.8 },
-  roadGradePct: { key: 'roadGradePct', label: 'Road Grade', unit: '%', min: 0, max: 12 },
+  roadGradePct: { key: 'roadGradePct', label: 'Slope', unit: '%', min: 0, max: 12 },
   limitUse: { key: 'limitUse', label: 'Speed / limit speed', unit: '%', min: 0, max: 100 },
 };
 
@@ -636,7 +639,7 @@ export function createMapView(
   const externalCameraControl = Boolean(options.externalCameraControl);
 
   // Reusable single-object GeoJSON payload for zero-allocation 60 FPS updates
-  const vehicleCoord: [number, number] = [DEFAULT_CENTER[0], DEFAULT_CENTER[1]];
+  const vehicleCoord: [number, number] = [0, 0];
   const vehicleFeature: Feature<Point, { bearing: number; speedKmh: number }> = {
     type: 'Feature',
     properties: { bearing: 0, speedKmh: 0 },
@@ -653,9 +656,10 @@ export function createMapView(
   const map = new maplibregl.Map({
     container,
     style: getStyleForBasemap(basemapMode),
-    center: DEFAULT_CENTER,
-    zoom: DEFAULT_ZOOM,
-    pitch: is3D ? 65 : 0,
+    bounds: START_BOUNDS,
+    // Under the top bar. Flat, because a tilted map would show other countries instead
+    fitBoundsOptions: { padding: { top: 84, bottom: 20, left: 20, right: 20 } },
+    pitch: 0,
     bearing: 0,
     maxPitch: is3D ? MAX_3D_PITCH_DEG : 0,
     attributionControl: { compact: true },

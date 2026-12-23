@@ -33,6 +33,7 @@ Read the "Decisions" section of `docs/AUDIT.md` before changing parsing, calibra
    - Every grade carries its scoring version. Compare grades only within one version.
 
 5. STANDARDS & STACK:
+   - The interface is in English (`test/ui/interfaceLanguage.test.ts` checks it). Issues stay in Portuguese.
    - TypeScript with `"strict": true` and `"noUncheckedIndexedAccess": true` (avoid `as any`).
    - `src/core/` 100% pure, with zero DOM and zero external math libraries (compatible with Vitest/Node.js and Web Workers).
    - Unit and integration tests in **Vitest** (`npm run check` must pass before merges).

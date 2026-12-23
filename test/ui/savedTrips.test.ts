@@ -181,14 +181,14 @@ describe('saving', () => {
     await saveTrip();
     await saveTrip();
     expect(view.trips).toHaveLength(1);
-    expect(view.message?.text).toContain('já estava guardada');
+    expect(view.message?.text).toContain('was already saved');
   });
 
   it('a full disk leaves the app as it was, with the reason', async () => {
     records.writeError = new DOMException('full', 'QuotaExceededError');
     await saveTrip();
     expect(view).toMatchObject({ saving: false, trips: [], message: { isError: true } });
-    expect(view.message?.text).toContain('Não há espaço');
+    expect(view.message?.text).toContain('no space');
   });
 });
 
@@ -236,7 +236,7 @@ describe('opening', () => {
     await saved.open(id, 'main');
     expect(requestCount).toBe(1);
     expect(view.message).toMatchObject({ isError: true });
-    expect(view.message?.text).toContain('danificada');
+    expect(view.message?.text).toContain('damaged');
   });
 
   it('warns when the car of the trip is not in the catalog', async () => {
@@ -274,7 +274,7 @@ describe('the list', () => {
     await saved.open('x', 'main');
     await saved.remove('x');
     expect(view).toMatchObject({ available: false, trips: null, hasTrip: true });
-    expect(view.message?.text).toContain('não permite');
+    expect(view.message?.text).toContain('cannot save');
   });
 
   it('says when the browser refuses to read the trips', async () => {
@@ -298,9 +298,9 @@ describe('the trip in words', () => {
   });
 
   it('formats dates and durations', () => {
-    expect(describeDate(BASE_MS, 'UTC')).toMatch(/17\/11\/2026.*17:21/);
-    expect(describeDate(null)).toBe('Data desconhecida');
-    expect(describeDate(9e15)).toBe('Data desconhecida');
+    expect(describeDate(BASE_MS, 'UTC')).toMatch(/17 Nov 2026.*17:21/);
+    expect(describeDate(null)).toBe('Unknown date');
+    expect(describeDate(9e15)).toBe('Unknown date');
     expect([42, 59.6, 1084, 3599, 3900].map(describeDuration)).toEqual([
       '42 s',
       '1 min',
@@ -320,10 +320,10 @@ describe('the trip in words', () => {
       preview: { ...info.preview, grade: { score: 88, letter: 'A', scoringVersion: 'v2.2' } },
     };
     const [, car, grade] = describeSavedTrip(graded, 'UTC');
-    expect(car).toBe('CSV CAR · carga 82 kg');
-    expect(grade).toBe('Nota ao guardar: 88/100 (A) · v2.2 · provisória · Competição · piso 0,55');
+    expect(car).toBe('CSV CAR · payload 82 kg');
+    expect(grade).toBe('Score when saved: 88/100 (A) · v2.2 · provisional · Competition · grip 0.55');
     const usual = { ...info.preview, grade: null, tripMode: 'road', surfaceGrip: 0.95 } as const;
-    expect(describeSavedTrip({ ...info, preview: usual })[2]).toBe('Sem nota ao guardar');
+    expect(describeSavedTrip({ ...info, preview: usual })[2]).toBe('No score when saved');
   });
 
   it('an entry that cannot be described is shown as damaged instead of hiding the others', async () => {
@@ -332,13 +332,13 @@ describe('the trip in words', () => {
     const broken = { ...info, preview: { ...info.preview, distanceKm: null as unknown as number } };
     const { name, lines } = describeEntry({ id: 'x', info: broken, problem: null });
     expect(name).toBe('Trip');
-    expect(lines[0]).toContain('Danificada');
+    expect(lines[0]).toContain('Damaged');
   });
 
   it('says why a trip cannot be opened', () => {
     const lines = (problem: 'damaged' | 'newer') =>
       describeEntry({ id: 'x', info: null, problem }).lines[0];
-    expect(lines('damaged')).toContain('Danificada');
-    expect(lines('newer')).toContain('mais recente');
+    expect(lines('damaged')).toContain('Damaged');
+    expect(lines('newer')).toContain('newer');
   });
 });

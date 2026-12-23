@@ -207,13 +207,13 @@ export function createGhostPanel(callbacks: GhostPanelCallbacks): GhostPanel {
     node.addEventListener('click', onClick);
     return node;
   };
-  const loadBtn = button('Carregar segunda viagem', () => fileInput.click());
+  const loadBtn = button('Load second trip', () => fileInput.click());
   let visible = true;
-  const visibleBtn = button('Ocultar', () => callbacks.onVisibleChange(!visible));
+  const visibleBtn = button('Hide', () => callbacks.onVisibleChange(!visible));
   /** The latest file that is still being read. */
   let reading: File | null = null;
   let readError: string | null = null;
-  const removeBtn = button('Remover', () => {
+  const removeBtn = button('Remove', () => {
     // While a file is read, the ghost on screen stays
     if (reading) setReading(null);
     else callbacks.onRemove();
@@ -222,7 +222,7 @@ export function createGhostPanel(callbacks: GhostPanelCallbacks): GhostPanel {
   const buttons = el('div', 'preset-row');
   buttons.append(loadBtn, visibleBtn, removeBtn);
   section.append(
-    el('h2', 'panel-heading', 'VIAGEM FANTASMA'),
+    el('h2', 'panel-heading', 'GHOST TRIP'),
     hint,
     fileName,
     gradeList,
@@ -251,7 +251,7 @@ export function createGhostPanel(callbacks: GhostPanelCallbacks): GhostPanel {
       callbacks.onFile(text, file.name);
     } catch {
       if (reading !== file) return;
-      setReading(null, 'Erro: não foi possível ler o ficheiro.');
+      setReading(null, 'Error: the file could not be read.');
     }
   }
 
@@ -263,7 +263,7 @@ export function createGhostPanel(callbacks: GhostPanelCallbacks): GhostPanel {
 
   // Row of the HUD
   const hudRow = el('section', 'ghost-row glass-panel is-hidden');
-  hudRow.setAttribute('aria-label', 'Comparação com a viagem fantasma');
+  hudRow.setAttribute('aria-label', 'Comparison with the ghost trip');
   const readout = el('div', 'ghost-row__readout');
   const timeText = el('div', 'ghost-row__time tabular-nums');
   const movingText = el('div', 'ghost-row__detail tabular-nums');
@@ -273,7 +273,7 @@ export function createGhostPanel(callbacks: GhostPanelCallbacks): GhostPanel {
   const chart = el('div', 'ghost-chart');
   chart.tabIndex = 0;
   chart.setAttribute('role', 'slider');
-  chart.setAttribute('aria-label', 'Posição no troço comum com a viagem fantasma');
+  chart.setAttribute('aria-label', 'Position on the shared section with the ghost trip');
   chart.setAttribute('aria-valuemin', '0');
   chart.setAttribute('aria-valuemax', '100');
   const canvas = el('canvas', 'ghost-chart__canvas');
@@ -289,8 +289,8 @@ export function createGhostPanel(callbacks: GhostPanelCallbacks): GhostPanel {
     return item;
   };
   const pointed = el('span', 'ghost-chart__pointed tabular-nums');
-  const allKey = legendItem(GHOST_COLOR, 'com paragens');
-  const movingKey = legendItem(MOVING_COLOR, 'sem paragens');
+  const allKey = legendItem(GHOST_COLOR, 'with stops');
+  const movingKey = legendItem(MOVING_COLOR, 'without stops');
   const note = el('span', 'ghost-chart__note');
   legend.append(
     allKey,
@@ -298,7 +298,7 @@ export function createGhostPanel(callbacks: GhostPanelCallbacks): GhostPanel {
     note,
     pointed,
   );
-  const upName = (): string => (isSimulation() ? 'simulação' : 'fantasma');
+  const upName = (): string => (isSimulation() ? 'simulation' : 'ghost');
   const plot = el('div', 'ghost-row__plot');
   plot.append(chart, legend);
   hudRow.append(readout, plot);
@@ -332,11 +332,11 @@ export function createGhostPanel(callbacks: GhostPanelCallbacks): GhostPanel {
     const distM = profile.distM[i] ?? 0;
     crosshair.style.left = `${(distM / (profile.distM[profile.distM.length - 1] || 1)) * 100}%`;
     crosshair.classList.remove('is-hidden');
-    const place = `${(distM / 1000).toFixed(1).replace('.', ',')} km: `;
+    const place = `${(distM / 1000).toFixed(1)} km: `;
     pointed.textContent = isSimulation()
-      ? place + describeTimeDifference(profile.timeSec[i] ?? 0, 'Simulação')
+      ? place + describeTimeDifference(profile.timeSec[i] ?? 0, 'Simulation')
       : `${place}${describeTimeDifference(profile.timeSec[i] ?? 0)} ` +
-        `(sem paragens: ${describeTimeDifference(profile.movingTimeSec[i] ?? 0)})`;
+        `(without stops: ${describeTimeDifference(profile.movingTimeSec[i] ?? 0)})`;
     chart.setAttribute('aria-valuetext', pointed.textContent);
   }
 
@@ -361,24 +361,24 @@ export function createGhostPanel(callbacks: GhostPanelCallbacks): GhostPanel {
     visible = ghostCar.visible;
     const { simulationPlaying } = state;
     hint.textContent = simulationPlaying
-      ? 'O carro fantasma é agora a simulação do limite. Uma segunda viagem toma o lugar dela.'
-      : 'Compara esta viagem com outra no mesmo percurso.';
+      ? 'The ghost car is now the limit simulation. A second trip takes its place.'
+      : 'Compare this trip with another on the same route.';
     hint.classList.toggle('is-hidden', trip !== null);
     fileName.textContent = trip?.fileName ?? '';
     fileName.classList.toggle('is-hidden', !trip);
     loadBtn.disabled = summary === null;
-    loadBtn.title = summary === null ? 'Carregar primeiro a viagem principal' : '';
+    loadBtn.title = summary === null ? 'Load the main trip first' : '';
     loadBtn.textContent = reading
-      ? 'A ler o ficheiro...'
+      ? 'Reading the file...'
       : isLoading
-        ? 'A comparar...'
+        ? 'Comparing...'
         : trip
-          ? 'Trocar'
-          : 'Carregar segunda viagem';
-    visibleBtn.textContent = visible ? 'Ocultar' : 'Mostrar';
+          ? 'Replace'
+          : 'Load second trip';
+    visibleBtn.textContent = visible ? 'Hide' : 'Show';
     visibleBtn.classList.toggle('is-hidden', !trip);
     removeBtn.classList.toggle('is-hidden', !trip && !isLoading && !reading);
-    removeBtn.textContent = trip && !reading ? 'Remover' : 'Cancelar';
+    removeBtn.textContent = trip && !reading ? 'Remove' : 'Cancel';
     message.textContent = reading ? '' : (readError ?? ghostCar.message ?? '');
     message.classList.toggle('is-hidden', message.textContent === '');
     hudRow.classList.toggle(
@@ -387,27 +387,27 @@ export function createGhostPanel(callbacks: GhostPanelCallbacks): GhostPanel {
     );
     hudRow.setAttribute(
       'aria-label',
-      simulationPlaying ? 'Comparação com a simulação do limite' : 'Comparação com a viagem fantasma',
+      simulationPlaying ? 'Comparison with the limit simulation' : 'Comparison with the ghost trip',
     );
     chart.title = simulationPlaying
-      ? 'Diferença de tempo para a simulação do limite, desde a última paragem ou troço desconhecido. Clicar salta para esse ponto.'
-      : `Diferença de tempo ao longo do troço comum. Clicar salta para esse ponto. ${GPS_ERROR_NOTE}`;
+      ? 'Time difference to the limit simulation, since the last stop or unknown section. Click to jump to that point.'
+      : `Time difference along the shared section. Click to jump to that point. ${GPS_ERROR_NOTE}`;
     chart.setAttribute(
       'aria-label',
       simulationPlaying
-        ? 'Posição no percurso com a simulação do limite'
-        : 'Posição no troço comum com a viagem fantasma',
+        ? 'Position on the route with the limit simulation'
+        : 'Position on the shared section with the ghost trip',
     );
-    allKey.textContent = simulationPlaying ? 'recomeça em cada paragem' : 'com paragens';
+    allKey.textContent = simulationPlaying ? 'restarts at every stop' : 'with stops';
     movingKey.classList.toggle('is-hidden', simulationPlaying);
     note.textContent = simulationPlaying
-      ? 'margem de segurança, não uma velocidade recomendada'
-      : 'erro do GPS: cerca de 1 s';
+      ? 'safety margin, not a recommended speed'
+      : 'GPS error: about 1 s';
 
     // The comparison may have arrived while the row was hidden, and nothing resized it since
     if (drawnWidth === 0) redraw();
 
-    quality.textContent = trip ? `Fantasma. ${describeQuality(trip.dataQuality)}` : '';
+    quality.textContent = trip ? `Ghost. ${describeQuality(trip.dataQuality)}` : '';
     quality.classList.toggle('is-hidden', !trip);
     const texts = trip
       ? describeGhostWarnings(
@@ -422,15 +422,15 @@ export function createGhostPanel(callbacks: GhostPanelCallbacks): GhostPanel {
     gradeList.classList.toggle('is-hidden', !trip);
     if (trip && summary && vehicleSpecs) {
       for (const [name, trips, specs] of [
-        ['Principal', summary, vehicleSpecs],
-        ['Fantasma', trip.summary, trip.vehicleSpecs],
+        ['Main', summary, vehicleSpecs],
+        ['Ghost', trip.summary, trip.vehicleSpecs],
       ] as const) {
-        const driver = name === 'Fantasma' ? trip.driverName : null;
-        const car = `${specs.name}, carga ${Math.round(specs.payloadKg)} kg`;
+        const driver = name === 'Ghost' ? trip.driverName : null;
+        const car = `${specs.name}, payload ${Math.round(specs.payloadKg)} kg`;
         gradeList.append(
           el('dt', undefined, name),
           // Until the ghost is graded with the same limits, its grade cannot be compared
-          el('dd', undefined, isLoading ? 'A reavaliar...' : describeGrade(trips)),
+          el('dd', undefined, isLoading ? 'Re-grading...' : describeGrade(trips)),
           el('dd', 'field-hint', driver ? `${driver} · ${car}` : car),
         );
       }
@@ -445,12 +445,12 @@ export function createGhostPanel(callbacks: GhostPanelCallbacks): GhostPanel {
     if (!next) return;
     total.textContent =
       `${describeSharedRoad(next.sharedDistM, next.profile.starts.length)}: ` +
-      `${describeTotal(next.totalTimeSec)}; sem paragens, ` +
+      `${describeTotal(next.totalTimeSec)}; without stops, ` +
       `${describeTotal(next.totalMovingTimeSec)}. ${GPS_ERROR_NOTE} ` +
-      'As notas são das viagens completas.';
+      'The scores are for the whole trips.';
     const range = profileRangeSec(next.profile);
-    upLabel.textContent = `▲ ${upName()} à frente (${formatSeconds(range.up)})`;
-    downLabel.textContent = `▼ ${upName()} atrás (${formatSeconds(range.down)})`;
+    upLabel.textContent = `▲ ${upName()} ahead (${formatSeconds(range.up)})`;
+    downLabel.textContent = `▼ ${upName()} behind (${formatSeconds(range.down)})`;
     redraw();
   }
 
@@ -465,11 +465,11 @@ export function createGhostPanel(callbacks: GhostPanelCallbacks): GhostPanel {
       setText(speedText, '');
       return;
     }
-    const name = isSimulation() ? 'Simulação' : 'Fantasma';
+    const name = isSimulation() ? 'Simulation' : 'Ghost';
     setText(timeText, describeTimeDifference(difference.timeSec, name));
     setText(
       movingText,
-      isSimulation() ? '' : `Sem paragens: ${describeTimeDifference(difference.movingTimeSec)}`,
+      isSimulation() ? '' : `Without stops: ${describeTimeDifference(difference.movingTimeSec)}`,
     );
     setText(speedText, describeSpeedDifference(difference.speedMs, name));
     const share = profileShareAt(comparison.profile, mainSec);

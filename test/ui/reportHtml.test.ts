@@ -80,13 +80,13 @@ describe('a protected file', () => {
     // 17:21 UTC
     expect(file).not.toMatch(/17:21|17h21/);
     // As a value: a drawing may have a 97 among its positions
-    expect(file).not.toMatch(/>97<|0,91/);
+    expect(file).not.toMatch(/>97<|0\.91/);
     // The exact totals of the whole trip
-    expect(file).not.toContain(source.summary.totalDistanceKm.toFixed(2).replace('.', ','));
+    expect(file).not.toContain(source.summary.totalDistanceKm.toFixed(2));
     // Without protection they are there, so the checks above can fail
     const open = render(source, OPEN);
-    for (const shown of ['Zulmira', '17:21', '0,91']) expect(open).toContain(shown);
-    expect(REPORT_FILE_NAME).toBe('relatorio-viagem.html');
+    for (const shown of ['Zulmira', '17:21', '0.91']) expect(open).toContain(shown);
+    expect(REPORT_FILE_NAME).toBe('trip-report.html');
   });
 
   it('has nothing hidden in it: no comments, scripts, tooltips, data or requests', () => {
@@ -96,9 +96,9 @@ describe('a protected file', () => {
   });
 
   it('says what is hidden and that the values are of the shown part', () => {
-    expect(file).toContain('O percurso desenhado fica a pelo menos 200 m');
-    expect(file).toContain('são só da parte mostrada');
-    expect(file).toContain('cerca de ');
+    expect(file).toContain('The drawn route stays at least 200 m away');
+    expect(file).toContain('are of the shown part only');
+    expect(file).toContain('about ');
   });
 });
 
@@ -106,16 +106,16 @@ describe('the content', () => {
   it('has every part of the report', () => {
     for (const part of [
       `${source.summary.finalScore}<small>/100`,
-      `versão ${source.summary.scoringVersion} · provisória`,
-      'Estabilidade em curva',
-      'Limites do carro (estrada)',
-      'Velocidade máxima',
-      'Desenho do percurso',
-      'Velocidade e aderência usada',
-      'Diagrama G-G',
-      'Massa em vazio: 1400 kg (carro selecionado)',
-      'Qualidade dos dados',
-      'Incidentes',
+      `version ${source.summary.scoringVersion} · provisional`,
+      'Cornering stability',
+      'Car limits (road)',
+      'Top speed',
+      'Route drawing',
+      'Speed and grip used',
+      'G-G diagram',
+      'Curb mass: 1400 kg (selected car)',
+      'Data quality',
+      'Incidents',
     ]) {
       expect(file).toContain(part);
     }
@@ -127,7 +127,7 @@ describe('the content', () => {
     const top = Math.max(...buildReportData(source, DEFAULT_REPORT_OPTIONS).shown!.chart.grip.map(Number));
     expect(top).toBeGreaterThan(1);
     expect(file).toContain('>150%</text>');
-    const [, line = ''] = file.split('Aderência usada (% do limite)')[1]!.match(/d="([^"]+)" fill="none" stroke="#1c5cab"/)!;
+    const [, line = ''] = file.split('Grip used (% of the limit)')[1]!.match(/d="([^"]+)" fill="none" stroke="#1c5cab"/)!;
     const heights = [...line.matchAll(/[ML][\d.]+ ([\d.]+)/g)].map(([, y]) => Number(y));
     // The plot is 80 units high and ends at 232
     expect(Math.min(...heights)).toBeCloseTo(232 - (80 * top) / 1.5, 0);
@@ -148,8 +148,8 @@ describe('the content', () => {
   });
 
   it('says clearly that it is not protected', () => {
-    expect(render(source, OPEN)).toContain('Sem proteção do percurso');
-    expect(file).not.toContain('Sem proteção do percurso');
+    expect(render(source, OPEN)).toContain('The route is not protected');
+    expect(file).not.toContain('The route is not protected');
   });
 });
 
@@ -161,13 +161,13 @@ describe('many incidents', () => {
   );
 
   it('says that the list is shortened and how many are missing', () => {
-    const [, missing] = many.match(/Lista encurtada: 24 de \d+ incidentes\. Faltam (\d+)/) ?? [];
+    const [, missing] = many.match(/Shortened list: 24 of \d+ incidents\. (\d+) left out/) ?? [];
     expect(Number(missing)).toBeGreaterThan(10);
-    expect(file).not.toContain('Lista encurtada');
+    expect(file).not.toContain('Shortened list');
   });
 
   it('keeps the numbers on the timeline apart and inside the drawing', () => {
-    const chart = many.match(/<svg[^>]*aria-label="Velocidade e.*?<\/svg>/)![0];
+    const chart = many.match(/<svg[^>]*aria-label="Speed and.*?<\/svg>/)![0];
     const dots = [...chart.matchAll(/<circle cx="([\d.]+)" cy="([\d.]+)"/g)].map(
       ([, x, y]) => [Number(x), Number(y)] as const,
     );
@@ -186,15 +186,15 @@ describe('unusual trips', () => {
     const broken = render(
       makeReportSource({ rowAt: (i) => (i > 1000 && i < 1200 ? { accel_x_raw_g: '' } : {}) }),
     );
-    expect(broken).toContain('Esta viagem não tem nota: leituras do IMU em falta.');
+    expect(broken).toContain('This trip has no score: missing IMU readings.');
     expect(broken).not.toContain('/100');
-    expect(broken).toContain('Diagrama G-G');
+    expect(broken).toContain('G-G diagram');
   });
 
   it('gives a very short trip a page without its route', () => {
     const short = render(makeReportSource({ rows: 200 }));
-    expect(short).toContain('demasiado curta para mostrar');
-    expect(short).not.toContain('Desenho do percurso');
+    expect(short).toContain('too short to show');
+    expect(short).not.toContain('Route drawing');
     expect(short.match(/class="page"/g)).toHaveLength(1);
   });
 
@@ -202,10 +202,10 @@ describe('unusual trips', () => {
     const tunnel = makeReportSource({
       rowAt: (i) => (i > 1000 && i < 1250 ? { lat: '', lon: '', speed_kmh: 0 } : {}),
     });
-    expect(render(tunnel)).toContain('Houve uma falha de GPS longa.');
-    expect(render(tunnel)).toContain('posição estimada');
-    expect(render(tunnel)).not.toMatch(/Falha de GPS de|% das linhas/);
-    expect(render(tunnel, OPEN)).toMatch(/Falha de GPS de 49,8 s seguidos/);
+    expect(render(tunnel)).toContain('There was a long GPS outage.');
+    expect(render(tunnel)).toContain('estimated position');
+    expect(render(tunnel)).not.toMatch(/GPS outage of|% of the rows/);
+    expect(render(tunnel, OPEN)).toMatch(/GPS outage of 49\.8 s in a row/);
   });
 });
 
@@ -221,18 +221,18 @@ describe('the margin of the grade', () => {
 
   it('is shown with its meaning, and without exact details in a protected report', () => {
     const margin = render({ ...source, uncertainty });
-    expect(margin).toContain('margem: 81 a 97');
-    expect(margin).toContain('continua provisória');
-    expect(margin).not.toContain('63 a 99');
+    expect(margin).toContain('margin: 81 to 97');
+    expect(margin).toContain('still provisional');
+    expect(margin).not.toContain('63 to 99');
     expect(margin).not.toContain('A 73%');
     const open = render({ ...source, uncertainty }, OPEN);
-    expect(open).toContain('63 a 99');
+    expect(open).toContain('63 to 99');
     expect(open).toContain('A 73%');
   });
 
   it('is missing until it is calculated, and without a grade', () => {
-    expect(file).toContain('ainda não foi calculada');
+    expect(file).toContain('has not been calculated yet');
     const summary = { ...source.summary, isSufficientData: false };
-    expect(render({ ...source, uncertainty, summary })).not.toContain('margem');
+    expect(render({ ...source, uncertainty, summary })).not.toMatch(/margin of error|margin: \d|the margin covers/i);
   });
 });

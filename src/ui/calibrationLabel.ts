@@ -11,8 +11,8 @@ export function describeCalibration(
   method: CalibrationMethod | null,
 ): string {
   if (method === null) return '';
-  if (method === 'csv_compensated') return 'Método ativo: compensação do LABSIS.';
+  if (method === 'csv_compensated') return 'Active method: LABSIS compensation.';
   return mode === 'recalibrate_raw'
-    ? 'Método ativo: recalibração bruta.'
-    : 'Método ativo: recalibração bruta, porque o ficheiro não traz valores compensados.';
+    ? 'Active method: raw recalibration.'
+    : 'Active method: raw recalibration, because the file has no compensated values.';
 }

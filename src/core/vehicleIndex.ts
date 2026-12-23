@@ -176,9 +176,9 @@ export function buildVehicleIndexFile(entries: Iterable<VehicleCatalogEntry>): V
 export function decodeVehicleIndex(file: VehicleIndexFile): VehicleSummary[] {
   if (file?.version !== VEHICLE_INDEX_VERSION) {
     throw new Error(
-      `O catálogo de veículos está no formato ${file?.version ?? 'desconhecido'} e a aplicação ` +
-        `precisa do formato ${VEHICLE_INDEX_VERSION}. Recarrega a página; se continuar, ` +
-        'gera o índice com "npm run build:catalog".',
+      `The car catalog is in format ${file?.version ?? 'unknown'} and the app needs ` +
+        `format ${VEHICLE_INDEX_VERSION}. Reload the page; if it continues, ` +
+        'build the index with "npm run build:catalog".',
     );
   }
 

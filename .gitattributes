@@ -1,0 +1,2 @@
+# Compared byte by byte with what scripts/buildDemoTrip.ts makes, also on Windows
+public/demo/*.csv text eol=lf

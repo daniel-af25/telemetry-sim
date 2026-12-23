@@ -67,7 +67,7 @@ export function labViewLabel(view: {
   isChase: boolean;
 }): string {
   if (!view.is3D) return 'LAB 2D • TOP-DOWN';
-  const projection = view.isIsometric ? 'ISOMÉTRICO' : 'PERSPETIVA';
+  const projection = view.isIsometric ? 'ISOMETRIC' : 'PERSPECTIVE';
   return `LAB 3D • ${projection}${view.isChase ? ' • CHASE' : ''}`;
 }
 
@@ -84,7 +84,7 @@ export function createLabOverlay(options: LabOverlayOptions): LabOverlayControll
   let focusBeforeOpen: Element | null = null;
 
   const overlay = el('section', 'lab-overlay glass-panel is-hidden');
-  overlay.setAttribute('aria-label', 'Lab Dinâmico de Engenharia 2D/3D');
+  overlay.setAttribute('aria-label', '2D/3D Engineering Lab');
 
   // -------------------------------------------------------------------------
   // Thin Contextual Header Bar
@@ -92,7 +92,7 @@ export function createLabOverlay(options: LabOverlayOptions): LabOverlayControll
   const header = el('div', 'lab-header');
   const titleGroup = el('div', 'lab-header__left');
   const modeBadge = el('span', 'lab-mode-badge');
-  const sessionTitleEl = el('span', 'lab-header__session', 'Sem sessão carregada');
+  const sessionTitleEl = el('span', 'lab-header__session', 'No trip loaded');
   titleGroup.append(modeBadge, sessionTitleEl);
 
   const controlsGroup = el('div', 'lab-header__controls');
@@ -100,9 +100,9 @@ export function createLabOverlay(options: LabOverlayOptions): LabOverlayControll
   // 2D Top-Down contextual controls
   const controls2D = el('div', 'lab-ctx-group');
   const followGroup = el('div', 'segmented-group');
-  const followBtn = el('button', 'seg-btn is-active', 'Seguir');
+  const followBtn = el('button', 'seg-btn is-active', 'Follow');
   followBtn.type = 'button';
-  const wholeTrackBtn = el('button', 'seg-btn', 'Trajeto completo');
+  const wholeTrackBtn = el('button', 'seg-btn', 'Full route');
   wholeTrackBtn.type = 'button';
   followGroup.append(followBtn, wholeTrackBtn);
 
@@ -124,35 +124,35 @@ export function createLabOverlay(options: LabOverlayOptions): LabOverlayControll
   // 3D Isometric contextual controls
   const controls3D = el('div', 'lab-ctx-group');
   const projGroup = el('div', 'segmented-group');
-  const isoBtn = el('button', 'seg-btn is-active', 'Isométrico');
+  const isoBtn = el('button', 'seg-btn is-active', 'Isometric');
   isoBtn.type = 'button';
-  isoBtn.title = 'Projeção ortográfica isométrica verdadeira (P)';
-  const perspBtn = el('button', 'seg-btn', 'Perspetiva');
+  isoBtn.title = 'True isometric orthographic projection (P)';
+  const perspBtn = el('button', 'seg-btn', 'Perspective');
   perspBtn.type = 'button';
-  perspBtn.title = 'Câmara em perspetiva (P)';
+  perspBtn.title = 'Perspective camera (P)';
   projGroup.append(isoBtn, perspBtn);
 
   const chase3DBtn = el('button', 'icon-btn lab-ctx-btn', 'Chase');
   chase3DBtn.type = 'button';
-  chase3DBtn.title = 'Bloquear câmara atrás do veículo (C)';
+  chase3DBtn.title = 'Lock the camera behind the car (C)';
 
-  const resetCamBtn = el('button', 'icon-btn lab-ctx-btn', 'Reset Câmara');
+  const resetCamBtn = el('button', 'icon-btn lab-ctx-btn', 'Reset camera');
   resetCamBtn.type = 'button';
 
   const exagGroup = el('div', 'segmented-group');
   const exag1Btn = el('button', 'seg-btn tabular-nums', '1×');
   exag1Btn.type = 'button';
-  exag1Btn.title = 'Inclinação da carroceria à escala real (1×)';
+  exag1Btn.title = 'Body lean at real scale (1×)';
   const exag4Btn = el('button', 'seg-btn tabular-nums', '4×');
   exag4Btn.type = 'button';
-  exag4Btn.title = 'Inclinação da carroceria exagerada (4×)';
+  exag4Btn.title = 'Exaggerated body lean (4×)';
   exagGroup.append(exag1Btn, exag4Btn);
 
   controls3D.append(projGroup, chase3DBtn, resetCamBtn, exagGroup);
 
-  const closeBtn = el('button', 'icon-btn lab-close-btn', '✕ Fechar');
+  const closeBtn = el('button', 'icon-btn lab-close-btn', '✕ Close');
   closeBtn.type = 'button';
-  closeBtn.title = 'Fechar Lab 2D/3D (Esc)';
+  closeBtn.title = 'Close Lab 2D/3D (Esc)';
   closeBtn.addEventListener('click', () => options.onClose());
 
   controlsGroup.append(controls2D, controls3D, closeBtn);

@@ -112,7 +112,7 @@ describe('renaming and deleting', () => {
       csvText: TRIP.csvText,
       payloadKg: 120,
     });
-    await expect(storage.rename(id, '  ')).rejects.toThrow('vazio');
+    await expect(storage.rename(id, '  ')).rejects.toThrow('empty');
   });
 
   it('limits the length of a name without cutting a character', () => {
@@ -126,13 +126,13 @@ describe('renaming and deleting', () => {
     await storage.remove(id);
     expect([...records.records.keys()]).toEqual([other.id]);
     expect([...records.files.keys()]).toEqual([other.id]);
-    await expect(storage.load(id)).rejects.toThrow('já não está guardada');
+    await expect(storage.load(id)).rejects.toThrow('no longer saved');
   });
 
   it('a trip deleted in another tab does not come back when it is renamed', async () => {
     const { id } = await storage.save(TRIP);
     await createTripStorage(records).remove(id);
-    await expect(storage.rename(id, 'X')).rejects.toThrow('já não está guardada');
+    await expect(storage.rename(id, 'X')).rejects.toThrow('no longer saved');
     expect(records.records.size).toBe(0);
   });
 });
@@ -145,7 +145,7 @@ describe('entries that cannot be read', () => {
   ])('refuses a %s, and saving it again repairs it', async (_name, damage) => {
     const { id } = await storage.save(TRIP);
     damage(id);
-    await expect(storage.load(id)).rejects.toThrow('danificada');
+    await expect(storage.load(id)).rejects.toThrow('damaged');
     await storage.save(TRIP);
     expect((await storage.load(id)).csvText).toBe(TRIP.csvText);
   });
@@ -153,7 +153,7 @@ describe('entries that cannot be read', () => {
   it('refuses the file of another trip', async () => {
     const { id } = await storage.save(TRIP);
     records.files.set(id, await compressText('other'));
-    await expect(storage.load(id)).rejects.toThrow('danificada');
+    await expect(storage.load(id)).rejects.toThrow('damaged');
   });
 
   it('lists a damaged entry next to the good ones, and can delete or repair it', async () => {
@@ -162,7 +162,7 @@ describe('entries that cannot be read', () => {
     records.records.set(id, { id, format: 1, name: 5 });
     expect(await storage.list()).toContainEqual({ id, info: null, problem: 'damaged' });
     expect(await storage.list()).toHaveLength(2);
-    await expect(storage.load(id)).rejects.toThrow('danificada');
+    await expect(storage.load(id)).rejects.toThrow('damaged');
 
     expect(await storage.save(TRIP)).toEqual({ id, isNew: false });
     expect(await storage.load(id)).toMatchObject({ name: 'Viagem A' });
@@ -175,9 +175,9 @@ describe('entries that cannot be read', () => {
     const newer = { ...(records.records.get(id) as object), format: 2, extra: true };
     records.records.set(id, newer);
     expect(await storage.list()).toEqual([{ id, info: null, problem: 'newer' }]);
-    await expect(storage.load(id)).rejects.toThrow('versão mais recente');
-    await expect(storage.save(TRIP)).rejects.toThrow('versão mais recente');
-    await expect(storage.rename(id, 'X')).rejects.toThrow('versão mais recente');
+    await expect(storage.load(id)).rejects.toThrow('newer version');
+    await expect(storage.save(TRIP)).rejects.toThrow('newer version');
+    await expect(storage.rename(id, 'X')).rejects.toThrow('newer version');
     expect(records.records.get(id)).toEqual(newer);
     await storage.remove(id);
     expect(await storage.list()).toEqual([]);
@@ -217,14 +217,14 @@ describe('a browser that cannot save', () => {
   it('a full disk saves nothing and says so', async () => {
     records.writeError = new DOMException('full', 'QuotaExceededError');
     const error = await storage.save(TRIP).catch((reason: unknown) => reason);
-    expect(describeStorageError(error)).toContain('Não há espaço');
+    expect(describeStorageError(error)).toContain('no space');
     expect(records.records.size + records.files.size).toBe(0);
   });
 
   it('explains the errors of the browser in the words of the user', () => {
     const describeName = (name: string) => describeStorageError(new DOMException('raw text', name));
-    expect(describeName('InvalidStateError')).toContain('janela privada');
-    expect(describeName('VersionError')).toContain('Recarrega');
+    expect(describeName('InvalidStateError')).toContain('private window');
+    expect(describeName('VersionError')).toContain('Reload');
     expect(describeName('UnknownError')).not.toContain('raw text');
     expect(describeStorageError(new TripStorageError('Motivo.'))).toBe('Motivo.');
   });
@@ -257,8 +257,8 @@ describe('in IndexedDB', () => {
     await trips.save({ ...TRIP, csvText: 'other' });
     await trips.remove(id);
     expect(rows()).toEqual([1, 1]);
-    await expect(trips.load(id)).rejects.toThrow('já não está guardada');
-    await expect(trips.rename(id, 'X')).rejects.toThrow('já não está guardada');
+    await expect(trips.load(id)).rejects.toThrow('no longer saved');
+    await expect(trips.rename(id, 'X')).rejects.toThrow('no longer saved');
     expect(rows()).toEqual([1, 1]);
   });
 
@@ -267,7 +267,7 @@ describe('in IndexedDB', () => {
     await trips.list();
     fake.fullTable = table;
     const error = await trips.save(TRIP).catch((reason: unknown) => reason);
-    expect(describeStorageError(error)).toContain('Não há espaço');
+    expect(describeStorageError(error)).toContain('no space');
     expect(rows()).toEqual([0, 0]);
     fake.fullTable = null;
     expect(await trips.save(TRIP)).toMatchObject({ isNew: true });
@@ -283,7 +283,7 @@ describe('in IndexedDB', () => {
   it('leaves a newer database alone', async () => {
     vi.stubGlobal('indexedDB', createFakeIndexedDb(2).factory);
     const error = await open().list().catch((reason: unknown) => reason);
-    expect(describeStorageError(error)).toContain('Recarrega');
+    expect(describeStorageError(error)).toContain('Reload');
   });
 });
 
