@@ -326,7 +326,7 @@ export function createTopDownLab(options: TopDownLabOptions): TopDownLabControll
   const leftCol = el('div', 'topdown-lab__left');
   const mainCard = el('div', 'lab-card topdown-lab__main');
   const mainHeader = el('div', 'lab-card__header');
-  mainHeader.append(el('span', 'lab-card__title', 'TOP-DOWN DYNAMICS · CAR TO SCALE & FORCES'));
+  mainHeader.append(el('span', 'lab-card__title', 'CAR TO SCALE & FORCES'));
   const mainMeta = el('span', 'lab-card__meta tabular-nums', '—');
   mainHeader.append(mainMeta);
   const mainSlot = createCanvasSlot('lab-canvas-wrap');

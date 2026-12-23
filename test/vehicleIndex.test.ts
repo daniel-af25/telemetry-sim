@@ -316,7 +316,7 @@ describe('the worker and the catalog that is still loading', () => {
     expect(worker.replies.some((r) => r.type === 'ERROR')).toBe(false);
   });
 
-  it('answers a search in Portuguese when the catalog cannot be loaded', async () => {
+  it('answers a search in English when the catalog cannot be loaded', async () => {
     const worker = await startWorker(() => new Response('', { status: 404 }));
     worker.search('search', 'audi');
     worker.finishDownload();

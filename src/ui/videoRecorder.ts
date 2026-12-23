@@ -185,7 +185,7 @@ function drawTelemetryWatermark(
   ctx.fillStyle = '#38bdf8';
   ctx.fillText(`TELEMETRY-SIM • ${data.is3D ? '3D' : '2D'}`, x + 12, y + 20);
 
-  const headerInfo = data.vehicleName || data.sessionLabel || 'Session';
+  const headerInfo = data.vehicleName || data.sessionLabel || 'Trip';
   ctx.font = '600 11px system-ui, -apple-system, sans-serif';
   ctx.fillStyle = '#cbd5e1';
   const maxLabelChars = Math.max(16, Math.floor((boxW - 180) / 6.5));
