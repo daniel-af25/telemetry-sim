@@ -379,7 +379,7 @@ The lean is only shown, on the map, in the HUD and in both labs. Wheel loads, li
 
 ### Local models
 
-Private models, such as ones with brand logos, go in `local-models/`. Git ignores the folder, only `npm run dev` serves it, and a build never contains or requests it. Add a `local-models/manifest.json` that maps catalog ids (those of `data/vehicles.csv`) to files in the folder:
+Private models, such as ones with brand logos, go in `local-models/`. Git ignores the folder, only `npm run dev` serves it, and the web build never contains or requests it. The only build that does is the personal [Windows program](#windows-program). Add a `local-models/manifest.json` that maps catalog ids (those of `data/vehicles.csv`) to files in the folder:
 
 ```json
 {
@@ -460,6 +460,34 @@ Open **http://localhost:5173** and:
 
 ---
 
+## Windows Program
+
+The whole app as one `.exe` for 64-bit Windows 10 and 11: a double-click opens it, without installation, Node or internet. Copy it anywhere, for example to a USB stick for a presentation. Without a network it changes to the offline map by itself.
+
+- **Needs** .NET Framework 4.8, which is part of Windows 11 and of Windows 10 since version 1903 (May 2019), and Microsoft Edge WebView2, which is part of Windows 11 and of nearly every Windows 10. If WebView2 is missing, the program says so and offers [Microsoft's page](https://developer.microsoft.com/microsoft-edge/webview2/).
+- **The warning of Windows:** the program has no paid signature, so Windows may show "Windows protected your PC" the first time a downloaded copy is opened. Choose **More info → Run anyway**, but only for a file that comes from someone you trust. The build prints the SHA-256 of each program, and `Get-FileHash telemetry-sim.exe` shows that of a copy.
+- **Its folder:** the program does not start when a file of the WebView2 library or a `telemetry-sim.exe.config` lies beside it, because Windows would load that file instead of the built-in one.
+- **`F11`** switches full screen on and off, also in presentation mode. Videos and reports ask where to save them.
+- **Data:** saved trips and the window size are in `%LOCALAPPDATA%\telemetry-sim`, apart from those of the browser, and stay when the `.exe` is replaced by a newer one. To remove everything, delete that folder and the `.exe`.
+- **Closed off:** the window shows only the app, from the files inside the program. There is no local server or open port, `https` links open in the normal browser, and other links are ignored. The page gets no permissions (camera, location, clipboard and so on). Only the online maps use the network, as described in [Privacy](#privacy), apart from what WebView2 itself exchanges with Microsoft as a part of Windows.
+
+### Build it
+
+On Windows, with the normal setup of [Quick Start](#quick-start). The C# compiler is already in Windows. The WebView2 library of Microsoft has to be downloaded once: the build names the address, checks the file and downloads nothing itself. Put it in `tmp/webview2/`, or name its folder with `--webview2 <folder>`.
+
+```bash
+node scripts/buildDesktop.ts              # telemetry-sim.exe, to share
+node scripts/buildDesktop.ts --personal   # also telemetry-sim-personal.exe, with the models of local-models/
+```
+
+The programs are written to `dist-desktop/`, which git ignores. The one to share is built only from public files: the build stops if a source file is changed, new or ignored by git, or if the commit is not on `origin/main` (run `git fetch` first; `--allow-unpublished` accepts such a commit). It also stops if a local model, a recorded trip, a source map or a folder name of this computer is in the files or in the finished program. The personal version can be built from any state.
+
+**Never share `telemetry-sim-personal.exe`** or put it online: it contains the private car models, whose brand logos belong to their owners, and anyone can take them out of the file. Its name and window title say so, and it keeps its own saved trips, so both programs can run at the same time. No workflow builds it.
+
+`desktop/app.ico` is `public/favicon.svg` drawn in eight sizes. Draw it again when the favicon changes.
+
+---
+
 ## Development & Scripts
 
 ```bash
@@ -469,6 +497,7 @@ npm run test             # vitest run
 npm run test:watch       # vitest watch mode
 npm run test:coverage    # vitest run --coverage
 npm run build:catalog    # Compile data/vehicles.csv -> public/data/vehicles.index.json
+npm run build:desktop    # Build telemetry-sim.exe, see Windows Program (Windows only)
 npm run check            # typecheck + test + vite build
 npm run build:demo       # Make the example trips in public/demo/
 npx vite build --base=/telemetry-sim/   # Build for the subfolder of GitHub Pages
@@ -518,6 +547,8 @@ data/
 ├── algarve-circuit.json         # Race track of the example trips, © OpenStreetMap contributors (ODbL)
 └── vehicles.csv                 # Raw vehicle specifications catalog (~25k entries)
 
+desktop/                         # Windows program: C# window with WebView2, its package of files & the privacy check
+
 public/
 ├── fonts/                       # Licenses of the bundled fonts (SIL Open Font License)
 ├── data/vehicles.index.json     # Compact compiled index (~500 KB gzip) for Worker lazy-load
@@ -528,6 +559,7 @@ scripts/
 ├── buildDemoTrip.ts             # Makes the example trips in public/demo/
 ├── checkPublicBundle.ts         # Privacy check of the built folder before it is published
 ├── buildVehicleIndex.ts         # Compiles data/vehicles.csv -> public/data/vehicles.index.json
+├── buildDesktop.ts              # Builds the Windows program(s) into dist-desktop/
 ├── indexModel.ts                # Lossless vertex indexing of a .glb car model
 ├── runPipeline.ts               # CLI runner for headless CSV pipeline analysis
 └── virtualStudy.ts              # Virtual trips: the study of docs/VIRTUAL_STUDY.md, or one CSV

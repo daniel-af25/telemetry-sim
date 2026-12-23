@@ -100,8 +100,9 @@ const getPadding = () => mapArea?.getEdges() ?? { top: 0, bottom: 0, left: 0, ri
 // 2. Three.js 3D Vehicle Custom Layer (Phase 4)
 const rigFactory = createVehicleRigFactory({
   baseUrl: import.meta.env.BASE_URL,
-  // A build has no local models and never asks for them
-  ...(import.meta.env.DEV
+  // A build has no local models and never asks for them. Only the personal Windows program does
+  // (`scripts/buildDesktop.ts --personal`)
+  ...(import.meta.env.DEV || import.meta.env.MODE === 'desktop-personal'
     ? { localModelsUrl: `${import.meta.env.BASE_URL}local-models/` }
     : {}),
 });
