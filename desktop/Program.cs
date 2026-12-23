@@ -42,6 +42,13 @@ namespace TelemetrySim
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
             try
             {
+                string unwanted = NearbyFiles.FindUnwanted(Assembly.GetExecutingAssembly().Location);
+                if (unwanted != null)
+                {
+                    Messages.Error("telemetry-sim did not start, because \"" + unwanted + "\" is in the same folder and "
+                        + "could change the program.\n\nMove telemetry-sim to a folder of its own and start it there.");
+                    return 3;
+                }
                 return Run();
             }
             catch (Exception error)
@@ -60,7 +67,7 @@ namespace TelemetrySim
             DataFolder = Path.Combine(localAppData, DataName);
             string browserFolder = null;
 #if TEST_BUILD
-            DataFolder = TestHooks.DataFolder ?? DataFolder;
+            DataFolder = TestHooks.DataFolder;
             browserFolder = TestHooks.BrowserFolder;
 #endif
             string loaderFolder = LoaderFile.Prepare(

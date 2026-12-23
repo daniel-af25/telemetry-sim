@@ -124,6 +124,9 @@ namespace TelemetrySim
                 e.Handled = true;
             };
             web.DownloadStarting += OnDownloadStarting;
+#if TEST_BUILD
+            web.Profile.DefaultDownloadFolderPath = TestHooks.DownloadFolder;
+#endif
             web.ProcessFailed += OnProcessFailed;
         }
 
@@ -210,11 +213,11 @@ namespace TelemetrySim
         private string AskWhereToSave(string name)
         {
 #if TEST_BUILD
-            if (TestHooks.SaveFolder != null)
+            if (!TestHooks.ShowsSaveDialog)
             {
                 // As long as a person may take, and longer than the page keeps the address of the file
                 System.Threading.Thread.Sleep(6000);
-                return Path.Combine(TestHooks.SaveFolder, name);
+                return Path.Combine(TestHooks.DownloadFolder, name);
             }
 #endif
             string extension = Path.GetExtension(name).TrimStart('.');
@@ -224,6 +227,15 @@ namespace TelemetrySim
                 dialog.DefaultExt = extension;
                 dialog.Filter = (extension.Length == 0 ? "" : extension.ToUpperInvariant() + " file|*." + extension + "|")
                     + "All files|*.*";
+#if TEST_BUILD
+                dialog.InitialDirectory = TestHooks.DownloadFolder;
+                dialog.FileOk += (sender, e) =>
+                {
+                    if (TestHooks.IsInDownloadFolder(dialog.FileName)) return;
+                    TestHooks.Log("refused to save outside of the test folder");
+                    e.Cancel = true;
+                };
+#endif
                 return dialog.ShowDialog(this) == DialogResult.OK ? dialog.FileName : null;
             }
         }

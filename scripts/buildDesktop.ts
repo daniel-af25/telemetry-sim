@@ -9,10 +9,12 @@
  * Options:
  *   --webview2 <folder>       with Microsoft's WebView2 package (default: tmp/webview2)
  *   --local-models <folder>   the private models of the personal version (default: local-models)
+ *   --allow-unpublished       share a commit that is not on origin/main yet
  *   --test                    programs for automatic checks, in dist-desktop/test (see desktop/TestHooks.cs)
  *
- * The programs go to dist-desktop/, which git ignores. The one to share is checked by desktop/check.ts
- * before it gets its name.
+ * The programs go to dist-desktop/, which git ignores. The one to share is only built from committed
+ * and published files (desktop/source.ts), and checked by desktop/check.ts before it gets its name. The
+ * personal version and test builds may be built from any state.
  *
  * Tests:
  *   npx vitest run test/desktop
@@ -26,6 +28,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { findFileProblems, findProgramProblems, readProgram, type Secrets } from '../desktop/check.ts';
 import { type Files, packFiles } from '../desktop/package.ts';
+import { findSourceProblems } from '../desktop/source.ts';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const OUTPUT = join(ROOT, 'dist-desktop');
@@ -87,13 +90,6 @@ function unpackWebView2(file: string): string {
   return target;
 }
 
-/** The files of `public/` that are in the repository. A change that is not committed stops the build. */
-function readPublished(): Map<string, Buffer> {
-  const changes = run('git', ['status', '--porcelain', '--ignored', '--', 'public']).trim();
-  if (changes) throw new Error(`public/ has files or changes that are not in the repository:\n${changes}`);
-  return readFolder(join(ROOT, 'public'));
-}
-
 /** The list of the local models and the files it names, as the app asks for them. */
 export function readLocalModels(folder: string): Map<string, Buffer> {
   const manifestFile = join(folder, 'manifest.json');
@@ -108,7 +104,8 @@ export function readLocalModels(folder: string): Map<string, Buffer> {
   return files;
 }
 
-function buildSite(work: string, personal: boolean): Map<string, Buffer> {
+/** The web build of one version, without the local models themselves. */
+export function buildSite(work: string, personal: boolean): Map<string, Buffer> {
   const site = join(work, 'site');
   run(
     process.execPath,
@@ -177,12 +174,34 @@ function stopOn(problems: string[]): void {
   throw new Error(`The version to share must not be built like this:\n${problems.map((p) => `  - ${p}`).join('\n')}`);
 }
 
+export interface ShareableSteps {
+  findSourceProblems(): string[];
+  /** The files that must be in the program without a change. */
+  readPublished(): Files;
+  collectFiles(): Files;
+  compile(files: Files): Buffer;
+}
+
+/** The program to share, or an error when anything in it or in its source could be private. */
+export function buildShareable(steps: ShareableSteps, secrets: Secrets): Buffer {
+  stopOn(steps.findSourceProblems());
+  const published = steps.readPublished();
+  const files = steps.collectFiles();
+  stopOn(findFileProblems(files, published, secrets));
+  const program = steps.compile(files);
+  stopOn(findProgramProblems(program, published, secrets));
+  // Something may have been edited during the build
+  stopOn(steps.findSourceProblems());
+  return program;
+}
+
 export function readOptions(args: string[], env: NodeJS.ProcessEnv) {
   const { values } = parseArgs({
     args,
     options: {
       personal: { type: 'boolean', default: false },
       test: { type: 'boolean', default: false },
+      'allow-unpublished': { type: 'boolean', default: false },
       webview2: { type: 'string', default: join(ROOT, 'tmp', 'webview2') },
       'local-models': { type: 'string', default: join(ROOT, 'local-models') },
     },
@@ -195,21 +214,22 @@ export function readOptions(args: string[], env: NodeJS.ProcessEnv) {
 
 function main(): void {
   const values = readOptions(process.argv.slice(2), process.env);
-  if (process.platform !== 'win32') throw new Error('The Windows program can only be built on Windows');
-
   const target = values.test ? join(OUTPUT, 'test') : OUTPUT;
-  const variants = values.personal ? [false, true] : [false];
+  const variants = values.personal ? [true, false] : [false];
   const programOf = (personal: boolean): string =>
     join(target, `telemetry-sim${personal ? '-personal' : ''}${values.test ? '-test' : ''}.exe`);
   // A build that fails must not leave an older program that looks like its result
   for (const personal of variants) rmSync(programOf(personal), { force: true });
+
+  const sourceProblems = () => findSourceProblems(ROOT, values['allow-unpublished']);
+  if (!values.test && !values.personal) stopOn(sourceProblems());
+  if (process.platform !== 'win32') throw new Error('The Windows program can only be built on Windows');
 
   const localModels = resolve(values['local-models']);
   const webView2 = unpackWebView2(findWebView2(resolve(values.webview2)));
   const licenses = new Map(
     LICENSES.map((name) => [`licenses/WebView2-${name}`, readFileSync(join(webView2, name))]),
   );
-  const published = new Map([...readPublished(), ...licenses]);
   const secrets: Secrets = {
     folders: [homedir(), ROOT],
     modelNames: existsSync(localModels) ? readdirSync(localModels).filter((name) => name.endsWith('.glb')) : [],
@@ -218,25 +238,33 @@ function main(): void {
   for (const personal of variants) {
     const work = join(OUTPUT, 'work', personal ? 'personal' : 'share');
     mkdirSync(work, { recursive: true });
-    const files = new Map([
-      ...buildSite(work, personal),
-      ...licenses,
-      ...(personal ? readLocalModels(localModels) : []),
-    ]);
-    if (!personal) stopOn(findFileProblems(files, published, secrets));
     // Windows shows this name in the file properties
     const draft = join(work, basename(programOf(personal)));
-    const program = compile(draft, webView2, files, { personal, test: values.test });
-    if (personal) readProgram(program);
-    // The only thing that a test build may have more is its test code
-    else stopOn(findProgramProblems(program, published, secrets).filter((p) => !(values.test && p.includes('test build'))));
+    const collectFiles = () =>
+      new Map([...buildSite(work, personal), ...licenses, ...(personal ? readLocalModels(localModels) : [])]);
+    const compileFiles = (files: Files) => compile(draft, webView2, files, { personal, test: values.test });
+
+    let program: Buffer;
+    let note: string;
+    if (personal) {
+      program = compileFiles(collectFiles());
+      note = 'PERSONAL: contains private car models. Do not share it.';
+    } else if (values.test) {
+      program = compileFiles(collectFiles());
+      note = 'TEST BUILD: not checked. Do not share it.';
+    } else {
+      const readPublished = () => new Map([...readFolder(join(ROOT, 'public')), ...licenses]);
+      const steps = { findSourceProblems: sourceProblems, readPublished, collectFiles, compile: compileFiles };
+      program = buildShareable(steps, secrets);
+      note = 'Checked: made only from committed files, nothing private in it.';
+    }
+    const count = readProgram(program).size;
 
     mkdirSync(target, { recursive: true });
     renameSync(draft, programOf(personal));
     const sha256 = createHash('sha256').update(program).digest('hex');
     console.log(
-      `${programOf(personal)}\n  ${(program.length / 1e6).toFixed(1)} MB, ${files.size} files, SHA-256 ${sha256}\n  ` +
-        (personal ? 'PERSONAL: contains private car models. Do not share it.' : 'Checked: nothing private in it.'),
+      `${programOf(personal)}\n  ${(program.length / 1e6).toFixed(1)} MB, ${count} files, SHA-256 ${sha256}\n  ${note}`,
     );
   }
 }

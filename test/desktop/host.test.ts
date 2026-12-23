@@ -26,7 +26,8 @@ describe.skipIf(process.platform !== 'win32' || !existsSync(COMPILER))('the Wind
   beforeAll(() => {
     folder = mkdtempSync(join(tmpdir(), 'desktop-host-'));
     probe = join(folder, 'probe.exe');
-    const sources = ['desktop/Addresses.cs', 'desktop/BuiltInFiles.cs', 'desktop/LoaderFile.cs', 'test/desktop/HostProbe.cs'];
+    const sources = ['desktop/Addresses.cs', 'desktop/BuiltInFiles.cs', 'desktop/LoaderFile.cs', 'desktop/NearbyFiles.cs',
+      'test/desktop/HostProbe.cs'];
     const result = spawnSync(
       COMPILER,
       ['/nologo', '/warnaserror+', `/out:${probe}`, ...sources.map((name) => join(ROOT, name))],
@@ -90,6 +91,20 @@ describe.skipIf(process.platform !== 'win32' || !existsSync(COMPILER))('the Wind
     ['notepad.exe', ''],
   ])('%s is not its own, and the browser gets "%s"', (address, external) => {
     expect(ask([address])).toEqual([`False|404|${external}`]);
+  });
+
+  it.each([
+    ['Microsoft.Web.WebView2.Core.dll', 'Microsoft.Web.WebView2.Core.dll'],
+    ['microsoft.web.webview2.winforms.EXE', 'microsoft.web.webview2.winforms.EXE'],
+    ['WebView2Loader.dll', 'WebView2Loader.dll'],
+    ['telemetry-sim.exe.config', 'telemetry-sim.exe.config'],
+    ['trip.csv', 'nothing'],
+  ])('with %s beside the program it finds: %s', (name, found) => {
+    const place = mkdtempSync(join(folder, 'nearby é '));
+    writeFileSync(join(place, 'telemetry-sim.exe'), '');
+    writeFileSync(join(place, name), '');
+    const result = spawnSync(probe, ['nearby', join(place, 'telemetry-sim.exe')], { encoding: 'utf-8' });
+    expect(result.stdout.trim()).toBe(found);
   });
 
   async function startLoader(parent: string, content: string) {

@@ -13,10 +13,12 @@ namespace TelemetrySim
     /// </summary>
     internal static class TestHooks
     {
-        public static readonly string DataFolder = Read("DATA");
+        // Never the data or the documents of the user, also when nothing is set
+        public static readonly string DataFolder =
+            Read("DATA") ?? Path.Combine(Path.GetTempPath(), "telemetry-sim-test");
+        public static readonly bool ShowsSaveDialog = Read("SAVE") == "dialog";
         public static readonly string BrowserFolder = Read("BROWSER");
         public static readonly string BrowserArguments = Read("ARGS");
-        public static readonly string SaveFolder = Read("SAVE");
 
         public static Rectangle? Bounds
         {
@@ -27,6 +29,17 @@ namespace TelemetrySim
                 int[] n = text.Split(',').Select(int.Parse).ToArray();
                 return new Rectangle(n[0], n[1], n[2], n[3]);
             }
+        }
+
+        /// <summary>The only folder where a test build saves files.</summary>
+        public static string DownloadFolder
+        {
+            get { return Directory.CreateDirectory(Path.Combine(DataFolder, "downloads")).FullName; }
+        }
+
+        public static bool IsInDownloadFolder(string file)
+        {
+            return file.StartsWith(DownloadFolder + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
         }
 
         public static void Log(string line)
