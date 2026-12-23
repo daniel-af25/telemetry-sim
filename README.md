@@ -519,8 +519,8 @@ public/
 └── models/                      # 8 generic car models, manifest.json and CREDITS.md
 
 scripts/
-├── buildDesktop.ts              # Builds the Windows program(s) into dist-desktop/
 ├── buildVehicleIndex.ts         # Compiles data/vehicles.csv -> public/data/vehicles.index.json
+├── buildDesktop.ts              # Builds the Windows program(s) into dist-desktop/
 ├── indexModel.ts                # Lossless vertex indexing of a .glb car model
 ├── runPipeline.ts               # CLI runner for headless CSV pipeline analysis
 └── virtualStudy.ts              # Virtual trips: the study of docs/VIRTUAL_STUDY.md, or one CSV
