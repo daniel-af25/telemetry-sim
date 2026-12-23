@@ -119,7 +119,7 @@ function describeUnjudged(times: readonly TripTime[], letterOf: (id: string) => 
     }
   };
   add(({ stop }) => stop === 'here', 'stopped here', 'stopped here');
-  add(({ stop }) => stop === 'beside', 'stopped next to here', 'stopped next to here');
+  add(({ stop }) => stop === 'beside', 'stopped just beside this part', 'stopped just beside this part');
   add(
     ({ stop, isEstimated }) => stop === null && isEstimated,
     'has estimated speed',

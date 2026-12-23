@@ -52,8 +52,8 @@ export function describeVehicleSources(
   } else if (sources.csvCar === 'not_searched') {
     unidentified.push(
       catalogAvailable
-        ? 'Car of the CSV not identified: the catalog had not loaded yet. It is looked up at the ' +
-            'next upload or re-grade.'
+        ? 'Car of the CSV not identified: the catalog had not loaded yet. It is looked up the ' +
+            'next time a trip is opened or re-graded.'
         : 'Catalog unavailable: the car of the CSV was not looked up.',
     );
   }

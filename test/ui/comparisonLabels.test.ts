@@ -65,7 +65,7 @@ describe('who was faster', () => {
       'Not compared: B stopped here',
     );
     expect(describeTimes([stopped('a'), stopped('b'), stopped('c', 'beside')], letterOf)).toBe(
-      'Not compared: A and B stopped here; C stopped next to here',
+      'Not compared: A and B stopped here; C stopped just beside this part',
     );
     expect(
       describeTimes([time('a', 'slower', 2), stopped('b'), time('c', 'fastest')], letterOf),
