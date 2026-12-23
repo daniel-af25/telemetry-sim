@@ -115,7 +115,7 @@ function hasChoices(trip: TripToSave, { vehicle, payloadKg }: TripChoices): bool
 
 /** The trip with choices it was never graded with, so its last grade does not belong to them. */
 function withUngradedChoices(trip: TripToSave, choices: TripChoices): TripToSave {
-  const carName = choices.vehicle?.name ?? (trip.vehicle ? 'Carro do CSV' : trip.preview.carName);
+  const carName = choices.vehicle?.name ?? (trip.vehicle ? 'Car of the CSV' : trip.preview.carName);
   return { ...trip, ...choices, preview: { ...trip.preview, carName, grade: null } };
 }
 
@@ -129,7 +129,7 @@ export function createSavedTrips(options: SavedTripsOptions): SavedTrips {
     saving: false,
     message: storage
       ? null
-      : { text: 'Este browser não permite guardar viagens. O resto funciona.', isError: false },
+      : { text: 'This browser cannot save trips. Everything else works.', isError: false },
     warning: null,
   };
   /** The trip on screen, as it was graded last. */
@@ -224,8 +224,8 @@ export function createSavedTrips(options: SavedTripsOptions): SavedTrips {
       await act(async (trips) => {
         const { isNew } = await trips.save(trip);
         return isNew
-          ? 'Viagem guardada neste browser.'
-          : 'Esta viagem já estava guardada. O carro, a carga e a nota foram atualizados.';
+          ? 'Trip saved in this browser.'
+          : 'This trip was already saved. The car, payload and score were updated.';
       });
       show({ saving: false });
     },
@@ -260,7 +260,7 @@ export function createSavedTrips(options: SavedTripsOptions): SavedTrips {
     remove: (id) =>
       act(async (trips) => {
         await trips.remove(id);
-        return 'Viagem apagada.';
+        return 'Trip deleted.';
       }),
   };
 }

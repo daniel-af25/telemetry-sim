@@ -9,14 +9,14 @@ import type { ResolvedVehicleSpecs, ValueSource } from '../core/vehicleSpecs.ts'
 import type { SelectedVehicle } from '../state/tripRequests.ts';
 
 const SOURCE_LABELS: Record<ValueSource, string> = {
-  manual: 'valor manual',
-  selected: 'carro selecionado',
+  manual: 'manual value',
+  selected: 'selected car',
   csv: 'CSV',
-  catalog: 'catálogo, carro do CSV',
-  default: 'valor por defeito',
+  catalog: 'catalog, car of the CSV',
+  default: 'default value',
 };
 
-const FIELD_LABELS = { curbMass: 'Massa em vazio', power: 'Potência' } as const;
+const FIELD_LABELS = { curbMass: 'Curb mass', power: 'Power' } as const;
 
 /**
  * Says that a trip was not graded with the car chosen for it: the catalog did not load, or the car
@@ -28,7 +28,7 @@ export function describeMissingCar(
 ): string | null {
   if (!chosen) return null;
   if (specs.sources?.csvCar === 'replaced' && specs.name === chosen.name) return null;
-  return `O carro escolhido (${chosen.name}) não foi encontrado no catálogo. Foi usado: ${specs.name}.`;
+  return `The chosen car (${chosen.name}) was not found in the catalog. Used instead: ${specs.name}.`;
 }
 
 export function describeVehicleSources(
@@ -41,35 +41,35 @@ export function describeVehicleSources(
   const info: string[] = [];
   const unidentified: string[] = [];
   if (sources.csvCar === 'matched') {
-    info.push(`Carro do CSV identificado no catálogo (#${matchedCatalogId}).`);
+    info.push(`Car of the CSV found in the catalog (#${matchedCatalogId}).`);
   } else if (sources.csvCar === 'not_found') {
-    info.push('Carro do CSV não identificado no catálogo.');
+    info.push('Car of the CSV not found in the catalog.');
   } else if (sources.csvCar === 'conflict') {
     unidentified.push(
-      'Carro do CSV não identificado: o catalog_id e o nome do veículo no CSV indicam carros ' +
-        'diferentes.',
+      'Car of the CSV not identified: the catalog_id and the vehicle name in the CSV point to ' +
+        'different cars.',
     );
   } else if (sources.csvCar === 'not_searched') {
     unidentified.push(
       catalogAvailable
-        ? 'Carro do CSV não identificado: o catálogo ainda não tinha carregado. É procurado no ' +
-            'próximo carregamento ou reavaliação.'
-        : 'Catálogo indisponível: o carro do CSV não foi procurado.',
+        ? 'Car of the CSV not identified: the catalog had not loaded yet. It is looked up at the ' +
+            'next upload or re-grade.'
+        : 'Catalog unavailable: the car of the CSV was not looked up.',
     );
   }
 
   const geometry =
     sources.geometry === 'manual'
-      ? 'introduzida manualmente'
+      ? 'entered manually'
       : sources.geometry === 'default'
-        ? 'genérica (valor por defeito)'
-        : `estimada (${SOURCE_LABELS[sources.geometry]})`;
+        ? 'generic (default value)'
+        : `estimated (${SOURCE_LABELS[sources.geometry]})`;
   info.push(
-    `Massa em vazio: ${specs.curbMassKg} kg (${SOURCE_LABELS[sources.curbMass]})`,
-    `Potência: ${specs.powerHp} hp (${SOURCE_LABELS[sources.power]})`,
-    `Carga: ${specs.payloadKg} kg (${SOURCE_LABELS[sources.payload]})`,
-    `Pneus: ${specs.tireSize} (${SOURCE_LABELS[sources.tireSize]})`,
-    `Geometria: ${geometry}`,
+    `Curb mass: ${specs.curbMassKg} kg (${SOURCE_LABELS[sources.curbMass]})`,
+    `Power: ${specs.powerHp} hp (${SOURCE_LABELS[sources.power]})`,
+    `Payload: ${specs.payloadKg} kg (${SOURCE_LABELS[sources.payload]})`,
+    `Tyres: ${specs.tireSize} (${SOURCE_LABELS[sources.tireSize]})`,
+    `Geometry: ${geometry}`,
   );
 
   const warnings = [
@@ -77,18 +77,18 @@ export function describeVehicleSources(
     ...rejectedValues.map(
       ({ field, value, from }) =>
         `${FIELD_LABELS[field]}: ${value} ${field === 'curbMass' ? 'kg' : 'hp'} ` +
-        `(${SOURCE_LABELS[from]}) é impossível e foi ignorado.`,
+        `(${SOURCE_LABELS[from]}) is impossible and was ignored.`,
     ),
   ];
   const defaults = [
-    sources.curbMass === 'default' ? `massa em vazio (${specs.curbMassKg} kg)` : null,
-    sources.power === 'default' ? `potência (${specs.powerHp} hp)` : null,
-    sources.payload === 'default' ? `carga (${specs.payloadKg} kg)` : null,
-    sources.tireSize === 'default' ? `pneus (${specs.tireSize})` : null,
-    sources.geometry === 'default' ? 'geometria' : null,
+    sources.curbMass === 'default' ? `curb mass (${specs.curbMassKg} kg)` : null,
+    sources.power === 'default' ? `power (${specs.powerHp} hp)` : null,
+    sources.payload === 'default' ? `payload (${specs.payloadKg} kg)` : null,
+    sources.tireSize === 'default' ? `tyres (${specs.tireSize})` : null,
+    sources.geometry === 'default' ? 'geometry' : null,
   ].filter((part) => part !== null);
   if (defaults.length > 0) {
-    warnings.push(`Valores por defeito, por falta de um valor válido: ${defaults.join(', ')}.`);
+    warnings.push(`Default values, for lack of a valid value: ${defaults.join(', ')}.`);
   }
 
   return { info, warnings };

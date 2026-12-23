@@ -7,9 +7,8 @@
  */
 import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { circuitRoad, DEMO_TRIPS, makeDemoTrip } from '../scripts/buildDemoTrip.ts';
+import { circuitRoad, DEMO_TRIPS, gradeDemoTrip, makeDemoTrip } from '../scripts/buildDemoTrip.ts';
 import { alignTrips } from '../src/core/ghostSync.ts';
-import { computeKammIndex } from '../src/core/kamm.ts';
 import { wgs84ToEnu } from '../src/core/kinematics.ts';
 import { runTelemetryPipeline } from '../src/core/pipeline.ts';
 import { buildReportData, DEFAULT_REPORT_OPTIONS } from '../src/core/reportData.ts';
@@ -20,7 +19,6 @@ import { renderReportHtml } from '../src/ui/reportHtml.ts';
 import { processCsvToTrack } from '../src/workers/telemetry.worker.ts';
 import { makeReportSource } from './fixtures/reportTrips.ts';
 
-const G = 9.80665;
 const DEMO_FOLDER = new URL('../public/demo/', import.meta.url);
 const [brisk, calm] = DEMO_TRIPS.map((trip) => {
   const made = makeDemoTrip(trip);
@@ -57,7 +55,7 @@ describe('the example files', () => {
 });
 
 describe('the example trip', () => {
-  const { result, motion, reports } = brisk;
+  const { result } = brisk;
 
   it('is three laps of the circuit, from the start line back to it', () => {
     const road = circuitRoad(3, 120);
@@ -71,7 +69,7 @@ describe('the example trip', () => {
   });
 
   it('has a grade that is not perfect and a few incidents, some of them really over the limits', () => {
-    const { summary, incidents, samplesIso, kammLimits } = result;
+    const { summary, incidents } = result;
     expect(summary.isSufficientData).toBe(true);
     expect(summary.totalElapsedSec).toBeGreaterThan(300);
     expect(summary.finalScore).toBeGreaterThan(70);
@@ -79,16 +77,14 @@ describe('the example trip', () => {
     expect(incidents.length).toBeGreaterThanOrEqual(5);
     expect(incidents.length).toBeLessThanOrEqual(15);
     expect(new Set(incidents.map((i) => i.category)).size).toBeGreaterThan(1);
+    expect(gradeDemoTrip(brisk)).toEqual({ score: 88, incidents: 11, real: 4 });
+  });
 
-    const mean = (values: Float64Array, end: number): number =>
-      values.subarray(end - 39, end + 1).reduce((a, b) => a + b, 0) / 40 / G;
-    const real = incidents.filter(({ elapsedSec }) => {
-      const row = samplesIso.findIndex((s) => s.elapsedSec >= elapsedSec - 1e-6);
-      return reports.slice(Math.max(0, row - 2), row + 3).some(
-        ({ motionIndex: end }) => computeKammIndex(mean(motion.ax, end), mean(motion.ay, end), kammLimits) > 1,
-      );
-    });
-    expect(real.length).toBeGreaterThanOrEqual(3);
+  it('has the same limits and score with the grip of the track, as the app says', () => {
+    const onTrack = runTelemetryPipeline(brisk.csv, { vehicleOverrides: { surfaceGrip: 1.05 } });
+    const { accelLimit, brakeLimit, latLimit } = result.kammLimits;
+    expect(onTrack.kammLimits).toMatchObject({ accelLimit, brakeLimit, latLimit });
+    expect(onTrack.summary.finalScore).toBe(result.summary.finalScore);
   });
 
   it('has a slope that the app accepts, against the heights of the track', () => {

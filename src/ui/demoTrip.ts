@@ -84,6 +84,8 @@ export function createDemoSection(callbacks: {
 
   const text = document.createElement('div');
   text.className = 'field-hint';
+  const honesty = document.createElement('div');
+  honesty.className = 'field-hint';
   const credit = document.createElement('div');
   credit.className = 'field-hint';
   const link = document.createElement('a');
@@ -105,7 +107,7 @@ export function createDemoSection(callbacks: {
   const buttons = document.createElement('div');
   buttons.className = 'preset-row';
   buttons.append(ghostButton, openButton);
-  section.append(heading, text, credit, buttons);
+  section.append(heading, text, honesty, credit, buttons);
 
   return {
     section,
@@ -116,6 +118,12 @@ export function createDemoSection(callbacks: {
       text.textContent =
         `A program drove this: a ${driver} virtual driver on the main circuit of the Autódromo ` +
         'Internacional do Algarve, recorded by a virtual circuit board. Save both trips to compare them.';
+      honesty.textContent =
+        (driver === 'brisk'
+          ? 'It is not a typical result: it was chosen from eight such drives, with scores of 81 to 88 ' +
+            'and 11 to 36 incidents. Most of its incidents come from measurement errors, not from the driving. '
+          : '') +
+        'The driver had the grip of a race track, 1.05. The limits and the score are the same with 0.95, the normal setting here.';
       ghostButton.textContent = `Add ${other} ghost`;
       openButton.textContent = `Open ${other} trip`;
     },

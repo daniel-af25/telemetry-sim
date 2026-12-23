@@ -219,7 +219,7 @@ describe('a protected report', () => {
 
   it('has no name, time of day or exact numbers of the whole trip', () => {
     expect(protectedData.driverName).toBeNull();
-    expect(protectedData.recordedAt).toBe('17/11/2026');
+    expect(protectedData.recordedAt).toBe('17 Nov 2026');
     expect(protectedData.quality.report).toBeNull();
     for (const { score } of protectedData.pillars) expect(score % 5).toBe(0);
     const { distanceKm, durationSec, movingSec } = protectedData.shown!;
@@ -270,7 +270,7 @@ describe('a report without protection', () => {
   it('shows the whole trip with the numbers of the app', () => {
     const { summary, incidents, pillars } = source;
     expect(openData).toMatchObject({ driverName: DRIVER, hidden: null });
-    expect(openData.recordedAt).toMatch(/^17\/11\/2026.*\d\d:\d\d$/);
+    expect(openData.recordedAt).toMatch(/^17 Nov 2026.*\d\d:\d\d$/);
     expect(openData.shown).toMatchObject({
       distanceKm: summary.totalDistanceKm,
       durationSec: summary.totalElapsedSec,

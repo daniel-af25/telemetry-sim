@@ -23,14 +23,14 @@ import { describeRange, renderReportHtml, REPORT_FILE_NAME } from './reportHtml.
 const RANGES: ReadonlyArray<HiddenRange | null> = [...HIDDEN_RANGES, null];
 
 const PRIVACY_NOTES = [
-  'As distâncias a esconder dizem onde o desenho do percurso começa e acaba, não a precisão com que ' +
-    'alguém pode adivinhar o local. Numa viagem de ida e volta ao mesmo sítio, um só relatório com ' +
-    '200 a 500 m coloca-o a cerca de 150 m, no máximo, do centro da zona escondida. Para essas ' +
-    'viagens, esconde 500 m ou mais.',
-  'Com vários relatórios de viagens com o mesmo início ou fim, o local pode ser encontrado a poucas ' +
-    'dezenas de metros, mesmo escondendo mais: partilha só um.',
-  'A forma do percurso pode ser reconhecida por quem conhece a zona, mesmo sem mapa nem ' +
-    'coordenadas. Paragens a meio continuam visíveis.',
+  'The distances to hide say where the drawing of the route starts and ends, not how precisely ' +
+    'someone can guess the place. On a round trip to the same place, a single report with ' +
+    '200 to 500 m puts it at about 150 m, at most, from the center of the hidden zone. For such ' +
+    'trips, hide 500 m or more.',
+  'With several reports of trips with the same start or end, the place can be found to within a ' +
+    'few tens of meters, even when hiding more: share only one.',
+  'Someone who knows the area can recognize the shape of the route, even without a map or ' +
+    'coordinates. Stops on the way are still visible.',
 ];
 
 export interface ReportView {
@@ -75,13 +75,13 @@ export function createReportView(container: HTMLElement): ReportView {
 
   const section = el('section', 'panel-section is-hidden');
   section.append(
-    el('h2', 'panel-heading', 'RELATÓRIO'),
-    button('preset-btn', 'Criar relatório…', open),
-    el('div', 'field-hint', 'Para imprimir, guardar em PDF ou partilhar, sem o início e o fim.'),
+    el('h2', 'panel-heading', 'REPORT'),
+    button('preset-btn', 'Create report…', open),
+    el('div', 'field-hint', 'To print, save as PDF or share, without the start and the end.'),
   );
 
   const dialog = el('dialog', 'report-dialog');
-  dialog.setAttribute('aria-label', 'Relatório de viagem');
+  dialog.setAttribute('aria-label', 'Trip report');
 
   const rangeSelect = el('select', 'telemetry-select');
   rangeSelect.append(
@@ -89,7 +89,7 @@ export function createReportView(container: HTMLElement): ReportView {
       const option = el(
         'option',
         undefined,
-        range ? `Esconder ${describeRange(range)}` : 'Não esconder (percurso completo)',
+        range ? `Hide ${describeRange(range)}` : 'Do not hide (full route)',
       );
       option.value = String(i);
       return option;
@@ -100,7 +100,7 @@ export function createReportView(container: HTMLElement): ReportView {
     render();
   });
   const rangeField = el('label', 'control-block');
-  rangeField.append(el('span', 'control-label', 'Início e fim do percurso'), rangeSelect);
+  rangeField.append(el('span', 'control-label', 'Start and end of the route'), rangeSelect);
 
   const driverBox = el('input');
   driverBox.type = 'checkbox';
@@ -109,7 +109,7 @@ export function createReportView(container: HTMLElement): ReportView {
     render();
   });
   const driverField = el('label', 'report-dialog__check control-label');
-  driverField.append(driverBox, 'Mostrar o nome do condutor');
+  driverField.append(driverBox, 'Show the driver name');
 
   const warning = el('div', 'alert-banner alert-banner--error');
   warning.setAttribute('role', 'alert');
@@ -117,19 +117,19 @@ export function createReportView(container: HTMLElement): ReportView {
   const saveBtn = button('primary-btn', '', () => download(html));
   const side = el('div', 'report-dialog__side');
   side.append(
-    el('h2', 'panel-heading', 'RELATÓRIO DE VIAGEM'),
+    el('h2', 'panel-heading', 'TRIP REPORT'),
     rangeField,
     driverField,
     warning,
     printBtn,
     saveBtn,
-    button('preset-btn', 'Fechar', () => dialog.close()),
+    button('preset-btn', 'Close', () => dialog.close()),
     ...PRIVACY_NOTES.map((note) => el('p', 'field-hint', note)),
-    el('p', 'field-hint', 'Para um PDF, escolhe "Guardar como PDF" ao imprimir.'),
+    el('p', 'field-hint', 'For a PDF, choose "Save as PDF" when printing.'),
   );
 
   const frame = el('iframe', 'report-dialog__preview');
-  frame.title = 'Pré-visualização do relatório';
+  frame.title = 'Report preview';
   // Printing needs both; scripts stay forbidden
   frame.setAttribute('sandbox', 'allow-same-origin allow-modals');
   dialog.append(side, frame);
@@ -155,14 +155,14 @@ export function createReportView(container: HTMLElement): ReportView {
 
     driverBox.disabled = !source.driverName;
     const revealed = [
-      options.hidden ? null : 'onde a viagem começa e acaba',
-      options.showDriver ? 'o nome do condutor' : null,
+      options.hidden ? null : 'where the trip starts and ends',
+      options.showDriver ? 'the driver name' : null,
     ].filter((part) => part !== null);
-    warning.textContent = `Atenção: o relatório vai mostrar ${revealed.join(' e ')}.`;
+    warning.textContent = `Warning: the report will show ${revealed.join(' and ')}.`;
     warning.classList.toggle('is-hidden', revealed.length === 0);
-    const suffix = options.hidden ? '' : ' sem proteção';
-    printBtn.textContent = `Imprimir${suffix}`;
-    saveBtn.textContent = `Guardar ficheiro${suffix}`;
+    const suffix = options.hidden ? '' : ' without protection';
+    printBtn.textContent = `Print${suffix}`;
+    saveBtn.textContent = `Save file${suffix}`;
   }
 
   function open(): void {

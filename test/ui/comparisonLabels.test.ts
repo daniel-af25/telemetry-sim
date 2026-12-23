@@ -39,37 +39,37 @@ const time = (id: string, verdict: TripTime['verdict'], behindSec = 0): TripTime
 describe('who was faster', () => {
   it('names one trip only when all the others are clearly slower', () => {
     expect(describeTimes([time('a', 'slower', 2.31), time('b', 'fastest')], letterOf)).toBe(
-      'B mais rápida, por 2,3 s',
+      'B faster, by 2.3 s',
     );
     expect(
       describeTimes([time('a', 'slower', 4), time('b', 'fastest'), time('c', 'slower', 1.5)], letterOf),
-    ).toBe('B mais rápida, por 1,5 s');
+    ).toBe('B faster, by 1.5 s');
     expect(
       describeTimes([time('a', 'similar', 0.1), time('b', 'similar'), time('c', 'slower', 3)], letterOf),
-    ).toBe('Sem diferença clara entre A e B');
+    ).toBe('No clear difference between A and B');
   });
 
   it('is nobody without a clear difference or a measured speed', () => {
     expect(describeTimes([time('a', 'similar', 0.4), time('b', 'similar')], letterOf)).toBe(
-      'Sem diferença clara',
+      'No clear difference',
     );
     const estimated = { ...time('b', 'unjudged'), isEstimated: true };
     expect(describeTimes([time('a', 'unjudged'), estimated], letterOf)).toBe(
-      'Sem comparação: B tem velocidade estimada',
+      'Not compared: B has estimated speed',
     );
   });
 
   it('is nobody next to a trip that stopped, and says which one', () => {
     const stopped = (id: string, stop: TripTime['stop'] = 'here') => ({ ...time(id, 'unjudged'), stop });
     expect(describeTimes([time('a', 'unjudged'), stopped('b')], letterOf)).toBe(
-      'Sem comparação: B parou aqui',
+      'Not compared: B stopped here',
     );
     expect(describeTimes([stopped('a'), stopped('b'), stopped('c', 'beside')], letterOf)).toBe(
-      'Sem comparação: A e B pararam aqui; C parou ao lado',
+      'Not compared: A and B stopped here; C stopped next to here',
     );
     expect(
       describeTimes([time('a', 'slower', 2), stopped('b'), time('c', 'fastest')], letterOf),
-    ).toBe('C mais rápida, por 2,0 s (B parou aqui)');
+    ).toBe('C faster, by 2.0 s (B stopped here)');
   });
 
   it('says how many parts are not in the total', () => {
@@ -78,11 +78,11 @@ describe('who was faster', () => {
       totals,
       leftOut: { parts, lengthM: 100, isTooMuch },
     });
-    expect(describeCounted(road(0))).toBe('Todo o percurso comum');
-    expect(describeCounted(road(2))).toBe('Percurso comum sem 2 partes com paragens');
-    expect(describeRoadTotal(road(2), letterOf)).toBe('B mais rápida, por 2,0 s');
+    expect(describeCounted(road(0))).toBe('Whole shared road');
+    expect(describeCounted(road(2))).toBe('Shared road without 2 parts with stops');
+    expect(describeRoadTotal(road(2), letterOf)).toBe('B faster, by 2.0 s');
     expect(describeRoadTotal(road(5, true), letterOf)).toBe(
-      'Sem comparação: as paragens deixam pouco percurso',
+      'Not compared: the stops leave too little road',
     );
   });
 
@@ -92,21 +92,21 @@ describe('who was faster', () => {
       driveTrip(road),
       driveTrip(road, { speedAt: fasterBetween(920, 1080, 1.6) }),
     );
-    expect(parts.map(partName)).toEqual(['Reta 1', 'Curva 1 (esquerda)', 'Reta 2']);
-    expect(describeTimes(parts[1]!.results, letterOf)).toMatch(/^B mais rápida, por \d,\d s$/);
-    expect(describeTimes(parts[2]!.results, letterOf)).toBe('Sem diferença clara');
+    expect(parts.map(partName)).toEqual(['Straight 1', 'Corner 1 (left)', 'Straight 2']);
+    expect(describeTimes(parts[1]!.results, letterOf)).toMatch(/^B faster, by \d\.\d s$/);
+    expect(describeTimes(parts[2]!.results, letterOf)).toBe('No clear difference');
   });
 });
 
 describe('the rest in words', () => {
   it('names the parts, the road and the settings', () => {
-    expect(partName({ kind: 'right', number: 3 })).toBe('Curva 3 (direita)');
+    expect(partName({ kind: 'right', number: 3 })).toBe('Corner 3 (right)');
     const road = makeRoad([[0, 0], [1000, 0], [1000, 1000]]);
     expect(describeCommonRoad(compareRoad(driveTrip(road), driveTrip(road)))).toBe(
-      '2,0 km em comum: 1 curva e 2 retas.',
+      '2.0 km shared: 1 corner and 2 straights.',
     );
     expect(describeSettings(SETTINGS)).toBe(
-      'Estrada · piso 0,95 · calibração automática · notas v2.3, provisórias',
+      'Road · grip 0.95 · automatic calibration · scores v2.3, provisional',
     );
   });
 
@@ -125,7 +125,7 @@ describe('the rest in words', () => {
       incidentCount: 1,
     };
     expect(PART_METRICS.map(({ format }) => format(result))).toEqual([
-      '10,0 s (est.)', '36 km/h', '18 km/h', '88%', '0,34 g', '0,20 g', '1', '12,0 s',
+      '10.0 s (est.)', '36 km/h', '18 km/h', '88%', '0.34 g', '0.20 g', '1', '12.0 s',
     ]);
     expect(PART_METRICS[1]!.format({ ...result, averageSpeedMs: null })).toBe('–');
   });
@@ -137,13 +137,13 @@ describe('the rest in words', () => {
       vehicle: { defaults: ['tireSize'] },
     } as unknown as DataQualityReport;
     expect(describeExclusion({ exclusions: ['insufficient', 'surface_grip'] }, report)).toBe(
-      'Insuficiente para comparar. Sem nota: menos de 1500 amostras (5 min). Outra aderência do piso.',
+      'Not enough to compare. No score: fewer than 1500 samples (5 min). Another road grip.',
     );
     expect(describeReservations({ reservations: ['default_vehicle_values'] }, report)).toEqual({
-      label: 'Utilizável com reservas',
-      reasons: ['Limites calculados com valores por defeito: pneus.'],
+      label: 'Usable with reservations',
+      reasons: ['Limits calculated with default values: tyres.'],
     });
-    expect(describeReservations({ reservations: [] }, report).label).toBe('Boa');
+    expect(describeReservations({ reservations: [] }, report).label).toBe('Good');
   });
 
   it('warns about other roads, calibrations and too few trips', () => {
@@ -154,12 +154,12 @@ describe('the rest in words', () => {
     const raw = { calibration: { method: 'stationary_tare' as const, warning: null } };
 
     expect(warn(graded('a', road), graded('b', road))).toEqual([]);
-    expect(warn(graded('a', road), graded('b', other))[0]).toContain('percursos diferentes');
+    expect(warn(graded('a', road), graded('b', other))[0]).toContain('different routes');
     expect(warn(graded('a', road), graded('b', road), graded('c', other))[0]).toContain(
-      'C não partilha estrada',
+      'C shares no road',
     );
-    expect(warn(graded('a', road), graded('b', road, {}, raw))[0]).toContain('calibração diferentes');
-    expect(warn(graded('a', road))[0]).toContain('pelo menos duas');
+    expect(warn(graded('a', road), graded('b', road, {}, raw))[0]).toContain('different calibration');
+    expect(warn(graded('a', road))[0]).toContain('At least two');
   });
 });
 

@@ -30,17 +30,17 @@ const troubled = report((i) => ({
 
 describe('the conclusion in words', () => {
   it('needs no reason for a good trip', () => {
-    expect(describeQuality(report())).toBe('Dados: Boa.');
+    expect(describeQuality(report())).toBe('Data: Good.');
   });
 
   it('gives the most important reason first', () => {
     expect(describeQuality(troubled)).toBe(
-      'Dados: Insuficiente para comparar. Sem nota: leituras do IMU em falta. E mais 2 motivos.',
+      'Data: Not enough to compare. No score: missing IMU readings. And 2 more reasons.',
     );
     expect(troubled.reasons.map((reason) => describeReason(reason, troubled))).toEqual([
-      'Sem nota: leituras do IMU em falta.',
-      'Só 89,9% das linhas têm posição de GPS medida.',
-      'Falha de GPS de 40,0 s seguidos.',
+      'No score: missing IMU readings.',
+      'Only 89.9% of the rows have a measured GPS position.',
+      'GPS outage of 40.0 s in a row.',
     ]);
   });
 
@@ -53,7 +53,7 @@ describe('the conclusion in words', () => {
       6000,
     );
     expect(describeQuality(split)).toBe(
-      'Dados: Utilizável com reservas. Sem GPS ou sem gravação durante 55,0 s seguidos.',
+      'Data: Usable with reservations. No GPS or no recording for 55.0 s in a row.',
     );
   });
 });
@@ -61,30 +61,30 @@ describe('the conclusion in words', () => {
 describe('the measurements in words', () => {
   it('shows every problem with its duration', () => {
     expect(Object.fromEntries(describeMeasurements(troubled))).toMatchObject({
-      Linhas: '2000 lidas, 1999 usadas',
-      Rejeitadas: '1 com valores inválidos',
-      'Falhas de GPS': '1 falha, de 40,0 s, aos 3 min 40 s',
-      Velocidade: 'estimada em 200 linhas: 1 troço, de 40,0 s, aos 3 min 40 s',
-      'Lacunas de gravação': '1 lacuna, de 20,2 s, aos 1 min 40 s',
-      IMU: 'sem leituras em 100 linhas (20,0 s)',
+      Rows: '2000 read, 1999 used',
+      Rejected: '1 with invalid values',
+      'GPS outages': '1 outage, of 40.0 s, at 3 min 40 s',
+      Speed: 'estimated in 200 rows: 1 section, of 40.0 s, at 3 min 40 s',
+      'Recording gaps': '1 gap, of 20.2 s, at 1 min 40 s',
+      IMU: 'no readings in 100 rows (20.0 s)',
     });
   });
 
   it('says so when nothing is wrong', () => {
     const facts = Object.fromEntries(describeMeasurements(report()));
     expect(facts).toMatchObject({
-      Rejeitadas: 'nenhuma',
-      'Posição GPS': 'medida em 100% das linhas',
-      'Falhas de GPS': 'nenhuma',
-      Velocidade: 'medida em todas as linhas',
-      'Lacunas de gravação': 'nenhuma',
-      IMU: 'sem falhas',
+      Rejected: 'none',
+      'GPS position': 'measured in 100% of the rows',
+      'GPS outages': 'none',
+      Speed: 'measured in all rows',
+      'Recording gaps': 'none',
+      IMU: 'no faults',
     });
-    expect(facts).not.toHaveProperty('Primeira posição');
+    expect(facts).not.toHaveProperty('First position');
   });
 
   it('never rounds an incomplete trip up to 100%', () => {
-    expect(formatShare(0.99999)).toBe('99,9%');
+    expect(formatShare(0.99999)).toBe('99.9%');
     expect(formatShare(1)).toBe('100%');
   });
 });

@@ -139,7 +139,7 @@ describe('videoRecorder — start/stop lifecycle with mock MediaRecorder', () =>
     // An impossible slope is no fact in the video either (issue #73)
     const written = vi.mocked(fakeCtx.fillText).mock.calls.map(([text]) => text);
     expect(written.some((text) => text.includes('+2.1?%'))).toBe(true);
-    expect(written).toContain('DECLIVE NÃO FIÁVEL');
+    expect(written).toContain('SLOPE UNRELIABLE');
 
     const filename = await recorder.stopAndDownload();
     expect(filename).toBe('telemetry_TRIP_20261117_172131_3d.webm');
@@ -222,7 +222,7 @@ describe('videoRecorder — failures never leave the recorder stuck', () => {
     const done = recorder.stopAndDownload('a');
 
     expect(recorder.start()).toBe(false);
-    expect(onError).toHaveBeenLastCalledWith(expect.stringContaining('ainda está a ser guardada'));
+    expect(onError).toHaveBeenLastCalledWith(expect.stringContaining('still being saved'));
     expect(recorders).toHaveLength(1);
 
     recorders[0]!.onstop?.();
@@ -257,7 +257,7 @@ describe('videoRecorder — failures never leave the recorder stuck', () => {
 
     expect(recorder.isRecording()).toBe(false);
     expect(onStateChange).toHaveBeenLastCalledWith(false, expect.any(Number));
-    expect(onError).toHaveBeenCalledWith(expect.stringContaining('pode estar incompleto'));
+    expect(onError).toHaveBeenCalledWith(expect.stringContaining('may be incomplete'));
     expect(triggerDownload).not.toHaveBeenCalled();
 
     const done = recorder.stopAndDownload();
@@ -340,10 +340,10 @@ describe('videoRecorder — overlay', () => {
     };
 
     const plain = record({ gradeLine: '', ghostLine: '' });
-    const calls = record({ gradeLine: 'NOTA', ghostLine: 'Fantasma 2,3 s à frente' });
+    const calls = record({ gradeLine: 'SCORE', ghostLine: 'Ghost 2.3 s ahead' });
     expect(calls).toHaveLength(plain.length + 2);
     const [grade, ghost] = calls.slice(-2);
-    expect([grade![0], ghost![0]]).toEqual(['NOTA', 'Fantasma 2,3 s à frente']);
+    expect([grade![0], ghost![0]]).toEqual(['SCORE', 'Ghost 2.3 s ahead']);
     expect(ghost![2]).toBe((grade![2] as number) + 20);
   });
 });

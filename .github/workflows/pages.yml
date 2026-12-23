@@ -37,9 +37,32 @@ jobs:
         with:
           path: dist
 
-  deploy:
-    needs: build
+  # Until Pages is switched on in the settings there is nowhere to deploy to, which is no error
+  site:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pages: read
+    outputs:
+      exists: ${{ steps.look.outputs.exists }}
+    steps:
+      - id: look
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          status=$(curl -sS -o /dev/null -w '%{http_code}' \
+            -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/pages")
+          case "$status" in
+            200) echo 'exists=true' >> "$GITHUB_OUTPUT" ;;
+            404) echo '::notice::Not published: set Settings > Pages > Source to "GitHub Actions", then run this workflow by hand.' ;;
+            *) echo "::error::GitHub answered $status"; exit 1 ;;
+          esac
+
+  deploy:
+    needs: [build, site]
+    if: needs.site.outputs.exists == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

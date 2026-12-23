@@ -67,16 +67,16 @@ describe('hudMarginTexts', () => {
         repetitions: 400,
       },
     });
-    expect(texts.badge).toBe('100 (97 a 100) · A+');
-    expect(texts.title).toContain('nota entre 97 e 100');
-    expect(texts.pillarTitles).toEqual(['Margem de erro (90%): 94 a 100']);
+    expect(texts.badge).toBe('100 (97 to 100) · A+');
+    expect(texts.title).toContain('score between 97 and 100');
+    expect(texts.pillarTitles).toEqual(['Margin of error (90%): 94 to 100']);
   });
 
   it('shows the grade alone while the margin is calculated', () => {
     const texts = hudMarginTexts(summary, { status: 'calculating' });
     expect(texts).toEqual({
       badge: '100/100 (A+)',
-      title: 'A calcular a margem de erro…',
+      title: 'Calculating the margin of error…',
       pillarTitles: [],
     });
   });

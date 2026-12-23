@@ -326,7 +326,7 @@ export function createTopDownLab(options: TopDownLabOptions): TopDownLabControll
   const leftCol = el('div', 'topdown-lab__left');
   const mainCard = el('div', 'lab-card topdown-lab__main');
   const mainHeader = el('div', 'lab-card__header');
-  mainHeader.append(el('span', 'lab-card__title', 'DINÂMICA TOP-DOWN · CARRO À ESCALA & FORÇAS'));
+  mainHeader.append(el('span', 'lab-card__title', 'TOP-DOWN DYNAMICS · CAR TO SCALE & FORCES'));
   const mainMeta = el('span', 'lab-card__meta tabular-nums', '—');
   mainHeader.append(mainMeta);
   const mainSlot = createCanvasSlot('lab-canvas-wrap');
@@ -335,9 +335,9 @@ export function createTopDownLab(options: TopDownLabOptions): TopDownLabControll
   const timeCard = el('div', 'lab-card topdown-lab__time');
   const timeHeader = el('div', 'lab-card__header');
   timeHeader.append(
-    el('span', 'lab-card__title', 'YAW RATE / LATERAL G / VELOCIDADE'),
+    el('span', 'lab-card__title', 'YAW RATE / LATERAL G / SPEED'),
   );
-  const timeHint = el('span', 'lab-card__meta', 'Clicar/arrastar para scrub');
+  const timeHint = el('span', 'lab-card__meta', 'Click/drag to scrub');
   timeHeader.append(timeHint);
   const timeSlot = createCanvasSlot('lab-canvas-wrap lab-canvas-wrap--scrub');
   timeCard.append(timeHeader, timeSlot.wrap);
@@ -349,13 +349,13 @@ export function createTopDownLab(options: TopDownLabOptions): TopDownLabControll
   const miniRow = el('div', 'topdown-lab__mini-row');
   const mapCard = el('div', 'lab-card');
   const mapHeader = el('div', 'lab-card__header');
-  mapHeader.append(el('span', 'lab-card__title', 'TRAJETO COMPLETO (ENU)'));
+  mapHeader.append(el('span', 'lab-card__title', 'FULL ROUTE (ENU)'));
   const mapSlot = createCanvasSlot('lab-canvas-wrap');
   mapCard.append(mapHeader, mapSlot.wrap);
 
   const ggCard = el('div', 'lab-card');
   const ggHeader = el('div', 'lab-card__header');
-  ggHeader.append(el('span', 'lab-card__title', 'G-G: ACEL. (G)'));
+  ggHeader.append(el('span', 'lab-card__title', 'G-G: ACCEL. (G)'));
   const ggMeta = el('span', 'lab-card__meta tabular-nums', '0.00 G');
   ggHeader.append(ggMeta);
   const ggSlot = createCanvasSlot('lab-canvas-wrap');
@@ -364,7 +364,7 @@ export function createTopDownLab(options: TopDownLabOptions): TopDownLabControll
 
   const fzCard = el('div', 'lab-card topdown-lab__fz');
   const fzHeader = el('div', 'lab-card__header');
-  fzHeader.append(el('span', 'lab-card__title', 'CARGA Fz POR RODA (COR = % ADERÊNCIA EST.)'));
+  fzHeader.append(el('span', 'lab-card__title', 'Fz LOAD PER WHEEL (COLOR = EST. GRIP %)'));
   const fzMeta = el('span', 'lab-card__meta tabular-nums', '— kN');
   fzHeader.append(fzMeta);
   const fzSlot = createCanvasSlot('lab-canvas-wrap');
@@ -373,20 +373,20 @@ export function createTopDownLab(options: TopDownLabOptions): TopDownLabControll
   // Driver inputs card (vertical Throttle/Brake + horizontal Steer)
   const inputsCard = el('div', 'lab-card topdown-lab__inputs');
   const inputsHeader = el('div', 'lab-card__header');
-  inputsHeader.append(el('span', 'lab-card__title', 'INPUTS DO CONDUTOR'));
-  const inputsReadout = el('span', 'lab-card__meta tabular-nums', 'Acel 0% · Trav 0% · Dir +0.0°');
+  inputsHeader.append(el('span', 'lab-card__title', 'DRIVER INPUTS'));
+  const inputsReadout = el('span', 'lab-card__meta tabular-nums', 'Accel 0% · Brake 0% · Steer +0.0°');
   inputsHeader.append(inputsReadout);
 
   const inputsBody = el('div', 'lab-inputs-body');
   const pedalsGroup = el('div', 'lab-pedals');
 
-  const throttleBar = createVerticalInputBar('Acel.', 'lab-bar-fill--throttle');
-  const brakeBar = createVerticalInputBar('Trav.', 'lab-bar-fill--brake');
+  const throttleBar = createVerticalInputBar('Accel.', 'lab-bar-fill--throttle');
+  const brakeBar = createVerticalInputBar('Brake', 'lab-bar-fill--brake');
   pedalsGroup.append(throttleBar.root, brakeBar.root);
 
   const steerGroup = el('div', 'lab-steer');
   const steerHeader = el('div', 'lab-steer__header');
-  steerHeader.append(el('span', 'lab-steer__label', 'DIREÇÃO'));
+  steerHeader.append(el('span', 'lab-steer__label', 'STEERING'));
   const steerValEl = el('span', 'lab-steer__val tabular-nums', '+0.0°');
   steerHeader.append(steerValEl);
 
@@ -396,9 +396,9 @@ export function createTopDownLab(options: TopDownLabOptions): TopDownLabControll
   steerTrack.append(steerZero, steerFill);
 
   const steerTicks = el('div', 'lab-steer__ticks tabular-nums');
-  const steerLeftTick = el('span', undefined, '+35° ESQ');
+  const steerLeftTick = el('span', undefined, '+35° LEFT');
   const steerMidTick = el('span', undefined, '0°');
-  const steerRightTick = el('span', undefined, '-35° DIR');
+  const steerRightTick = el('span', undefined, '-35° RIGHT');
   steerTicks.append(steerLeftTick, steerMidTick, steerRightTick);
   steerGroup.append(steerHeader, steerTrack, steerTicks);
 
@@ -727,10 +727,10 @@ export function createTopDownLab(options: TopDownLabOptions): TopDownLabControll
     const kNPerM = 1 / (k * 1000);
     const LEGEND_LINE_PX = 17;
     const legendLines: ReadonlyArray<{ color: string; text: string }> = [
-      { color: '#cbd5e1', text: `Escala: 1 m = ${kNPerM.toFixed(1)} kN · grelha ${gridStepM} m` },
-      { color: '#f8fafc', text: 'Branco: força pneu (Fx, Fy)' },
-      { color: '#10b981', text: 'Verde: velocidade (0.15 s)' },
-      { color: '#f97316', text: 'Laranja: resultante 4 pneus' },
+      { color: '#cbd5e1', text: `Scale: 1 m = ${kNPerM.toFixed(1)} kN · grid ${gridStepM} m` },
+      { color: '#f8fafc', text: 'White: tyre force (Fx, Fy)' },
+      { color: '#10b981', text: 'Green: speed (0.15 s)' },
+      { color: '#f97316', text: 'Orange: resultant of 4 tyres' },
     ];
     const lx = 10;
     const ly = h - legendLines.length * LEGEND_LINE_PX - 18;
@@ -764,7 +764,7 @@ export function createTopDownLab(options: TopDownLabOptions): TopDownLabControll
     ctx.fillStyle = '#cbd5e1';
     ctx.font = `700 12px ${CANVAS_FONT}`;
     ctx.textAlign = 'center';
-    ctx.fillText('Uso de aderência est. (%)', bx + barW * 0.5, by - 18);
+    ctx.fillText('Est. grip use (%)', bx + barW * 0.5, by - 18);
     ctx.fillStyle = grad;
     ctx.fillRect(bx, by, barW, barH);
     ctx.fillStyle = '#94a3b8';
@@ -883,7 +883,7 @@ export function createTopDownLab(options: TopDownLabOptions): TopDownLabControll
     const legendItems: ReadonlyArray<[string, string]> = [
       ['#a855f7', 'Yaw (°/s)'],
       ['#f59e0b', `ay (±${maxAy.toFixed(2)}G)`],
-      ['#38bdf8', 'Vel (km/h)'],
+      ['#38bdf8', 'Speed (km/h)'],
     ];
     for (const [col, lbl] of legendItems) {
       ctx.fillStyle = col;
@@ -1228,9 +1228,9 @@ export function createTopDownLab(options: TopDownLabOptions): TopDownLabControll
     }
 
     steerValEl.textContent = `${steerDeg >= 0 ? '+' : ''}${steerDeg.toFixed(1)}°`;
-    steerLeftTick.textContent = `+${maxSteerDeg.toFixed(0)}° ESQ`;
-    steerRightTick.textContent = `-${maxSteerDeg.toFixed(0)}° DIR`;
-    inputsReadout.textContent = `Acel ${thrPct}% · Trav ${brkPct}% · Dir ${steerDeg >= 0 ? '+' : ''}${steerDeg.toFixed(1)}°`;
+    steerLeftTick.textContent = `+${maxSteerDeg.toFixed(0)}° LEFT`;
+    steerRightTick.textContent = `-${maxSteerDeg.toFixed(0)}° RIGHT`;
+    inputsReadout.textContent = `Accel ${thrPct}% · Brake ${brkPct}% · Steer ${steerDeg >= 0 ? '+' : ''}${steerDeg.toFixed(1)}°`;
   }
 
   function redrawAll(tSec: number, frame: SampleFrame | null): void {

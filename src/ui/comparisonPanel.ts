@@ -114,27 +114,27 @@ export function createComparisonPanel(
 
   // Section of the side panel
   const section = el('section', 'panel-section');
-  const openBtn = button('Comparar viagens', 'preset-btn', () => callbacks.onOpenChange(true));
+  const openBtn = button('Compare trips', 'preset-btn', () => callbacks.onOpenChange(true));
   section.append(
-    el('h2', 'panel-heading', 'COMPARAR VIAGENS'),
+    el('h2', 'panel-heading', 'COMPARE TRIPS'),
     el(
       'div',
       'field-hint',
-      `Compara de 2 a ${MAX_COMPARED_TRIPS} viagens, no total e em cada curva e reta. ` +
-        'Guarda primeiro as viagens.',
+      `Compare 2 to ${MAX_COMPARED_TRIPS} trips, in total and on each corner and straight. ` +
+        'Save the trips first.',
     ),
     openBtn,
   );
 
   // Panel over the map
   const overlay = el('section', 'lab-overlay glass-panel comparison is-hidden');
-  overlay.setAttribute('aria-label', 'Comparação de viagens');
+  overlay.setAttribute('aria-label', 'Trip comparison');
   const header = el('div', 'lab-header');
   const headerText = el('div', 'lab-header__left');
   const settingsText = el('span', 'lab-header__session');
-  headerText.append(el('span', 'lab-mode-badge', 'COMPARAR VIAGENS'), settingsText);
-  const closeBtn = button('✕ Fechar', 'icon-btn lab-close-btn', () => callbacks.onOpenChange(false));
-  closeBtn.title = 'Fechar a comparação (Esc)';
+  headerText.append(el('span', 'lab-mode-badge', 'COMPARE TRIPS'), settingsText);
+  const closeBtn = button('✕ Close', 'icon-btn lab-close-btn', () => callbacks.onOpenChange(false));
+  closeBtn.title = 'Close the comparison (Esc)';
   header.append(headerText, closeBtn);
 
   const side = el('div', 'comparison__side');
@@ -167,7 +167,7 @@ export function createComparisonPanel(
   // ---- Choosing trips ----
 
   function renderChoices({ choices, selected }: Readonly<ComparisonView>): void {
-    pickerTitle.textContent = `VIAGENS (${selected.size} de ${MAX_COMPARED_TRIPS})`;
+    pickerTitle.textContent = `TRIPS (${selected.size} of ${MAX_COMPARED_TRIPS})`;
     const focused = document.activeElement;
     const focusedId =
       focused instanceof HTMLInputElement && choiceList.contains(focused) ? focused.value : null;
@@ -187,7 +187,7 @@ export function createComparisonPanel(
         title.append(name);
         const text = el('span', 'comparison__choice-text');
         text.append(title);
-        const lines = isOnScreen ? ['No ecrã', ...details] : details;
+        const lines = isOnScreen ? ['On screen', ...details] : details;
         text.append(...lines.map((line) => el('span', 'field-hint', line)));
         label.append(input, text);
         item.append(label);
@@ -195,7 +195,7 @@ export function createComparisonPanel(
       }),
     );
     if (choices.length === 0) {
-      choiceList.append(el('li', 'field-hint', 'Ainda não há viagens guardadas.'));
+      choiceList.append(el('li', 'field-hint', 'No saved trips yet.'));
     }
     if (focusedId === null) return;
     [...choiceList.querySelectorAll('input')].find(({ value }) => value === focusedId)?.focus();
@@ -206,23 +206,23 @@ export function createComparisonPanel(
   }
 
   const nameOf = (id: string): string =>
-    view?.choices.find((choice) => choice.id === id)?.name ?? 'Viagem';
+    view?.choices.find((choice) => choice.id === id)?.name ?? 'Trip';
 
   // ---- Totals ----
 
   function totalsTable({ trips, comparison }: ComparisonResult): HTMLElement {
     const table = el('table', 'comparison__table');
-    table.append(el('caption', undefined, 'Totais das viagens completas'));
+    table.append(el('caption', undefined, 'Totals of the whole trips'));
     table.append(
       headerRow([
-        'Lugar',
-        'Viagem',
-        'Nota',
+        'Place',
+        'Trip',
+        'Score',
         ...PILLAR_LABELS,
-        'Incidentes',
-        'Distância',
-        'Em movimento',
-        'Dados',
+        'Incidents',
+        'Distance',
+        'Moving',
+        'Data',
       ]),
     );
     const rows = trips.flatMap((trip, i) => {
@@ -241,10 +241,10 @@ export function createComparisonPanel(
         row.append(node);
         return node;
       };
-      cell(verdict.rank === null ? '–' : `${verdict.rank}.º`, 'comparison__rank');
+      cell(verdict.rank === null ? '–' : String(verdict.rank), 'comparison__rank');
       row.append(tripCell(trip, letter));
       if (isExcluded) {
-        const reason = cell(`Fora da comparação. ${describeExclusion(verdict, trip.dataQuality)}`);
+        const reason = cell(`Left out of the comparison. ${describeExclusion(verdict, trip.dataQuality)}`);
         reason.colSpan = PILLAR_LABELS.length + 5;
         tableBody.append(row);
         continue;
@@ -252,7 +252,7 @@ export function createComparisonPanel(
       cell(`${trip.summary.finalScore} (${trip.summary.grade})`, 'comparison__score');
       PILLAR_LABELS.forEach((_, k) => cell(String(trip.pillars[k]?.score ?? '–')));
       cell(String(trip.summary.incidentCount));
-      cell(`${trip.summary.totalDistanceKm.toFixed(1).replace('.', ',')} km`);
+      cell(`${trip.summary.totalDistanceKm.toFixed(1)} km`);
       cell(formatSeconds(trip.summary.movingDurationSec));
       const { label, reasons } = describeReservations(verdict, trip.dataQuality);
       const data = cell('', 'comparison__data');
@@ -281,7 +281,7 @@ export function createComparisonPanel(
       el(
         'span',
         'field-hint',
-        `${driver ? `${driver} · ` : ''}${name}, carga ${Math.round(payloadKg)} kg`,
+        `${driver ? `${driver} · ` : ''}${name}, payload ${Math.round(payloadKg)} kg`,
       ),
     );
     return cell;
@@ -310,7 +310,7 @@ export function createComparisonPanel(
   function renderParts(road: CommonRoad): void {
     const metrics = el('div', 'segmented-group comparison__metrics');
     metrics.setAttribute('role', 'group');
-    metrics.setAttribute('aria-label', 'Valor a comparar em cada parte');
+    metrics.setAttribute('aria-label', 'Value to compare on each part');
     for (const option of PART_METRICS) {
       const isActive = option === metric;
       const node = button(option.label, `seg-btn${isActive ? ' is-active' : ''}`, () => {
@@ -323,17 +323,17 @@ export function createComparisonPanel(
     }
 
     const table = el('table', 'comparison__table comparison__parts');
-    table.append(el('caption', undefined, `${metric.label} em cada parte do percurso comum`));
+    table.append(el('caption', undefined, `${metric.label} on each part of the shared road`));
     table.append(
       headerRow([
-        'Parte',
-        'Comprimento',
+        'Part',
+        'Length',
         ...road.tripIds.map((id) => {
           const badge = letterBadge(letterOf(id));
           badge.title = nameOf(id);
           return badge;
         }),
-        'Tempo sem paragens',
+        'Time without stops',
       ]),
     );
     const tableBody = el('tbody');
@@ -434,7 +434,7 @@ export function createComparisonPanel(
       el(
         'div',
         'field-hint',
-        'Ponto: início. Laranja: diferença de tempo clara. Clicar escolhe uma parte.',
+        'Dot: start. Orange: clear time difference. Click to choose a part.',
       ),
     );
   }
@@ -463,7 +463,7 @@ export function createComparisonPanel(
     const table = el('table', 'comparison__table');
     table.append(
       el('caption', undefined, `${partName(part)}: ${describeTimes(part.results, letterOf)}`),
-      headerRow(['Viagem', ...PART_METRICS.map(({ label }) => label), 'Replay']),
+      headerRow(['Trip', ...PART_METRICS.map(({ label }) => label), 'Replay']),
     );
     const tableBody = el('tbody');
     const screenTrip = view?.choices.find(({ isOnScreen }) => isOnScreen);
@@ -478,13 +478,13 @@ export function createComparisonPanel(
       }
       const cell = el('td');
       const isOnScreen = result.id === screenTrip?.id;
-      const open = button(isOnScreen ? 'Ver' : 'Abrir e ver', 'preset-btn', () =>
+      const open = button(isOnScreen ? 'View' : 'Open and view', 'preset-btn', () =>
         callbacks.onReplay(result.id, result.fromSec),
       );
       open.title = isOnScreen
-        ? 'Mostrar esta parte no replay'
-        : 'Abrir esta viagem como principal e mostrar esta parte. ' +
-          'Uma viagem no ecrã que não esteja guardada sai da comparação.';
+        ? 'Show this part in the replay'
+        : 'Open this trip as the main one and show this part. ' +
+          'A trip on screen that is not saved leaves the comparison.';
       open.setAttribute('aria-label', `${open.textContent}: ${partName(part)}, ${nameOf(result.id)}`);
       cell.append(open);
       row.append(cell);
@@ -517,8 +517,8 @@ export function createComparisonPanel(
         el(
           'div',
           'field-hint',
-          'Alguns valores do carro são por defeito, mas iguais em todas as viagens, por isso não ' +
-            'contam como reserva.',
+          'Some car values are default values, but the same in all trips, so they do not ' +
+            'count as a reservation.',
         ),
       );
     }
@@ -529,9 +529,9 @@ export function createComparisonPanel(
       el(
         'div',
         'field-hint',
-        `${describeCommonRoad(shownRoad)} Uma diferença de tempo só é clara quando é maior do que ` +
-          'a que um erro do GPS de 4 m pode causar nessa parte. Onde uma viagem parou, a travagem ' +
-          'e o arranque também custam tempo, por isso não é comparada.',
+        `${describeCommonRoad(shownRoad)} A time difference is clear only when it is larger than ` +
+          'what a 4 m GPS error can cause on that part. Where a trip stopped, braking ' +
+          'and pulling away also cost time, so it is not compared.',
       ),
       partsBlock,
       detail,
@@ -568,10 +568,10 @@ export function createComparisonPanel(
     results.classList.toggle('is-stale', progress !== null);
     status.textContent = progress
       ? progress.done === progress.total
-        ? 'A comparar as viagens...'
-        : `A avaliar a viagem ${progress.done + 1} de ${progress.total}...`
+        ? 'Comparing the trips...'
+        : `Grading trip ${progress.done + 1} of ${progress.total}...`
       : selected.size < 2
-        ? 'Escolhe pelo menos duas viagens.'
+        ? 'Choose at least two trips.'
         : '';
     status.classList.toggle('is-hidden', status.textContent === '');
     const errors = failures.map((failure) => `${nameOf(failure.id)}: ${failure.message}`);

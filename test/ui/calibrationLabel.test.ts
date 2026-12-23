@@ -17,12 +17,12 @@ describe('active calibration method', () => {
   }));
 
   it('follows the choice of the user', () => {
-    expect(labelOf(labsisCsv(20), 'auto')).toContain('compensação do LABSIS');
-    expect(labelOf(labsisCsv(20), 'recalibrate_raw')).toBe('Método ativo: recalibração bruta.');
+    expect(labelOf(labsisCsv(20), 'auto')).toContain('LABSIS compensation');
+    expect(labelOf(labsisCsv(20), 'recalibrate_raw')).toBe('Active method: raw recalibration.');
   });
 
   it('says why raw recalibration is used when the file has no compensated values', () => {
-    expect(labelOf(withoutCompensation, 'auto')).toContain('recalibração bruta, porque');
+    expect(labelOf(withoutCompensation, 'auto')).toContain('raw recalibration, because');
   });
 
   it('says nothing before a trip is loaded', () => {
