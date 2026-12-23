@@ -2367,6 +2367,14 @@ button[aria-busy='true']::after {
     padding-right: 0;
     border-right: none;
   }
+
+  /* Half the width is too little for the scores of the pillars */
+  .hud-col--pillars,
+  .hud-col--spark {
+    grid-column: 1 / -1;
+    padding-right: 0;
+    border-right: none;
+  }
 }
 
 /* -------------------------------------------------------------------------
