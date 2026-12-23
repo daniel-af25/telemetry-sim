@@ -31,6 +31,7 @@ export async function loadDemoTrip(
     const response = await fetchFile(`${baseUrl}demo/${DEMO_FILES[driver]}`);
     reason = `the server answered ${response.status}`;
     if (response.ok) {
+      reason = 'the download was interrupted';
       const text = await response.text();
       if (text.startsWith(FIRST_LINE)) return text;
       reason = 'the server sent another file';

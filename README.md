@@ -78,7 +78,7 @@ https://github.com/user-attachments/assets/06fbfd61-6547-4625-a162-fbc65d86253c
 | **Vector** | OpenFreeMap; Amazon S3 (terrain) |
 | **Offline** | none |
 
-To keep the area private, choose **Offline** in the top bar before loading the trip. The app starts with **Dark 3D** over Porto after every reload, or with **Offline** when the browser has no network. A slow online map is kept: when none of its tiles has arrived for 5 s, a notice offers the offline map. The app changes to it by itself only without a connection: when the map's style cannot be fetched or takes more than 5 s, or when every tile fails before the first one is shown. If the connection is lost later, the loaded part of the map stays. Choose an online map to try again.
+To keep the area private, choose **Offline** in the top bar before loading the trip. The app starts with **Dark 3D** over the whole of mainland Portugal after every reload, or with **Offline** when the browser has no network. A slow online map is kept: when none of its tiles has arrived for 5 s, a notice offers the offline map. The app changes to it by itself only without a connection: when the map's style cannot be fetched or takes more than 5 s, or when every tile fails before the first one is shown. If the connection is lost later, the loaded part of the map stays. Choose an online map to try again.
 
 ---
 
@@ -479,7 +479,14 @@ npm run check:public     # Privacy check of the built folder dist/
 
 `.github/workflows/pages.yml` runs `npm run check`, the build and the privacy check on every pull request and on `main`, and publishes only from `main`. It can also be started by hand. While GitHub Pages is off, it says so and publishes nothing.
 
-The **privacy check** (`scripts/checkPublicBundle.ts`) accepts only the files that the app is known to need. It refuses other CSV files, car models that are not in `public/models/manifest.json`, anything from `local-models/` or `tmp/`, source maps, recorded trips inside other files, and an example that differs from what the script makes. It cannot recognize a private name or place in a file that it expects.
+The **privacy check** (`scripts/checkPublicBundle.ts`) accepts only the files that the app is known to need. It refuses:
+
+- other CSV files, anything from `local-models/` or `tmp/`, and source maps;
+- an example that differs from what the script makes, and a car model whose content is not one of the eight public ones (fixed hashes; replace the hash when a public model changes on purpose);
+- a font that is not a WOFF2 file;
+- text of a trip in any other file: the LABSIS header, or its columns or coordinates as JSON.
+
+It does not recognize a trip that is compressed, encoded or without its column names, nor a private name or place.
 
 ### Headless CLI Trip Analysis
 

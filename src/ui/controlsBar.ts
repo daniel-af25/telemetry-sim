@@ -913,7 +913,7 @@ export function createControlsBar(
   emptyActions.append(exampleAction, emptyAction);
   const exampleHint = el(
     'p',
-    'field-hint',
+    'field-hint empty-state__hint',
     'The example is a made-up trip on the Algarve race track. You can also drop a file here.',
   );
   const smallScreenNote = el(

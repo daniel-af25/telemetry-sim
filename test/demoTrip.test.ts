@@ -134,6 +134,8 @@ describe('loading an example', () => {
   it('says what happened when it fails', async () => {
     await expect(loadDemoTrip('/', 'brisk', answer('', 404).fetchFile)).rejects.toThrow(/could not be loaded: the server answered 404/);
     await expect(loadDemoTrip('/', 'brisk', answer('<!doctype html>').fetchFile)).rejects.toThrow(/another file/);
+    const interrupted = (async () => ({ ok: true, status: 200, text: () => Promise.reject(new TypeError('x')) })) as unknown as typeof fetch;
+    await expect(loadDemoTrip('/', 'brisk', interrupted)).rejects.toThrow(/the download was interrupted/);
     const offline = (async () => { throw new TypeError('Failed to fetch'); }) as typeof fetch;
     await expect(loadDemoTrip('/', 'brisk', offline)).rejects.toThrow(/no connection/);
   });

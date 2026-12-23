@@ -4,12 +4,12 @@
  * Run:
  *   npx vitest run test/publicBundle.test.ts
  */
-import { appendFileSync, cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { findProblems } from '../scripts/checkPublicBundle.ts';
+import { findProblems, MODEL_HASHES } from '../scripts/checkPublicBundle.ts';
 import { labsisCsv } from './audit/helpers.ts';
 
 const PUBLIC = fileURLToPath(new URL('../public', import.meta.url));
@@ -23,7 +23,7 @@ beforeAll(() => {
   cpSync(PUBLIC, site, { recursive: true });
   mkdirSync(join(site, 'assets'));
   writeFileSync(join(site, 'index.html'), '<!doctype html>');
-  writeFileSync(join(site, 'assets/index-Ab_1-x.js'), 'console.log("timestamp_ms", "elapsed_s")');
+  writeFileSync(join(site, 'assets/index-Ab_1-x.js'), 'const columns = { time: "timestamp_ms", speed: "speed_kmh", lat: "lat" }; const at = { lat: 40, lon: -20 }');
 });
 afterAll(() => rmSync(root, { recursive: true, force: true }));
 
@@ -39,6 +39,16 @@ function withFile(path: string, content = 'x'): string[] {
   }
 }
 
+/** The problems with another content in a file that belongs there. */
+function replaced(path: string, content: string | Buffer): string[] {
+  writeFileSync(join(site, path), content);
+  try {
+    return findProblems(site);
+  } finally {
+    cpSync(join(PUBLIC, path), join(site, path));
+  }
+}
+
 describe('the privacy check', () => {
   it('accepts what a build makes from the public folder', () => {
     expect(findProblems(site)).toEqual([]);
@@ -47,8 +57,8 @@ describe('the privacy check', () => {
   it.each([
     ['demo/session.csv', /not a known example/],
     ['SESSION.CSV', /not a known example/],
-    ['models/vehicles/private_car.glb', /not in the public manifest/],
-    ['models/private.gltf', /not in the public manifest/],
+    ['models/vehicles/private_car.glb', /not one of the public ones/],
+    ['models/private.gltf', /not one of the public ones/],
     ['local-models/car.glb', /private folder/],
     ['assets/tmp/notes.txt', /private folder/],
     ['assets/index-Ab_1-x.js.map', /source map/],
@@ -72,6 +82,34 @@ describe('the privacy check', () => {
     expect(withFile('assets/chunk.js', 'fetch("/local-models/manifest.json")')).toEqual([
       expect.stringMatching(/private car models/),
     ]);
+  });
+
+  it('refuses a trip as JSON, in a script, the catalog or a file with another name', () => {
+    const objects = JSON.stringify([{ lat: 12.3456789, lon: -1.2345678 }]);
+    const lists = JSON.stringify({ speed_kmh: [12.5, 13], heading_deg: [90] });
+    const refused = [expect.stringMatching(/contains a recorded trip/)];
+    for (const trip of [objects, lists]) {
+      expect(withFile('assets/chunk.js', `const t = ${trip}`)).toEqual(refused);
+      expect(withFile('assets/chunk.js', `const t = JSON.parse(${JSON.stringify(trip)})`)).toEqual(refused);
+      expect(replaced('data/vehicles.index.json', trip)).toEqual(refused);
+      expect(withFile('assets/font.woff2', `wOF2${trip}`)).toEqual(refused);
+    }
+  });
+
+  it('refuses a CSV with the name of a font or a model, and another model with a public name', () => {
+    expect(withFile('assets/font.woff2', labsisCsv(3))).toEqual([
+      expect.stringMatching(/not a font/),
+      expect.stringMatching(/contains a recorded trip/),
+    ]);
+    const refused = [expect.stringMatching(/sedan\.glb: not the public car model/)];
+    expect(replaced('models/vehicles/sedan.glb', labsisCsv(3))).toEqual(refused);
+    const other = readFileSync(join(PUBLIC, 'models/vehicles/suv.glb'));
+    expect(replaced('models/vehicles/sedan.glb', other)).toEqual(refused);
+  });
+
+  it('knows exactly the models of the public manifest', () => {
+    const { models } = JSON.parse(readFileSync(join(PUBLIC, 'models/manifest.json'), 'utf-8')) as { models: { file: string }[] };
+    expect(Object.keys(MODEL_HASHES).sort()).toEqual(models.map(({ file }) => `models/${file}`).sort());
   });
 
   it('refuses an example that was changed or is missing', () => {
