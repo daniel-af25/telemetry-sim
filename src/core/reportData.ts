@@ -521,9 +521,9 @@ function describeShown(source: ReportSource, pieces: readonly Piece[], isWhole: 
 /** `timeZone` is that of the computer, unless a test sets it. */
 function describeRecordedAt(ms: number | null, withTime: boolean, timeZone?: string): string | null {
   if (ms === null || Number.isNaN(new Date(ms).getTime())) return null;
-  return new Intl.DateTimeFormat('pt-PT', {
-    day: '2-digit',
-    month: '2-digit',
+  return new Intl.DateTimeFormat('en-GB', {
+    day: 'numeric',
+    month: 'short',
     year: 'numeric',
     ...(withTime ? { hour: '2-digit', minute: '2-digit' } : {}),
     ...(timeZone ? { timeZone } : {}),

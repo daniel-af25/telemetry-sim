@@ -249,24 +249,24 @@ export function createView3dLab(options: View3dLabOptions): View3dLabController 
   const stageBadge = el(
     'div',
     'view3d-lab__hint',
-    'Arrastar: orbitar · Roda: zoom · C: Chase · P: Iso/Persp',
+    'Drag: orbit · Wheel: zoom · C: Chase · P: Iso/Persp',
   );
   stageWrap.append(stageBadge);
 
   const hudAside = el('aside', 'view3d-lab__hud lab-card');
-  const hudTitle = el('div', 'view3d-hud__title', '3D ISOMÉTRICO');
-  const hudSub = el('div', 'view3d-hud__sub', 'Sem sessão carregada');
+  const hudTitle = el('div', 'view3d-hud__title', '3D ISOMETRIC');
+  const hudSub = el('div', 'view3d-hud__sub', 'No trip loaded');
 
   const hudStats = el('div', 'view3d-hud__stats tabular-nums');
   const statTime = el('div', 'view3d-hud__line', 't = 0.00 s');
-  const statSpeed = el('div', 'view3d-hud__line', 'vel 0.0 m/s (0 km/h)');
-  const statRoll = el('div', 'view3d-hud__line', 'roll +0.00° (+ dir. em baixo)');
-  const statPitch = el('div', 'view3d-hud__line', 'pitch +0.00° (+ nariz em baixo)');
-  const statExag = el('div', 'view3d-hud__note', `inclinação estimada, ×${exaggerate}`);
+  const statSpeed = el('div', 'view3d-hud__line', 'speed 0.0 m/s (0 km/h)');
+  const statRoll = el('div', 'view3d-hud__line', 'roll +0.00° (+ right side down)');
+  const statPitch = el('div', 'view3d-hud__line', 'pitch +0.00° (+ nose down)');
+  const statExag = el('div', 'view3d-hud__note', `estimated lean, ×${exaggerate}`);
   hudStats.append(statTime, statSpeed, statRoll, statPitch, statExag);
 
   const wheelTable = el('div', 'view3d-hud__wheels tabular-nums');
-  wheelTable.append(el('div', 'view3d-hud__note', 'por roda: carga e aderência estimadas'));
+  wheelTable.append(el('div', 'view3d-hud__note', 'per wheel: estimated load and grip'));
   const wheelRowEls = {} as Record<LabWheelId, HTMLDivElement>;
   for (const id of LAB_WHEEL_IDS) {
     const row = el('div', 'view3d-hud__wheel-row', `${id}  Fz     0 N    0%`);
@@ -275,27 +275,27 @@ export function createView3dLab(options: View3dLabOptions): View3dLabController 
   }
 
   const legendBlock = el('div', 'view3d-hud__legend');
-  const legendScaleLine = el('div', 'view3d-hud__legend-scale tabular-nums', 'forças: 1 m = — kN');
+  const legendScaleLine = el('div', 'view3d-hud__legend-scale tabular-nums', 'forces: 1 m = — kN');
   legendBlock.append(
     legendScaleLine,
-    createLegendLine('#3b82f6', 'azul · carga vertical Fz'),
-    createLegendLine('#f8fafc', 'branco · força pneu (Fx, Fy)'),
-    createLegendLine('#10b981', 'disco · aderência μ·Fz (% uso est.)'),
-    createLegendLine('#f97316', 'laranja · resultante 4 pneus'),
-    createLegendLine('#34d399', 'verde · velocidade (0.15 s)'),
-    createLegendLine('#94a3b8', 'molas: azul aliviada ↔ verm. carregada'),
+    createLegendLine('#3b82f6', 'blue · vertical load Fz'),
+    createLegendLine('#f8fafc', 'white · tyre force (Fx, Fy)'),
+    createLegendLine('#10b981', 'disc · grip μ·Fz (est. % used)'),
+    createLegendLine('#f97316', 'orange · resultant of 4 tyres'),
+    createLegendLine('#34d399', 'green · speed (0.15 s)'),
+    createLegendLine('#94a3b8', 'springs: blue unloaded ↔ red loaded'),
   );
 
   // Driver inputs (bars at the bottom of the HUD)
   const hudInputs = el('div', 'view3d-hud__inputs');
   const pedalsWrap = el('div', 'lab-pedals');
-  const throttleBar = createVerticalInputBar('Acel.', 'lab-bar-fill--throttle');
-  const brakeBar = createVerticalInputBar('Trav.', 'lab-bar-fill--brake');
+  const throttleBar = createVerticalInputBar('Accel.', 'lab-bar-fill--throttle');
+  const brakeBar = createVerticalInputBar('Brake', 'lab-bar-fill--brake');
   pedalsWrap.append(throttleBar.root, brakeBar.root);
 
   const steerWrap = el('div', 'lab-steer');
   const steerHead = el('div', 'lab-steer__header');
-  steerHead.append(el('span', 'lab-steer__label', 'DIREÇÃO'));
+  steerHead.append(el('span', 'lab-steer__label', 'STEERING'));
   const steerValEl = el('span', 'lab-steer__val tabular-nums', '+0.0°');
   steerHead.append(steerValEl);
   const steerTrack = el('div', 'lab-steer__track');
@@ -813,13 +813,13 @@ export function createView3dLab(options: View3dLabOptions): View3dLabController 
 
     // 7. Update right-side HUD & Input bars (100% textContent)
     statTime.textContent = `t = ${tSec.toFixed(2)} s`;
-    statSpeed.textContent = `vel ${frame.speedMs.toFixed(1)} m/s (${(frame.speedMs * 3.6).toFixed(0)} km/h)`;
+    statSpeed.textContent = `speed ${frame.speedMs.toFixed(1)} m/s (${(frame.speedMs * 3.6).toFixed(0)} km/h)`;
     const rollDeg = frame.rollRad * RAD_TO_DEG;
     const pitchDeg = frame.pitchRad * RAD_TO_DEG;
-    statRoll.textContent = `roll ${rollDeg >= 0 ? '+' : ''}${rollDeg.toFixed(2)}° (+ dir. em baixo)`;
-    statPitch.textContent = `pitch ${pitchDeg >= 0 ? '+' : ''}${pitchDeg.toFixed(2)}° (+ nariz em baixo)`;
-    statExag.textContent = `inclinação estimada, ×${exaggerate.toFixed(1).replace(/\.0$/, '')}${lean.limited ? ' (limitada)' : ''}`;
-    legendScaleLine.textContent = `forças: 1 m = ${(1 / (k * 1000)).toFixed(1)} kN`;
+    statRoll.textContent = `roll ${rollDeg >= 0 ? '+' : ''}${rollDeg.toFixed(2)}° (+ right side down)`;
+    statPitch.textContent = `pitch ${pitchDeg >= 0 ? '+' : ''}${pitchDeg.toFixed(2)}° (+ nose down)`;
+    statExag.textContent = `estimated lean, ×${exaggerate.toFixed(1).replace(/\.0$/, '')}${lean.limited ? ' (limited)' : ''}`;
+    legendScaleLine.textContent = `forces: 1 m = ${(1 / (k * 1000)).toFixed(1)} kN`;
 
     for (const id of LAB_WHEEL_IDS) {
       const wd = dyn.wheels[id];

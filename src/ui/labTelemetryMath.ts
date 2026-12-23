@@ -42,7 +42,7 @@ export const CANVAS_FONT = 'Inter, "Segoe UI", sans-serif';
 export const LAB_WHEEL_IDS: readonly LabWheelId[] = ['FL', 'FR', 'RL', 'RR'] as const;
 
 /** Slip is detected for the whole car, and the wheel loads come from a model: all are estimates. */
-export type LabWheelStateLabel = '' | 'no ar est.' | 'slip est.' | 'limite est.';
+export type LabWheelStateLabel = '' | 'lifted est.' | 'slip est.' | 'limit est.';
 
 export interface LabRunScales {
   staticFzFL: number;
@@ -357,11 +357,11 @@ export function computeLabFrameDynamics(
 
     let stateLabel: LabWheelStateLabel = '';
     if (fz <= 0) {
-      stateLabel = 'no ar est.';
+      stateLabel = 'lifted est.';
     } else if (frame.isSlip) {
       stateLabel = 'slip est.';
     } else if (gripUse >= 0.98) {
-      stateLabel = 'limite est.';
+      stateLabel = 'limit est.';
     }
 
     wheels[id] = {

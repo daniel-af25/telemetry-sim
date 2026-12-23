@@ -88,7 +88,7 @@ describe('loading', () => {
     expect(sent[0]).toMatchObject(own);
     answer();
     // The stubbed answer says nothing about the catalog
-    expect(state().message).toContain('não foi encontrado no catálogo');
+    expect(state().message).toContain('was not found in the catalog');
     store.setState({ surfaceGrip: 0.55 });
     showMain(false);
     expect(sent[1]).toMatchObject(own);
@@ -124,7 +124,7 @@ describe('loading', () => {
 
     ghost.openFile('bad', 'bad.csv');
     refuse();
-    expect(state()).toMatchObject({ trip, isLoading: false, message: 'Erro: Motivo.' });
+    expect(state()).toMatchObject({ trip, isLoading: false, message: 'Error: Motivo.' });
     expect(panel.setComparison).not.toHaveBeenCalled();
     expect(car.setVisible).not.toHaveBeenCalled();
     expect(sent).toHaveLength(2);
@@ -203,7 +203,7 @@ describe('other settings', () => {
       options: { vehicleOverrides: { surfaceGrip: 0.25 } },
     });
     answer();
-    expect(state()).toMatchObject({ trip: { fileName: 'b.csv' }, message: 'Erro: Motivo.' });
+    expect(state()).toMatchObject({ trip: { fileName: 'b.csv' }, message: 'Error: Motivo.' });
   });
 
   it('compares the ghost with another main trip, or removes it', () => {
@@ -215,7 +215,7 @@ describe('other settings', () => {
 
     showMain();
     refuse();
-    expect(state()).toMatchObject({ trip: null, message: 'Fantasma removido. Motivo.' });
+    expect(state()).toMatchObject({ trip: null, message: 'Ghost removed. Motivo.' });
     expect(route.show).toHaveBeenLastCalledWith(null);
     showMain(false);
     expect(sent).toHaveLength(3);
@@ -235,7 +235,7 @@ describe('the car on the map', () => {
   it('is hidden before the shared road, and starts there with the main car', () => {
     ghost.update(5, 0.02);
     expect(car.updateFrame).not.toHaveBeenCalled();
-    expect(ghost.overlayLine()).toBe('FANTASMA: sem troço comum');
+    expect(ghost.overlayLine()).toBe('GHOST: no shared section');
 
     const start = MAIN.timeAt(300);
     ghost.update(start + 0.8, 0.02);
@@ -254,7 +254,7 @@ describe('the car on the map', () => {
       dtSec: 0.02,
       showForceVectors: false,
     });
-    expect(ghost.overlayLine()).toMatch(/^Fantasma \d,\d s à frente$/);
+    expect(ghost.overlayLine()).toMatch(/^Ghost \d\.\d s ahead$/);
   });
 
   it('waits with still wheels when its trip ends first', () => {
@@ -310,7 +310,7 @@ describe('the worker', () => {
     const car = { id: 9, make: 'Ghost', model: 'Car', weight_kg: 1234 };
     const saved = processGhostCsv(north, undefined, route, car);
     expect(saved.vehicleSpecs).toMatchObject({ name: 'Ghost Car', curbMassKg: 1234 });
-    expect(() => processGhostCsv(south, undefined, route)).toThrow(/não partilham estrada.*200 m/);
+    expect(() => processGhostCsv(south, undefined, route)).toThrow(/share no road.*200 m/);
     expect(() => processGhostCsv('a;b\n1;2', undefined, route)).toThrow();
   });
 });

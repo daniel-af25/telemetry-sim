@@ -40,7 +40,7 @@ export function presentationGrade(
   summary: Parameters<typeof gradeVersionTag>[0],
   margin: ScoreUncertaintyState,
 ): { label: string; number: string; detail: string } {
-  if (!summary.isSufficientData) return { label: 'Score', number: '—', detail: 'sem nota' };
+  if (!summary.isSufficientData) return { label: 'Score', number: '—', detail: 'no score' };
   const interval = margin.status === 'ready' ? ` · ${formatInterval(margin.result.interval)}` : '';
   return {
     label: `Score · ${gradeVersionTag(summary)}`,
@@ -81,12 +81,12 @@ export function createPresentationMode(options: PresentationModeOptions): Presen
   let focusBefore: Element | null = null;
 
   const overlay = el('section', 'presentation is-hidden');
-  overlay.setAttribute('aria-label', 'Modo de apresentação');
+  overlay.setAttribute('aria-label', 'Presentation mode');
   // It takes the focus itself, so that Space plays and does not press a button
   overlay.tabIndex = -1;
 
   const top = el('div', 'presentation__top');
-  const exitBtn = el('button', 'icon-btn presentation__exit', 'Sair (Esc)');
+  const exitBtn = el('button', 'icon-btn presentation__exit', 'Exit (Esc)');
   exitBtn.type = 'button';
   exitBtn.addEventListener('click', () => setPresenting(false));
   top.append(el('div', 'presentation__title glass-panel', 'TELEMETRY-SIM'), exitBtn);
@@ -103,9 +103,9 @@ export function createPresentationMode(options: PresentationModeOptions): Presen
     values.append(box);
     return { box, label, number, unitText };
   };
-  const speed = add('Velocidade', 'km/h', 1.9);
+  const speed = add('Speed', 'km/h', 1.9);
   const kamm = add('Kamm Index', '×', 3.4);
-  const force = add('Força total', 'G', 3.4);
+  const force = add('Total force', 'G', 3.4);
   const grade = add('Score', '', 2);
   overlay.append(top, values);
   root.append(overlay);
@@ -155,7 +155,7 @@ export function createPresentationMode(options: PresentationModeOptions): Presen
     updateFrame(frame) {
       if (!presenting || !frame) return;
       const { kammIndex } = frame;
-      speed.label.textContent = frame.isSpeedEstimated ? 'Velocidade (est.)' : 'Velocidade';
+      speed.label.textContent = frame.isSpeedEstimated ? 'Speed (est.)' : 'Speed';
       speed.number.textContent = (frame.speedMs * 3.6).toFixed(0);
       kamm.number.textContent = kammIndex.toFixed(2);
       kamm.box.classList.toggle('is-danger', kammIndex > 1);

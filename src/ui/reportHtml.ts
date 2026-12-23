@@ -25,7 +25,7 @@ import { escapeHtml } from './sanitize.ts';
 import { describeDuration } from './savedTripLabels.ts';
 import { describeVehicleSources } from './vehicleSources.ts';
 
-export const REPORT_FILE_NAME = 'relatorio-viagem.html';
+export const REPORT_FILE_NAME = 'trip-report.html';
 
 const MAX_NAME_LENGTH = 90;
 const INK = '#1a1a19';
@@ -34,46 +34,46 @@ const GRID = '#d9d8d3';
 
 /** One hue from light to dark, and wider with more grip use. */
 const GRIP_STYLES = [
-  { color: '#86b6ef', width: 1.6, label: 'até 50%' },
-  { color: '#3987e5', width: 2.8, label: '50 a 75%' },
-  { color: '#1c5cab', width: 4.2, label: '75 a 100%' },
-  { color: '#0a1f3d', width: 6.5, label: 'acima do limite' },
+  { color: '#86b6ef', width: 1.6, label: 'up to 50%' },
+  { color: '#3987e5', width: 2.8, label: '50 to 75%' },
+  { color: '#1c5cab', width: 4.2, label: '75 to 100%' },
+  { color: '#0a1f3d', width: 6.5, label: 'above the limit' },
 ] as const satisfies ReadonlyArray<{ color: string; width: number; label: string }>;
 
 const PILLAR_LABELS: Record<string, string> = {
-  'CORNERING STABILITY': 'Estabilidade em curva',
-  'BRAKING DISCIPLINE': 'Travagem',
-  'TRACTION CONTROL': 'Tração',
-  'CHASSIS CARE': 'Cuidado com o chassis',
-  'POWERTRAIN SYMPATHY': 'Suavidade do motor',
+  'CORNERING STABILITY': 'Cornering stability',
+  'BRAKING DISCIPLINE': 'Braking discipline',
+  'TRACTION CONTROL': 'Traction control',
+  'CHASSIS CARE': 'Chassis care',
+  'POWERTRAIN SYMPATHY': 'Powertrain sympathy',
 };
 
 const CATEGORY_LABELS: Record<IncidentCategory, string> = {
-  braking: 'Travagem',
-  lateral: 'Curva',
-  acceleration: 'Aceleração',
-  combined_brake: 'Travagem em curva',
-  combined_traction: 'Aceleração em curva',
-  bump: 'Salto ou lomba',
-  slip: 'Derrapagem',
+  braking: 'Braking',
+  lateral: 'Cornering',
+  acceleration: 'Acceleration',
+  combined_brake: 'Braking in a corner',
+  combined_traction: 'Acceleration in a corner',
+  bump: 'Jump or speed bump',
+  slip: 'Skid',
 };
 
 /** The reasons without a number, because those are about the whole trip. */
 const REASON_LABELS: Record<Exclude<QualityReason, GradeBlocker>, string> = {
-  some_imu_faults: 'O sensor de movimento (IMU) teve falhas.',
-  calibration_warning: 'A calibração tem um aviso: as acelerações podem estar desviadas.',
-  default_vehicle_values: 'Os limites usam valores por defeito do carro.',
-  no_gps: 'Nenhuma posição de GPS medida.',
-  low_gps_coverage: 'Falta a posição de GPS em parte da viagem.',
-  long_gps_outage: 'Houve uma falha de GPS longa.',
-  recording_gaps: 'Falta gravação em parte da viagem.',
-  estimated_speed: 'A velocidade foi estimada em parte da viagem.',
-  rejected_rows: 'Foram rejeitadas linhas do ficheiro.',
-  repaired_times: 'Foram reparadas horas do ficheiro.',
+  some_imu_faults: 'The motion sensor (IMU) had faults.',
+  calibration_warning: 'The calibration has a warning: the accelerations may be offset.',
+  default_vehicle_values: 'The limits use default car values.',
+  no_gps: 'No measured GPS position.',
+  low_gps_coverage: 'The GPS position is missing in part of the trip.',
+  long_gps_outage: 'There was a long GPS outage.',
+  recording_gaps: 'Recording is missing in part of the trip.',
+  estimated_speed: 'The speed was estimated in part of the trip.',
+  rejected_rows: 'Rows of the file were rejected.',
+  repaired_times: 'Times in the file were repaired.',
 };
 
 function decimal(value: number, digits: number): string {
-  return value.toFixed(digits).replace('.', ',');
+  return value.toFixed(digits);
 }
 
 /** SVG numbers. One decimal is finer than any printer needs here. */
@@ -97,8 +97,8 @@ function formatClock(sec: number): string {
 }
 
 export function describeRange({ minM, maxM }: HiddenRange): string {
-  if (maxM < 1000) return `${minM} a ${maxM} m`;
-  return `${minM < 1000 ? `${minM} m` : minM / 1000} a ${maxM / 1000} km`;
+  if (maxM < 1000) return `${minM} to ${maxM} m`;
+  return `${minM < 1000 ? `${minM} m` : minM / 1000} to ${maxM / 1000} km`;
 }
 
 function describeIntensity(incident: ReportIncident): string {
@@ -172,7 +172,7 @@ function placeLabels(places: readonly RoutePoint[]): RoutePoint[] {
 }
 
 function drawRoute({ route, incidents }: ShownPart, isProtected: boolean): string {
-  if (!route) return '<p class="note">A viagem não tem posições de GPS para desenhar o percurso.</p>';
+  if (!route) return '<p class="note">The trip has no GPS positions to draw the route.</p>';
 
   // The strongest use on top
   const styles = [null, 0, 1, 2, 3].map((gripClass) => {
@@ -218,17 +218,17 @@ function drawRoute({ route, incidents }: ShownPart, isProtected: boolean): strin
     ...(hasEstimate
       ? [
           `<span><svg viewBox="0 0 24 8" class="key"><path d="M2 4H22" stroke="${MUTED}" ` +
-            'stroke-width="1.4" stroke-dasharray="4 3"/></svg>posição estimada</span>',
+            'stroke-width="1.4" stroke-dasharray="4 3"/></svg>estimated position</span>',
         ]
       : []),
     `<span><svg viewBox="0 0 12 12" class="key key--dot"><circle cx="6" cy="6" r="4" fill="#fff" stroke="${INK}" stroke-width="2"/></svg>` +
-      `${isProtected ? 'início mostrado' : 'início'}</span>`,
+      `${isProtected ? 'shown start' : 'start'}</span>`,
     `<span><svg viewBox="0 0 12 12" class="key key--dot"><rect x="2" y="2" width="8" height="8" fill="${INK}"/></svg>` +
-      `${isProtected ? 'fim mostrado' : 'fim'}</span>`,
+      `${isProtected ? 'shown end' : 'end'}</span>`,
   ];
   return (
-    svg(ROUTE_BOX.width, ROUTE_BOX.height, 'Desenho do percurso', [...styles, ...marks, ...pins].join('')) +
-    `<p class="legend"><b>Aderência usada:</b> ${key.join('')}</p>`
+    svg(ROUTE_BOX.width, ROUTE_BOX.height, 'Route drawing', [...styles, ...marks, ...pins].join('')) +
+    `<p class="legend"><b>Grip used:</b> ${key.join('')}</p>`
   );
 }
 
@@ -338,17 +338,17 @@ function drawChart({ chart, incidents }: ShownPart): string {
     svg(
       700,
       incidents.length > 0 ? 270 + lowestRow * PIN_ROW_HEIGHT : 252,
-      'Velocidade e aderência usada ao longo do tempo',
-      plot(speedKmh, 'Velocidade (km/h)', 20, 105, speedMax, speedStep, '') +
-        plot(gripPct, 'Aderência usada (% do limite)', gripTop, gripHeight, gripMax, gripMax > 200 ? 100 : 50, '%') +
+      'Speed and grip used over time',
+      plot(speedKmh, 'Speed (km/h)', 20, 105, speedMax, speedStep, '') +
+        plot(gripPct, 'Grip used (% of the limit)', gripTop, gripHeight, gripMax, gripMax > 200 ? 100 : 50, '%') +
         `<path d="M${left} ${n(limitY)}H${right}" stroke="${INK}" stroke-width="1" stroke-dasharray="6 3"/>` +
         cuts.join('') +
         (incidents.length > 0 ? pins.join('') : '') +
         ticks.join(''),
     ) +
-    '<p class="legend">Tempo em minutos e segundos. Tracejado horizontal: limite de aderência.' +
-    (cutsSec.length > 0 ? ' Pontilhado vertical: foi retirado um troço escondido.' : '') +
-    (speedKmh.includes(null) ? ' A linha falta onde não há medição.' : '') +
+    '<p class="legend">Time in minutes and seconds. Horizontal dashed line: grip limit.' +
+    (cutsSec.length > 0 ? ' Vertical dotted line: a section was left out there.' : '') +
+    (speedKmh.includes(null) ? ' The line is missing where there is no measurement.' : '') +
     '</p>'
   );
 }
@@ -376,16 +376,16 @@ function drawGg({ gg }: ShownPart, limits: KammLimits): string {
   return svg(
     size,
     size,
-    'Diagrama G-G: acelerações laterais e longitudinais, com o limite',
+    'G-G diagram: lateral and longitudinal accelerations, with the limit',
     ring.join('') +
       `<path d="M${middle} 14V${size - 14}M14 ${middle}H${size - 14}" stroke="${MUTED}" stroke-width="0.8"/>` +
       `<path d="${dots}" stroke="#3987e5" stroke-width="2.6" stroke-linecap="round"/>` +
       `<path d="M${west} ${middle}A${rx} ${up} 0 0 1 ${east} ${middle}A${rx} ${down} 0 0 1 ${west} ${middle}" ` +
       `fill="none" stroke="${INK}" stroke-width="2"/>` +
-      text(middle, 10, 'acelerar', 'text-anchor="middle"') +
-      text(middle, size - 3, 'travar', 'text-anchor="middle"') +
-      text(2, middle - 5, 'esq.') +
-      text(size - 2, middle - 5, 'dir.', 'text-anchor="end"'),
+      text(middle, 10, 'accelerate', 'text-anchor="middle"') +
+      text(middle, size - 3, 'brake', 'text-anchor="middle"') +
+      text(2, middle - 5, 'left') +
+      text(size - 2, middle - 5, 'right', 'text-anchor="end"'),
   );
 }
 
@@ -394,17 +394,17 @@ function figure(label: string, value: string, unit: string): string {
 }
 
 function describeFigures(shown: ShownPart, isProtected: boolean): string {
-  const about = isProtected ? 'cerca de ' : '';
+  const about = isProtected ? 'about ' : '';
   return (
     '<dl class="figures">' +
-    figure('Distância', about + decimal(shown.distanceKm, 1), 'km') +
-    figure('Duração', about + describeDuration(shown.durationSec), '') +
-    figure('Em movimento', about + describeDuration(shown.movingSec), '') +
-    figure('Velocidade máxima', decimal(shown.peakSpeedKmh, 0), 'km/h') +
-    figure('Máx. a acelerar', decimal(shown.peakAccelG, 2), 'g') +
-    figure('Máx. a travar', decimal(shown.peakBrakeG, 2), 'g') +
-    figure('Máx. lateral', decimal(shown.peakLatG, 2), 'g') +
-    figure('Incidentes', String(shown.incidents.length + shown.omittedIncidents), '') +
+    figure('Distance', about + decimal(shown.distanceKm, 1), 'km') +
+    figure('Duration', about + describeDuration(shown.durationSec), '') +
+    figure('Moving', about + describeDuration(shown.movingSec), '') +
+    figure('Top speed', decimal(shown.peakSpeedKmh, 0), 'km/h') +
+    figure('Max acceleration', decimal(shown.peakAccelG, 2), 'g') +
+    figure('Max braking', decimal(shown.peakBrakeG, 2), 'g') +
+    figure('Max lateral', decimal(shown.peakLatG, 2), 'g') +
+    figure('Incidents', String(shown.incidents.length + shown.omittedIncidents), '') +
     '</dl>'
   );
 }
@@ -416,8 +416,8 @@ function describeGrade(data: ReportData): string {
       describeBlocker(blocker, movedEnough ? Infinity : 0),
     );
     return (
-      '<section class="grade"><div class="grade__score grade__score--none"><b>Sem nota</b></div>' +
-      `<p>Esta viagem não tem nota: ${escapeHtml(reasons.join(', '))}.</p></section>`
+      '<section class="grade"><div class="grade__score grade__score--none"><b>No score</b></div>' +
+      `<p>This trip has no score: ${escapeHtml(reasons.join(', '))}.</p></section>`
     );
   }
   const bars = pillars.map(
@@ -432,19 +432,19 @@ function describeGrade(data: ReportData): string {
   );
   const marginText = margin
     ? describeResult({ ...margin, ...margin.details }).join(' ')
-    : 'A margem de erro da nota ainda não foi calculada.';
+    : 'The margin of error of the score has not been calculated yet.';
   return (
     '<section class="grade"><div class="grade__score">' +
     `<b>${grade.score}<small>/100</small></b><strong>${escapeHtml(grade.letter)}</strong>` +
-    (margin ? `<span>margem: ${formatInterval(margin.interval)}</span>` : '') +
-    `<span>versão ${escapeHtml(grade.scoringVersion)} · provisória</span></div>` +
+    (margin ? `<span>margin: ${formatInterval(margin.interval)}</span>` : '') +
+    `<span>version ${escapeHtml(grade.scoringVersion)} · provisional</span></div>` +
     `<table class="pillars">${bars.join('')}</table></section>` +
     `<p class="note">${escapeHtml(marginText)}</p>`
   );
 }
 
 function describeIncidents({ incidents, omittedIncidents }: ShownPart): string {
-  if (incidents.length === 0) return '<p>Nenhum incidente.</p>';
+  if (incidents.length === 0) return '<p>No incidents.</p>';
   const rows = incidents.map(
     (incident, i) =>
       `<tr><td>${i + 1}</td><td>${formatClock(incident.timeSec)}</td>` +
@@ -452,14 +452,14 @@ function describeIncidents({ incidents, omittedIncidents }: ShownPart): string {
       `<td class="number">${incident.points}</td></tr>`,
   );
   const table = (part: string[]): string =>
-    '<table class="list"><tr><th>N.º</th><th>Tempo</th><th>Tipo</th><th>Valor</th><th>Pontos</th></tr>' +
+    '<table class="list"><tr><th>No.</th><th>Time</th><th>Type</th><th>Value</th><th>Points</th></tr>' +
     `${part.join('')}</table>`;
   const half = rows.length > 6 ? Math.ceil(rows.length / 2) : rows.length;
   return (
     `<div class="columns">${table(rows.slice(0, half))}${half < rows.length ? table(rows.slice(half)) : ''}</div>` +
-    '<p class="legend">Mais pontos: mais grave.' +
+    '<p class="legend">More points: more severe.' +
     (omittedIncidents > 0
-      ? ` <b>Lista encurtada: ${incidents.length} de ${incidents.length + omittedIncidents} incidentes. Faltam ${omittedIncidents}</b>, menos graves ou, com a mesma gravidade, mais tarde na viagem.`
+      ? ` <b>Shortened list: ${incidents.length} of ${incidents.length + omittedIncidents} incidents. ${omittedIncidents} left out</b>, less severe or, with the same severity, later in the trip.`
       : '') +
     '</p>'
   );
@@ -470,7 +470,7 @@ function describeQualityReasons({ quality, movedEnough }: ReportData): string[] 
   return reasons.map((reason) => {
     if (report) return describeReason(reason, report);
     if (reason in REASON_LABELS) return REASON_LABELS[reason as keyof typeof REASON_LABELS];
-    return `Sem nota: ${describeBlocker(reason as GradeBlocker, movedEnough ? Infinity : 0)}.`;
+    return `No score: ${describeBlocker(reason as GradeBlocker, movedEnough ? Infinity : 0)}.`;
   });
 }
 
@@ -483,21 +483,21 @@ function list(items: readonly string[]): string {
 /** What the reader must know about the hidden part, or that there is none. */
 export function describeProtection({ hidden, shown }: ReportData): string {
   if (!hidden) {
-    return 'Sem proteção do percurso: este relatório mostra a viagem completa, incluindo onde começa e onde acaba.';
+    return 'The route is not protected: this report shows the whole trip, including where it starts and where it ends.';
   }
-  const zone = `O início e o fim estão escondidos. O percurso desenhado fica a pelo menos ${hidden.minM} m deles.`;
+  const zone = `The start and the end are not shown. The drawn route stays at least ${hidden.minM} m away from them.`;
   if (!shown) return zone;
   return (
-    `${zone} Distância, durações, valores máximos, incidentes e gráficos são só da parte mostrada, ` +
-    'e o tempo conta a partir do início dela.'
+    `${zone} Distance, durations, maximum values, incidents and charts are of the shown part only, ` +
+    'and time counts from where it begins.'
   );
 }
 
 const NOTHING_SHOWN = {
   too_short:
-    'A viagem é demasiado curta para mostrar o percurso, os gráficos e os incidentes sem revelar onde começa ou acaba.',
+    'The trip is too short to show the route, the charts and the incidents without revealing where it starts or ends.',
   no_positions:
-    'A viagem não tem posições de GPS. Sem elas não se sabe que parte está perto do início ou do fim, por isso o percurso, os gráficos e os incidentes ficam escondidos.',
+    'The trip has no GPS positions. Without them it is not known which part is near the start or the end, so the route, the charts and the incidents are not shown.',
 } as const;
 
 const STYLES = `
@@ -552,70 +552,70 @@ export function renderReportHtml(data: ReportData): string {
   const { info, warnings } = describeVehicleSources(vehicleSpecs, true);
   const subtitle = [
     recordedAt,
-    driverName ? `Condutor: ${shorten(driverName)}` : null,
+    driverName ? `Driver: ${shorten(driverName)}` : null,
     shorten(vehicleSpecs.name),
   ].filter((part) => part !== null);
 
   const limitRows = (
     [
-      ['A acelerar', limits.accelLimit],
-      ['A travar', limits.brakeLimit],
-      ['Em curva', limits.latLimit],
-      ['Aderência do piso', limits.gripLimitG],
+      ['Accelerating', limits.accelLimit],
+      ['Braking', limits.brakeLimit],
+      ['Cornering', limits.latLimit],
+      ['Road grip', limits.gripLimitG],
     ] as const
   ).map(([label, value]) => `<tr><th scope="row">${label}</th><td>${decimal(value, 2)} g</td></tr>`);
   const limitsHtml =
-    `<h2>Limites do carro (${data.tripMode === 'competition' ? 'competição' : 'estrada'})</h2>` +
+    `<h2>Car limits (${data.tripMode === 'competition' ? 'competition' : 'road'})</h2>` +
     `<table class="list limits">${limitRows.join('')}</table>`;
-  const carHtml = `<h2>Carro</h2><p><b>${escapeHtml(shorten(vehicleSpecs.name))}</b></p>${list([...info, ...warnings])}`;
+  const carHtml = `<h2>Car</h2><p><b>${escapeHtml(shorten(vehicleSpecs.name))}</b></p>${list([...info, ...warnings])}`;
   const qualityHtml =
-    `<h2>Qualidade dos dados</h2><p><b>${LEVEL_LABELS[data.quality.level]}</b></p>` +
+    `<h2>Data quality</h2><p><b>${LEVEL_LABELS[data.quality.level]}</b></p>` +
     list(describeQualityReasons(data));
   const notes = [
     ...(data.grade
       ? [
-          'Provisória: os critérios da nota ainda não foram validados com viagens classificadas. Só se comparam notas da mesma versão.',
+          'Provisional: the scoring criteria have not yet been validated with labelled trips. Only scores of the same version can be compared.',
         ]
       : []),
     ...(isProtected && shown
       ? [
           (data.grade
-            ? 'A nota, os pilares e a qualidade dos dados são da viagem inteira, por isso podem não corresponder só aos incidentes mostrados. Os pilares estão arredondados às 5 unidades, a'
-            : 'A qualidade dos dados é a da viagem inteira. A') +
-            ' distância está arredondada às centenas de metros e as durações ao minuto, para não revelarem o comprimento da parte escondida.',
+            ? 'The score, the pillars and the data quality are of the whole trip, so they may not match just the incidents shown. The pillars are rounded to steps of 5, the'
+            : 'The data quality is that of the whole trip. The') +
+            ' distance is rounded to the nearest 100 m and the durations to the minute, so that they do not reveal the length of the part left out.',
         ]
       : []),
-    ...(shown?.route ? ['O desenho do percurso está rodado e não tem escala.'] : []),
+    ...(shown?.route ? ['The route drawing is rotated and has no scale.'] : []),
   ];
 
   const head =
-    `<header><h1>Relatório de viagem</h1><p>${subtitle.map(escapeHtml).join(' · ')}</p></header>` +
+    `<header><h1>Trip report</h1><p>${subtitle.map(escapeHtml).join(' · ')}</p></header>` +
     `<p class="notice${isProtected ? '' : ' notice--open'}">${escapeHtml(describeProtection(data))}</p>` +
     describeGrade(data);
   const pages = shown
     ? [
         head +
           describeFigures(shown, isProtected) +
-          `<section><h2>Percurso</h2>${drawRoute(shown, isProtected)}</section>` +
-          `<section><h2>Velocidade e aderência</h2>${drawChart(shown)}</section>`,
-        `<div class="columns"><div><h2>Diagrama G-G</h2><div class="gg">${drawGg(shown, limits)}</div>` +
-          '<p class="legend">Acelerações em g. Linha preta: limite do carro.</p></div>' +
+          `<section><h2>Route</h2>${drawRoute(shown, isProtected)}</section>` +
+          `<section><h2>Speed and grip</h2>${drawChart(shown)}</section>`,
+        `<div class="columns"><div><h2>G-G diagram</h2><div class="gg">${drawGg(shown, limits)}</div>` +
+          '<p class="legend">Accelerations in g. Black line: the car limit.</p></div>' +
           `<div>${limitsHtml}${qualityHtml}</div></div>` +
-          `<section><h2>Incidentes</h2>${describeIncidents(shown)}</section>` +
-          `<section>${carHtml}</section><section><h2>Notas</h2>${list(notes)}</section>`,
+          `<section><h2>Incidents</h2>${describeIncidents(shown)}</section>` +
+          `<section>${carHtml}</section><section><h2>Notes</h2>${list(notes)}</section>`,
       ]
     : [
         head +
           `<p>${nothingShown ? NOTHING_SHOWN[nothingShown] : ''}</p>` +
           `<section>${limitsHtml}</section><section>${qualityHtml}</section>` +
-          `<section>${carHtml}</section><section><h2>Notas</h2>${list(notes)}</section>`,
+          `<section>${carHtml}</section><section><h2>Notes</h2>${list(notes)}</section>`,
       ];
 
   return (
-    '<!doctype html>\n<html lang="pt"><head><meta charset="utf-8">' +
+    '<!doctype html>\n<html lang="en"><head><meta charset="utf-8">' +
     `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">` +
     '<meta name="viewport" content="width=device-width,initial-scale=1">' +
-    `<title>Relatório de viagem</title><style>${STYLES}</style></head><body>` +
+    `<title>Trip report</title><style>${STYLES}</style></head><body>` +
     `<main>${pages.map((page) => `<div class="page">${page}</div>`).join('')}</main>` +
     '</body></html>\n'
   );

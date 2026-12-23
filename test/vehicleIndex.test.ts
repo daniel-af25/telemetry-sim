@@ -77,7 +77,7 @@ describe('index and full catalog', () => {
 
   it('refuses a format it was not written for', () => {
     const old = { ...readIndex(), version: VEHICLE_INDEX_VERSION - 1 };
-    expect(() => decodeVehicleIndex(old)).toThrow(/formato 1 .*formato 2/);
+    expect(() => decodeVehicleIndex(old)).toThrow(/format 1 .*format 2/);
   });
 });
 
@@ -261,7 +261,7 @@ describe('the worker and the catalog that is still loading', () => {
     vi.useFakeTimers();
     worker.sendTrip('trip');
     expect(worker.replies).toMatchObject([
-      { type: 'PROGRESS', requestId: 'trip', message: expect.stringContaining('catálogo') },
+      { type: 'PROGRESS', requestId: 'trip', message: expect.stringContaining('catalog') },
     ]);
     await vi.advanceTimersByTimeAsync(7_900);
     expect(worker.tracks()).toEqual([]);
@@ -316,7 +316,7 @@ describe('the worker and the catalog that is still loading', () => {
     expect(worker.replies.some((r) => r.type === 'ERROR')).toBe(false);
   });
 
-  it('answers a search in Portuguese when the catalog cannot be loaded', async () => {
+  it('answers a search in English when the catalog cannot be loaded', async () => {
     const worker = await startWorker(() => new Response('', { status: 404 }));
     worker.search('search', 'audi');
     worker.finishDownload();
@@ -325,7 +325,7 @@ describe('the worker and the catalog that is still loading', () => {
         expect.objectContaining({
           type: 'ERROR',
           requestId: 'search',
-          message: expect.stringContaining('Catálogo de veículos indisponível'),
+          message: expect.stringContaining('Car catalog unavailable'),
         }),
       ),
     );
@@ -342,6 +342,6 @@ describe('the worker and the catalog that is still loading', () => {
       (body) => new Response(body.replace('"version":2', '"version":1')),
     );
     expect(specs.matchedCatalogId).toBeUndefined();
-    expect(error).toMatchObject({ message: expect.stringContaining('formato 1') });
+    expect(error).toMatchObject({ message: expect.stringContaining('format 1') });
   });
 });

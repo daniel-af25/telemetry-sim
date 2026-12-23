@@ -72,24 +72,24 @@ export interface TripStorage {
 export class TripStorageError extends Error {}
 
 const DAMAGED =
-  'Esta viagem está danificada e não pode ser aberta. Podes voltar a guardá-la a partir do CSV.';
+  'This trip is damaged and cannot be opened. You can save it again from the CSV.';
 const NEWER =
-  'Esta viagem foi guardada por uma versão mais recente da aplicação. Recarrega a página.';
-const GONE = 'Esta viagem já não está guardada. Pode ter sido apagada noutro separador.';
+  'This trip was saved by a newer version of the app. Reload the page.';
+const GONE = 'This trip is no longer saved. It may have been deleted in another tab.';
 
 export function describeStorageError(error: unknown): string {
   if (error instanceof TripStorageError) return error.message;
   const name = error instanceof Error || error instanceof DOMException ? error.name : '';
   switch (name) {
     case 'QuotaExceededError':
-      return 'Não há espaço para guardar a viagem. Apaga viagens guardadas ou liberta espaço no disco.';
+      return 'There is no space to save the trip. Delete saved trips or free up disk space.';
     case 'VersionError':
-      return 'As viagens guardadas são de uma versão mais recente da aplicação. Recarrega a página.';
+      return 'The saved trips are from a newer version of the app. Reload the page.';
     case 'SecurityError':
     case 'InvalidStateError':
-      return 'O browser não permite guardar dados neste site, por exemplo numa janela privada.';
+      return 'The browser does not allow this site to store data, for example in a private window.';
     default:
-      return 'O browser não conseguiu aceder às viagens guardadas. Tenta de novo.';
+      return 'The browser could not access the saved trips. Try again.';
   }
 }
 
@@ -244,7 +244,7 @@ export function createTripStorage(
         const record: TripRecord = {
           format: RECORD_FORMAT,
           id,
-          name: existing?.info?.name ?? cleanTripName(name) ?? 'Viagem',
+          name: existing?.info?.name ?? cleanTripName(name) ?? 'Trip',
           savedAtMs: existing?.info?.savedAtMs ?? now(),
           storedBytes: file.byteLength,
           vehicle,
@@ -258,7 +258,7 @@ export function createTripStorage(
 
     async rename(id, text) {
       const name = cleanTripName(text);
-      if (name === null) throw new TripStorageError('O nome não pode ficar vazio.');
+      if (name === null) throw new TripStorageError('The name cannot be empty.');
       await records.update(id, (current) => {
         const record: TripRecord = { ...readInfo(id, current), format: RECORD_FORMAT, name };
         return { record };
@@ -297,7 +297,7 @@ function createIndexedDbRecords(factory: IDBFactory): TripRecords {
         }
       };
       request.onblocked = () =>
-        reject(new TripStorageError('Fecha os outros separadores da aplicação e tenta de novo.'));
+        reject(new TripStorageError('Close the other tabs of the app and try again.'));
       request.onerror = () => reject(request.error);
       request.onsuccess = () => {
         const database = request.result;

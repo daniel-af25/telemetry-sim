@@ -52,13 +52,13 @@ interface CategoryMeta {
 }
 
 const CATEGORY_META: Record<IncidentCategory, CategoryMeta> = {
-  braking: { label: 'Travagem', color: '#f43f5e' },
-  lateral: { label: 'Lateral', color: '#f59e0b' },
-  acceleration: { label: 'Aceleração', color: '#10b981' },
+  braking: { label: 'Braking', color: '#f43f5e' },
+  lateral: { label: 'Cornering', color: '#f59e0b' },
+  acceleration: { label: 'Acceleration', color: '#10b981' },
   combined_brake: { label: 'Trail-Brake', color: '#ec4899' },
-  combined_traction: { label: 'Tração+Curva', color: '#fb923c' },
-  bump: { label: 'Salto/Banda', color: '#a855f7' },
-  slip: { label: 'Derrapagem', color: '#ef4444' },
+  combined_traction: { label: 'Traction+Corner', color: '#fb923c' },
+  bump: { label: 'Bump', color: '#a855f7' },
+  slip: { label: 'Skid', color: '#ef4444' },
 };
 
 const PILLAR_ALIAS_MAP: Record<string, readonly IncidentCategory[]> = {
@@ -350,7 +350,7 @@ export function createBlackboxPanel(
 
   const toggleBtn = el('button', 'blackbox-toggle glass-panel');
   toggleBtn.type = 'button';
-  toggleBtn.title = 'Abrir / recolher lista de incidentes Black Box';
+  toggleBtn.title = 'Open / collapse the Black Box incident list';
   toggleBtn.setAttribute('aria-expanded', 'false');
   const toggleArrow = el('span', 'blackbox-toggle__arrow', '◀');
   const toggleLabel = el('span', 'blackbox-toggle__label', 'BLACK BOX');
@@ -358,26 +358,26 @@ export function createBlackboxPanel(
   toggleBtn.append(toggleArrow, toggleLabel, toggleCount);
 
   const panel = el('aside', 'blackbox-panel glass-panel');
-  panel.setAttribute('aria-label', 'Lista de incidentes Black Box');
+  panel.setAttribute('aria-label', 'Black Box incident list');
 
   const header = el('div', 'blackbox-header');
   const titleWrap = el('div', 'section-row');
-  titleWrap.append(el('h2', 'panel-heading', 'BLACK BOX · INCIDENTES'));
-  const countBadge = el('span', 'micro-badge tabular-nums', '0 incidentes');
+  titleWrap.append(el('h2', 'panel-heading', 'BLACK BOX · INCIDENTS'));
+  const countBadge = el('span', 'micro-badge tabular-nums', '0 incidents');
   titleWrap.append(countBadge);
   header.append(titleWrap);
 
   // Unified filter dropdown (All + 5 Pillars + 7 Categories — mutually exclusive, zero duplication)
   const filterSelect = el('select', 'telemetry-select blackbox-select');
-  filterSelect.setAttribute('aria-label', 'Filtrar incidentes por pilar ou categoria');
+  filterSelect.setAttribute('aria-label', 'Filter incidents by pillar or category');
 
   const allOpt = document.createElement('option');
   allOpt.value = 'all';
-  allOpt.textContent = 'Todos os incidentes';
+  allOpt.textContent = 'All incidents';
   filterSelect.append(allOpt);
 
   const pillarGroup = document.createElement('optgroup');
-  pillarGroup.label = 'Por Pilar (5)';
+  pillarGroup.label = 'By pillar (5)';
   for (const pillarName of PILLAR_DISPLAY_NAMES) {
     const opt = document.createElement('option');
     opt.value = `pillar:${pillarName}`;
@@ -387,7 +387,7 @@ export function createBlackboxPanel(
   filterSelect.append(pillarGroup);
 
   const categoryGroup = document.createElement('optgroup');
-  categoryGroup.label = 'Por Categoria (7)';
+  categoryGroup.label = 'By category (7)';
   for (const cat of INCIDENT_CATEGORIES) {
     const opt = document.createElement('option');
     opt.value = `category:${cat}`;
@@ -413,7 +413,7 @@ export function createBlackboxPanel(
   });
 
   const listEl = el('ul', 'blackbox-list');
-  const emptyEl = el('div', 'blackbox-empty', 'Sem incidentes para o filtro atual.');
+  const emptyEl = el('div', 'blackbox-empty', 'No incidents for this filter.');
 
   panel.append(header, filterSelect, listEl, emptyEl);
   shell.append(toggleBtn, panel);
@@ -550,7 +550,7 @@ export function createBlackboxPanel(
     toggleCount.classList.toggle('has-incidents', total > 0);
     countBadge.textContent =
       shown === total
-        ? `${total} ${total === 1 ? 'incidente' : 'incidentes'}`
+        ? `${total} ${total === 1 ? 'incident' : 'incidents'}`
         : `${shown} / ${total}`;
 
     emptyEl.classList.toggle('is-hidden', shown > 0);

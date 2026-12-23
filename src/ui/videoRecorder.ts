@@ -164,7 +164,7 @@ function drawTelemetryWatermark(
   const pad = 16;
   const boxW = Math.min(canvasW - pad * 2, 560);
   const slopeText = slopeTag(data.slope ?? null);
-  const slopeLine = slopeText && `DECLIVE ${slopeText}`;
+  const slopeLine = slopeText && `SLOPE ${slopeText}`;
   const extraLines = [data.gradeLine, slopeLine, data.ghostLine].filter((line) => line);
   const boxH = 66 + extraLines.length * 20;
   const x = pad;
@@ -185,7 +185,7 @@ function drawTelemetryWatermark(
   ctx.fillStyle = '#38bdf8';
   ctx.fillText(`TELEMETRY-SIM • ${data.is3D ? '3D' : '2D'}`, x + 12, y + 20);
 
-  const headerInfo = data.vehicleName || data.sessionLabel || 'Session';
+  const headerInfo = data.vehicleName || data.sessionLabel || 'Trip';
   ctx.font = '600 11px system-ui, -apple-system, sans-serif';
   ctx.fillStyle = '#cbd5e1';
   const maxLabelChars = Math.max(16, Math.floor((boxW - 180) / 6.5));
@@ -350,8 +350,8 @@ export function createTripVideoRecorder(
     } catch (err) {
       const msg =
         err instanceof Error
-          ? `Falha ao capturar canvas (CORS/WebGL): ${err.message}`
-          : 'Falha ao capturar canvas do mapa para vídeo.';
+          ? `Canvas capture failed (CORS/WebGL): ${err.message}`
+          : 'The map canvas could not be captured for video.';
       options.onError?.(msg);
       return false;
     }
@@ -365,7 +365,7 @@ export function createTripVideoRecorder(
     if (session) {
       if (!session.stopping) return true;
       options.onError?.(
-        'A gravação anterior ainda está a ser guardada. Aguarde um momento e tente novamente.',
+        'The previous recording is still being saved. Wait a moment and try again.',
       );
       return false;
     }
@@ -373,7 +373,7 @@ export function createTripVideoRecorder(
     const mimeType = selectSupportedVideoMimeType(options.isTypeSupported);
     if (!mimeType) {
       options.onError?.(
-        'Gravação WebM não suportada neste browser (MediaRecorder indisponível).',
+        'This browser does not support WebM recording (MediaRecorder is not available).',
       );
       return false;
     }
@@ -389,12 +389,12 @@ export function createTripVideoRecorder(
     canvas.height = height;
     const ctx = canvas.getContext('2d');
     if (!ctx) {
-      options.onError?.('Não foi possível inicializar o contexto 2D do gravador de vídeo.');
+      options.onError?.('The 2D context of the video recorder could not be started.');
       return false;
     }
 
     if (typeof canvas.captureStream !== 'function') {
-      options.onError?.('captureStream() não suportado neste browser.');
+      options.onError?.('captureStream() is not supported in this browser.');
       return false;
     }
 
@@ -409,8 +409,8 @@ export function createTripVideoRecorder(
     } catch (err) {
       const msg =
         err instanceof Error
-          ? `Erro ao iniciar captureStream: ${err.message}`
-          : 'Erro ao iniciar stream de vídeo.';
+          ? `captureStream could not be started: ${err.message}`
+          : 'The video stream could not be started.';
       options.onError?.(msg);
       return false;
     }
@@ -428,8 +428,8 @@ export function createTripVideoRecorder(
       stopStreamTracks(stream);
       const msg =
         err instanceof Error
-          ? `Erro ao iniciar MediaRecorder: ${err.message}`
-          : 'Erro ao inicializar MediaRecorder.';
+          ? `MediaRecorder could not be started: ${err.message}`
+          : 'MediaRecorder could not be started.';
       options.onError?.(msg);
       return false;
     }
@@ -457,7 +457,7 @@ export function createTripVideoRecorder(
 
     recorder.onerror = () => {
       options.onError?.(
-        'Erro durante a codificação do vídeo WebM. O vídeo guardado pode estar incompleto.',
+        'Error while encoding the WebM video. The saved video may be incomplete.',
       );
       // While saving, `onstop` still finishes the session
       if (session !== current || current.stopping) return;
@@ -474,8 +474,8 @@ export function createTripVideoRecorder(
       discard(current);
       const msg =
         err instanceof Error
-          ? `Erro ao iniciar MediaRecorder: ${err.message}`
-          : 'Erro ao inicializar MediaRecorder.';
+          ? `MediaRecorder could not be started: ${err.message}`
+          : 'MediaRecorder could not be started.';
       options.onError?.(msg);
       return false;
     }
@@ -556,7 +556,7 @@ export function createTripVideoRecorder(
             resolve(filename);
           } catch (err) {
             const msg =
-              err instanceof Error ? err.message : 'Falha ao iniciar download do vídeo.';
+              err instanceof Error ? err.message : 'The video download could not be started.';
             options.onError?.(msg);
             resolve(null);
           }

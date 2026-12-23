@@ -272,8 +272,8 @@ export function processGhostCsv(
   const alignment = alignTrips(mainRoute, extractRoute(track));
   if (alignment.stretches.length === 0) {
     throw new Error(
-      'As duas viagens não partilham estrada: é preciso um troço comum de pelo menos ' +
-        `${MIN_SHARED_M} m, no mesmo sentido.`,
+      'The two trips share no road: a shared section of at least ' +
+        `${MIN_SHARED_M} m, in the same direction, is needed.`,
     );
   }
   return {
@@ -376,7 +376,7 @@ async function fetchCatalog(url: string): Promise<IndexedCatalog> {
     indexFile = (await response.json()) as VehicleIndexFile;
   } catch (err) {
     const reason = err instanceof Error ? err.message : String(err);
-    throw new Error(`Não foi possível carregar o catálogo de veículos (${reason}).`);
+    throw new Error(`The car catalog could not be loaded (${reason}).`);
   }
   return buildCatalogIndex(indexFile);
 }
@@ -425,7 +425,7 @@ async function handleSearchVehicles(
       type: 'ERROR',
       requestId,
       code: 'CATALOG_NOT_LOADED',
-      message: 'Catálogo de veículos indisponível. Recarrega a página para tentar de novo.',
+      message: 'Car catalog unavailable. Reload the page to try again.',
     });
     return;
   }
@@ -553,7 +553,7 @@ if (workerScope) {
                 requestId: req.requestId,
                 stage: 'parsing',
                 progress: 0.05,
-                message: 'A aguardar o catálogo de veículos',
+                message: 'Waiting for the car catalog',
               });
               await waitForCatalog(req);
               if (req.requestId !== latestRequestIds.get(req.type)) return;

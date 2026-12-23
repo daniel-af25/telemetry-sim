@@ -30,17 +30,17 @@ https://github.com/user-attachments/assets/06fbfd61-6547-4625-a162-fbc65d86253c
 
 | Area | Capabilities |
 | :--- | :--- |
-| **Physics Core (ISO 8855 / SI)** | LABSIS v2.2 (`labsis_v22_export`, 33 columns, 5 Hz) CSV parser with timeline repair and sensor checks, anti-ramp MPU6050 calibration with road-grade estimation, dynamic Kamm v2.2 friction circle, 4-wheel load transfer (`Fz`, `Fx`, `Fy`, `yawMoment`) with strict mass conservation (`∑Fz = m·g`), Block C low-speed steering, 7-category incident clustering, and 5 Driving Skill Pillars (`A+`–`D`). |
+| **Physics Core (ISO 8855 / SI)** | LABSIS v2.2 (`labsis_v22_export`, 33 columns, 5 Hz) CSV parser with timeline repair and sensor checks, anti-ramp MPU6050 calibration with road-slope estimation, dynamic Kamm v2.2 friction circle, 4-wheel load transfer (`Fz`, `Fx`, `Fy`, `yawMoment`) with strict mass conservation (`∑Fz = m·g`), Block C low-speed steering, 7-category incident clustering, and 5 Driving Skill Pillars (`A+`–`D`). |
 | **Off-Main-Thread Processing** | Dedicated Web Worker with lazy-loaded 25,374-vehicle catalog (`< 5 ms` token search), a new request replacing the previous one, zero-copy `TypedArray` SoA transfers (`TelemetryTrackSoA`), and 60+ FPS Fritsch-Carlson monotone Hermite + shortest-angle interpolation. |
-| **Interactive 2D/3D Map & 3D Car** | 3 free zero-key basemaps (**Dark 3D** CARTO Dark Matter, **Satellite 3D** Esri World Imagery, **Vector 3D** OpenFreeMap Liberty) + a plain **offline map** that makes no requests, chosen by hand or used when the online maps do not answer, AWS Terrarium 3D DEM + hillshade, OpenFreeMap 3D extruded buildings, 24-bin `RdYlGn_r` Telemetry Ribbon, dashed tunnel dead-reckoning (`C0` loop-closed), and a Three.js articulated 3D car model (see [3D Car Models](#3d-car-models)) aligned to the 4-wheel DEM terrain slope (steering, wheel spin `∫(u/R)dt`, `1×–6×` suspension roll/pitch, `Fz` arrows, grip discs, and dynamic acceleration vectors). |
-| **Re-grade with Other Limits** | Judges the same recorded drive again (nothing is simulated) when changing **surface grip (`μ`)** (Dry / Wet / Ice presets), **payload mass (kg)**, **Kamm envelope mode** (Road vs. Competition), or the **car** (25k catalog autocomplete), which replaces the CSV car. Playback, recording, camera, chart and incident selection stay as they are. The calibration method (LABSIS compensation or raw recalibration) is chosen below the session summary, and the active one is shown in the data-quality section. |
-| **Data Quality** | One conclusion on how far a trip can be trusted, with its reasons, every number behind it, and the doubtful stretches marked on the map (see [Data quality panel](#data-quality-panel)). |
+| **Interactive 2D/3D Map & 3D Car** | 3 free zero-key basemaps (**Dark 3D** CARTO Dark Matter, **Satellite** Esri World Imagery, **Vector** OpenFreeMap Liberty) + a plain **offline map** that makes no requests, chosen by hand or used when the online maps do not answer, AWS Terrarium 3D DEM + hillshade, OpenFreeMap 3D extruded buildings, 24-bin `RdYlGn_r` Telemetry Ribbon, dashed tunnel dead-reckoning (`C0` loop-closed), and a Three.js articulated 3D car model (see [3D Car Models](#3d-car-models)) aligned to the 4-wheel DEM terrain slope (steering, wheel spin `∫(u/R)dt`, `1×–6×` suspension roll/pitch, `Fz` arrows, grip discs, and dynamic acceleration vectors). |
+| **Re-grade with Other Limits** | Judges the same recorded drive again (nothing is simulated) when changing **surface grip (`μ`)** (Dry / Wet / Ice presets), **payload mass (kg)**, **Kamm envelope mode** (Road vs. Competition), or the **car** (25k catalog autocomplete), which replaces the CSV car. Playback, recording, camera, chart and incident selection stay as they are. The calibration method (LABSIS compensation or raw recalibration) is chosen below the trip summary, and the active one is shown in the data-quality section. |
+| **Data Quality** | One conclusion on how far a trip can be trusted, with its reasons, every number behind it, and the doubtful sections marked on the map (see [Data quality panel](#data-quality-panel)). |
 | **Black Box Incident Replay (`0.25×`)** | Collapsible incident list ordered by severity (`points DESC, excessRatio DESC`), unified Pillar/Category filter, numbered Canvas pins on the map, and 1-click **Black Box Jump** (`t - 3.0 s`, `0.25×` slow-motion, Chase camera, `[t - 3 s, t + 2 s]` timeline highlight). |
-| **HiDPI Telemetry HUD** | Collapsible bottom deck featuring a **Dual Asymmetric G-G Diagram** (dashed safety envelope + physical `μ` circle + 2.0 s trail + edge clamp), **4-wheel `Fz` load bars** (`kN`, estimated `%` grip and `LIFT!` alert), **5 Driving Skill Pillars** with the grade and its [margin of error](#margin-of-error) (marked provisional, with the reason, when the trip has no grade), live KPIs, and dynamic **extra-channel sparklines**. |
-| **Live Engineering Lab (`Lab 2D/3D`)** | Full-viewport engineering mode toggled from the top bar — switches live between a **2D Top-Down Lab** (Canvas HiDPI scaled car, tire force vectors, grip discs, clickable time-series scrub, mini ENU map, G-G, `Fz` bars, input bars) and a **3D Isometric/Perspective Lab** (Three.js true orthographic isometric default, `coolwarm` suspension struts, spinning wheels, orbit/zoom, Chase lock, and HUD). |
-| **Ghost Car** | A second trip on the same road, as a translucent car with its own model, with the time and speed difference at each place, a clickable chart along the shared road and both grades (see [Ghost Car](#ghost-car)). |
+| **HiDPI Telemetry HUD** | Collapsible bottom deck featuring a **Dual Asymmetric G-G Diagram** (dashed safety envelope + physical `μ` circle + 2.0 s trail + edge clamp), **4-wheel `Fz` load bars** (`kN`, estimated `%` grip and `LIFT!` alert), **5 Driving Skill Pillars** with the score and its [margin of error](#margin-of-error) (marked provisional, with the reason, when the trip has no score), live KPIs, and dynamic **extra-channel sparklines**. |
+| **Live Engineering Lab (`Lab 2D/3D`)** | Full-viewport engineering mode toggled from the top bar — switches live between a **2D Top-Down Lab** (Canvas HiDPI scaled car, tyre force vectors, grip discs, clickable time-series scrub, mini ENU map, G-G, `Fz` bars, input bars) and a **3D Isometric/Perspective Lab** (Three.js true orthographic isometric default, `coolwarm` suspension struts, spinning wheels, orbit/zoom, Chase lock, and HUD). |
+| **Ghost Car** | A second trip on the same road, as a translucent car with its own model, with the time and speed difference at each place, a clickable chart along the shared road and both scores (see [Ghost Car](#ghost-car)). |
 | **Margin to the Limit** | The highest speed the car could hold along the recorded route with the chosen grip, load, mode or car, as a map color, a chart, a table of corners and a simulated ghost car. A safety margin, never a recommended speed (see [Margin to the Limit](#margin-to-the-limit)). |
-| **Trip Comparison** | Two to six trips side by side: grade, pillars and incidents in total, and time, speed and grip on each corner and straight of the road they share (see [Trip Comparison](#trip-comparison)). |
+| **Trip Comparison** | Two to six trips side by side: score, pillars and incidents in total, and time, speed and grip on each corner and straight of the road they share (see [Trip Comparison](#trip-comparison)). |
 | **Saved Trips** | Trips are saved in the browser when you ask, and open again without the CSV, as the main trip or as the ghost (see [Saved Trips](#saved-trips)). |
 | **Trip Report** | A report of one or two A4 pages to print, save as PDF or share as one offline file, without the start and end of the route (see [Trip Report](#trip-report)). |
 | **Video Export** | Native 30 FPS **WebM video recorder** with embedded telemetry HUD watermark. |
@@ -54,12 +54,12 @@ https://github.com/user-attachments/assets/06fbfd61-6547-4625-a162-fbc65d86253c
 
 | Map | Providers that receive requests |
 | :--- | :--- |
-| **Escuro 3D** | CARTO; OpenFreeMap (buildings); Amazon S3 (terrain) |
-| **Satélite** | Esri; OpenFreeMap (labels and buildings); Amazon S3 (terrain) |
-| **Vetorial** | OpenFreeMap; Amazon S3 (terrain) |
+| **Dark 3D** | CARTO; OpenFreeMap (buildings); Amazon S3 (terrain) |
+| **Satellite** | Esri; OpenFreeMap (labels and buildings); Amazon S3 (terrain) |
+| **Vector** | OpenFreeMap; Amazon S3 (terrain) |
 | **Offline** | none |
 
-To keep the area private, choose **Offline** in the top bar before loading the trip. The app starts with **Escuro 3D** over Porto after every reload, or with **Offline** when the browser has no network. A slow online map is kept: when none of its tiles has arrived for 5 s, a notice offers the offline map. The app changes to it by itself only without a connection: when the map's style cannot be fetched or takes more than 5 s, or when every tile fails before the first one is shown. If the connection is lost later, the loaded part of the map stays. Choose an online map to try again.
+To keep the area private, choose **Offline** in the top bar before loading the trip. The app starts with **Dark 3D** over Porto after every reload, or with **Offline** when the browser has no network. A slow online map is kept: when none of its tiles has arrived for 5 s, a notice offers the offline map. The app changes to it by itself only without a connection: when the map's style cannot be fetched or takes more than 5 s, or when every tile fails before the first one is shown. If the connection is lost later, the loaded part of the map stays. Choose an online map to try again.
 
 ---
 
@@ -70,23 +70,23 @@ Only the **LABSIS v2.2 CSV export recorded at 5 Hz** is supported. Other formats
 A trip that is accepted always plays back. The app repairs and reports what it can:
 
 - **Time:** repeated, backward and missing timestamps are placed between their neighbours, so the timeline is strictly increasing and no row is dropped. A recording gap stays where it is: each row is placed on the side of it that its own time indicates.
-- **Speed:** without a GPS fix the speed is unknown, not zero. It is estimated from the speeds before and after, and marked `VEL (EST.)`; a report pause of up to 2 s within such a stretch does not split it. An estimate with a measured speed on only one side adds no moving time and no distance. No estimate is used to work out road grade or calibration from the change in speed.
-- **Distance:** the summary and the track share one definition: the length of the drawn path, over rows at 2 km/h or more. Nothing is added across a recording gap, or for an estimate with a measured speed on only one side, which does not move the car either. A GPS fix that only a speed over 260 km/h could reach is ignored by the path, the heading and the incident pins, and so is the rest of its displaced stretch when the car was driving for at most 150 of its fixes (30 s). What was driven before the first fix ends at it, turned to the first GPS heading.
+- **Speed:** without a GPS fix the speed is unknown, not zero. It is estimated from the speeds before and after, and marked `Speed (est.)`; a report pause of up to 2 s within such a section does not split it. An estimate with a measured speed on only one side adds no moving time and no distance. No estimate is used to work out road slope or calibration from the change in speed.
+- **Distance:** the summary and the track share one definition: the length of the drawn path, over rows at 2 km/h or more. Nothing is added across a recording gap, or for an estimate with a measured speed on only one side, which does not move the car either. A GPS fix that only a speed over 260 km/h could reach is ignored by the path, the heading and the incident pins, and so is the rest of its displaced section when the car was driving for at most 150 of its fixes (30 s). What was driven before the first fix ends at it, turned to the first GPS heading.
 - **Rejected rows:** incomplete lines, text in numeric cells and sensor spikes are counted by reason.
 
-There is **no overall grade** when the data cannot support one: more than 1% of the rows have a missing, dead (0 g), frozen or rejected IMU reading, or the GPS time stops advancing or is missing for more than 25 rows (5 s). Missing times before the first one are accepted while at least half of the file has them. The 120 s of movement a grade needs counts only rows with a measured speed. The session summary and the HUD name every missing condition, and the pillars are then marked provisional.
+There is **no overall score** when the data cannot support one: more than 1% of the rows have a missing, dead (0 g), frozen or rejected IMU reading, or the GPS time stops advancing or is missing for more than 25 rows (5 s). Missing times before the first one are accepted while at least half of the file has them. The 120 s of movement a score needs counts only rows with a measured speed. The trip summary and the HUD name every missing condition, and the pillars are then marked provisional.
 
 The load, slip and grip use of each wheel are **estimates** from a model of the whole car, not measurements.
 
 ### Data quality panel
 
-**QUALIDADE DOS DADOS** in the side panel gives one conclusion, with up to three reasons, the most important first. **Detalhes** lists the rest: rows, repaired times, GPS coverage and outages, dropped positions, estimated speed, recording gaps, IMU faults, measured moving time, samples, calibration, slope, and where the values of the car came from.
+**DATA QUALITY** in the side panel gives one conclusion, with up to three reasons, the most important first. **Details** lists the rest: rows, repaired times, GPS coverage and outages, dropped positions, estimated speed, recording gaps, IMU faults, measured moving time, samples, calibration, slope, and where the values of the car came from.
 
 | Conclusion | When |
 | :--- | :--- |
-| **Insuficiente para comparar** | The trip has no grade. |
-| **Utilizável com reservas** | There is a grade, and at least one limit below is passed. |
-| **Boa** | Otherwise. |
+| **Not enough to compare** | The trip has no score. |
+| **Usable with reservations** | There is a score, and at least one limit below is passed. |
+| **Good** | Otherwise. |
 
 | Reservation | Limit |
 | :--- | :--- |
@@ -100,26 +100,26 @@ The load, slip and grip use of each wheel are **estimates** from a model of the 
 | Calibration | it has a warning |
 | Curb mass, power, payload or tyres | a default value is used |
 
-**These limits are choices and have not been validated** with labelled drives. The geometry is estimated for every car, so it is listed but never lowers the conclusion. Default tyres do: across the catalog, the default size moves the limits by 4% in the median and by up to 16%. The slope is listed too, but no grade uses it. The conclusion never changes a grade.
+**These limits are choices and have not been validated** with labelled drives. The geometry is estimated for every car, so it is listed but never lowers the conclusion. Default tyres do: across the catalog, the default size moves the limits by 4% in the median and by up to 16%. The slope is listed too, but no score uses it. The conclusion never changes a score.
 
 While the GPS time stands still, the position is an old one and counts as not measured. A recording gap over 2 s splits a GPS outage in two in the list, but the 30 s limit counts the outage and the gap together.
 
-**Destacar no mapa** marks every stretch with estimated or missing data: a pink band where data was estimated, a dashed line across a recording gap, and a dot where each stretch starts. The second button jumps to the longest one. The ghost has its own conclusion in its section, and a saved trip gets one when it is opened.
+**Highlight on map** marks every section with estimated or missing data: a pink band where data was estimated, a dashed line across a recording gap, and a dot where each section starts. **Go to longest** jumps to the longest one. The ghost has its own conclusion in its section, and a saved trip gets one when it is opened.
 
 ---
 
 ## Road Slope
 
-The recorded slope comes from the tilt of the board, so a tilted board or a tare on a hill shifts it. After a trip loads, the app compares it with terrain heights (the Terrarium tiles of the 3D map, at zoom 13, at most 48 per trip) and takes the shift out of the value it shows. The shift is one median for the whole trip, or a median over 750 m to each side when that predicts unseen stretches at least 10% better, or when one shift leaves some stretch of 400 m more than 5 points off, as when the board moved during the drive.
+The recorded slope comes from the tilt of the board, so a tilted board or a tare on a hill shifts it. After a trip loads, the app compares it with terrain heights (the Terrarium tiles of the 3D map, at zoom 13, at most 48 per trip) and takes the shift out of the value it shows. The shift is one median for the whole trip, or a median over 750 m to each side when that predicts unseen sections at least 10% better, or when one shift leaves some section of 400 m more than 5 points off, as when the board moved during the drive.
 
 | Shown | Meaning |
 | :--- | :--- |
 | `CORR. -2.5` | Corrected with one shift for the whole trip, with the shift in percentage points. The details of the data-quality section give the range and the error before and after. |
-| `RELEVO -17.0` | Corrected with a shift that changes along the trip. The value then follows mainly the map terrain, not the sensor: with hills that repeat every 2 km about half of the variation comes from the terrain, and from 3 km over 80%. |
-| `VERIFICADO` | Left as recorded: the difference to the terrain is under 1 point, or too small to tell from the scatter of the terrain. |
-| `NÃO VERIFICADO` | Plausible, but there was not enough terrain to compare with: offline, or under 800 m. |
-| `NÃO FIÁVEL` | Steeper than any road and not checked, or with a stretch of 400 m or the whole trip that the terrain does not explain even after the correction. The value carries a `?` and the map no colour. |
-| `SEM DADOS` | The trip has no slope. |
+| `TERRAIN -17.0` | Corrected with a shift that changes along the trip. The value then follows mainly the map terrain, not the sensor: with hills that repeat every 2 km about half of the variation comes from the terrain, and from 3 km over 80%. |
+| `VERIFIED` | Left as recorded: the difference to the terrain is under 1 point, or too small to tell from the scatter of the terrain. |
+| `NOT VERIFIED` | Plausible, but there was not enough terrain to compare with: offline, or under 800 m. |
+| `UNRELIABLE` | Steeper than any road and not checked, or with a section of 400 m or the whole trip that the terrain does not explain even after the correction. The value carries a `?` and the map no color. |
+| `NO DATA` | The trip has no slope. |
 
 Known limits:
 
@@ -128,35 +128,35 @@ Known limits:
 - Car-park ramps driven with a GPS fix make the slope unreliable, because the terrain does not show them.
 - A board that moves in the last 300 to 400 m can go unnoticed. In rare cases a longer move does too.
 
-Without a network, or with an offline map, no terrain is requested. Physics, incidents, grades and the recorded values never change.
+Without a network, or with an offline map, no terrain is requested. Physics, incidents, scores and the recorded values never change.
 
 ---
 
 ## Vehicle Data
 
-Grades compare drivers and cars, so the values of two cars are never mixed.
+Scores compare drivers and cars, so the values of two cars are never mixed.
 
 - **Order:** each value comes from the first of: a manual value, the car selected in the search, the CSV, the catalog entry of the CSV car, a default. The payload comes from the CSV unless you edit it.
 - **A selected car replaces the CSV car completely**, including its name. Values it lacks take a default, not the CSV value. Loading another CSV clears the selection once the new trip is accepted.
-- **The CSV car is looked up in the catalog**, by its `catalog_id` column if there is one (LABSIS ids are those of `data/vehicles.csv`), otherwise by the `vehicle` text, which in LABSIS exports equals `model // spec_summary`. If both are present and point to different cars, none is used and the panel says so. A trip uploaded while the catalog is still loading waits for it at most 8 s, then is processed without a match and says so; the match applies from the next upload or re-grade. The match only fills what the CSV lacks: drivetrain, tyres, body style, torque, 0–100 km/h time and geometry. A text shared by several cars is used only if their physics values are identical.
+- **The CSV car is looked up in the catalog**, by its `catalog_id` column if there is one (LABSIS ids are those of `data/vehicles.csv`), otherwise by the `vehicle` text, which in LABSIS exports equals `model // spec_summary`. If both are present and point to different cars, none is used and the panel says so. A trip opened while the catalog is still loading waits for it at most 8 s, then is processed without a match and says so; the match applies the next time a trip is opened or re-graded. The match only fills what the CSV lacks: drivetrain, tyres, body style, torque, 0–100 km/h time and geometry. A text shared by several cars is used only if their physics values are identical.
 - **Impossible values are ignored:** a curb mass under 300 kg or over 7,000 kg, and power over 2,500 hp. `npm run build:catalog` lists them, together with doubtful values that are still used (curb mass above 6,000 kg or above gross mass, power under 10 hp). Gross mass is never used as running mass.
 - The details of the data-quality section show where the mass, power, payload, tyres and geometry came from. Defaults and ignored values are also a warning below the car search.
 
 ---
 
-## Incidents and Grades
+## Incidents and Scores
 
-- **Scoring version:** every grade carries the version of the rules behind it, **v2.3**, shown in the summary card, the HUD, the video overlay and the command line. Grades of different versions are never compared, including LABSIS v2.2 grades.
-- **Provisional:** grades are marked *provisória* until the thresholds are validated with labelled drives.
-- **Bumps:** a vertical deviation over 0.80 g with a pitch rate over 18 °/s above 35 km/h. Pitch is the `gyro_x` channel and roll is `gyro_y`; their bias is removed only when raw recalibration has a stationary tare. A sample that also exceeds the friction envelope counts as that manoeuvre, not as a bump. Current firmware averages 40 readings per row, which hides most bumps.
+- **Scoring version:** every score carries the version of the rules behind it, **v2.3**, shown in the summary card, the HUD, the video overlay and the command line. Scores of different versions are never compared, including LABSIS v2.2 scores.
+- **Provisional:** scores are marked *provisional* until the thresholds are validated with labelled drives.
+- **Bumps:** a vertical deviation over 0.80 g with a pitch rate over 18 °/s above 35 km/h. Pitch is the `gyro_x` channel and roll is `gyro_y`; their bias is removed only when raw recalibration has a stationary tare. A sample that also exceeds the friction envelope counts as that maneuver, not as a bump. Current firmware averages 40 readings per row, which hides most bumps.
 - **One incident per event:** an event that starts at most 1.0 s after the last one joins it, keeping the most severe; a recording gap always separates them. Times keep the fraction of a second, and only the label is rounded.
 - **On the map:** an incident without a GPS fix is pinned on the reconstructed trajectory. A trip without any fix has no pins.
 
 ### Margin of Error
 
-A grade is shown with a 90% interval, for example `100 (97 a 100) · A+`, in the HUD, the session summary and the [report](#trip-report). **Margem de erro da nota** in the session summary opens the interval of each pillar, the probability of each letter and the source of error that matters most. The grade itself never changes, and a trip without a grade has no margin.
+A score is shown with a 90% interval, for example `100 (97 to 100) · A+`, in the HUD, the trip summary and the [report](#trip-report). **Score margin of error** in the trip summary opens the interval of each pillar, the probability of each letter and the source of error that matters most. The score itself never changes, and a trip without a score has no margin.
 
-**It covers the measurement only.** It does not say whether the grade is a good one: the scoring rules and thresholds are still provisional. It also does not cover the grip of the road, which is your setting, the formula that turns the car into limits, vibration while driving (it counts as motion), late or missing GPS positions, or the damping of short shocks by the 200 ms averages.
+**It covers the measurement only.** It does not say whether the score is a good one: the scoring rules and thresholds are still provisional. It also does not cover the grip of the road, which is your setting, the formula that turns the car into limits, vibration while driving (it counts as motion), late or missing GPS positions, or the damping of short shocks by the 200 ms averages.
 
 **Method** (`src/core/scoreUncertainty.ts`): the real evaluation runs 400 times on the same trip, each time with another set of plausible errors taken out, and 100 times more for each source alone. It takes about a second in the worker, after the trip is on screen, and stops when the trip or a setting changes. The random numbers are fixed, so a trip always gets the same margin. Other numbers move a bound by at most 3 points on the two recorded trips, and by up to 10 points at grip 0.25.
 
@@ -172,7 +172,7 @@ A grade is shown with a 90% interval, for example `100 (97 a 100) · A+`, in the
 
 Offset, scale and tilt are the same for a whole trip. A value you typed does not vary. The drift of 20 s and its use for the GPS are estimates.
 
-**Correction for a bias:** the recording already has errors, and adding more pushes quiet driving over a threshold more often than it hides an incident. The repetitions therefore score too low. The interval adds their mirror image around the grade, twice as far upwards. The mirror image is taken of the pillars before their lowest score (20 or 25) applies, because a pillar at its lowest hides how far the errors moved it.
+**Correction for a bias:** the recording already has errors, and adding more pushes quiet driving over a threshold more often than it hides an incident. The repetitions therefore score too low. The interval adds their mirror image around the score, twice as far upwards. The mirror image is taken of the pillars before their lowest score (20 or 25) applies, because a pillar at its lowest hides how far the errors moved it.
 
 **How often it holds the true score,** in tests with a known truth and simulated errors:
 
@@ -189,18 +189,18 @@ It is usually a little too wide. **It is too narrow for a drive that stays just 
 
 The probability of each letter comes from the same scores as the interval. It is left out when a letter inside the interval was almost never reached, because the two would contradict each other.
 
-The [comparison](#trip-comparison) of trips does not calculate intervals. It says that a difference between grades may not be real when they overlap.
+The [comparison](#trip-comparison) of trips does not calculate intervals. It says that a difference between scores may not be real when they overlap.
 
 ---
 
 ## Ghost Car
 
-**Carregar segunda viagem** in the side panel compares another trip with the main one. It can be hidden, replaced or removed at any time; playback, a recording and the grade of the main trip are not affected. A file dropped on the window is always the main trip.
+**Load second trip** in the side panel compares another trip with the main one. It can be hidden, replaced or removed at any time; playback, a recording and the score of the main trip are not affected. A file dropped on the window is always the main trip.
 
-- **Shared road:** the trips are compared where their paths stay within 25 m of each other in the same direction, for at least 200 m. A trip without such a stretch is refused. Crossings, detours, repeated laps, tunnels and recording gaps of up to one minute are handled; after a detour or a longer gap a new stretch starts, again from zero. Each part of a trip is compared once, so one lap against three compares one lap.
-- **Differences:** both are taken at the same place. The time counts from the start of the stretch, with and without the time spent standing still (below 2 km/h). When both cars waited within 20 m of each other, for example at a traffic light, the waits are compared with each other.
-- **Ghost car:** it is where the second trip was after the same time since the stretch began. Outside the shared road it is hidden, and the HUD says *sem troço comum*.
-- **Grades:** both trips are graded with the same mode, grip, calibration and scoring version, each with the car and payload of its own CSV, or those it was [saved](#saved-trips) with. Changing the car or payload changes only the main trip. The grades are for the whole trips, not only the shared road.
+- **Shared road:** the trips are compared where their paths stay within 25 m of each other in the same direction, for at least 200 m. A trip without such a section is refused. Crossings, detours, repeated laps, tunnels and recording gaps of up to one minute are handled; after a detour or a longer gap a new section starts, again from zero. Each part of a trip is compared once, so one lap against three compares one lap.
+- **Differences:** both are taken at the same place. The time counts from the start of the section, with and without the time spent standing still (below 2 km/h). When both cars waited within 20 m of each other, for example at a traffic light, the waits are compared with each other.
+- **Ghost car:** it is where the second trip was after the same time since the section began. Outside the shared road it is hidden, and the HUD says *no shared section*.
+- **Scores:** both trips are graded with the same mode, grip, calibration and scoring version, each with the car and payload of its own CSV, or those it was [saved](#saved-trips) with. Changing the car or payload changes only the main trip. The scores are for the whole trips, not only the shared road.
 - **Accuracy:** without GPS errors the time difference is exact to about 0.02 s. A GPS error of 4 m per axis in both trips typically adds 0.4 s at 50 km/h, and up to about 1.5 s for a moment. It cannot be removed, so a difference under about 1 s is marked as within the GPS error. This was measured with synthetic trips; there are no real trips on the same road yet.
 - **Warnings:** the section says for how long either trip had no measured speed, because a stop in that time counts as driving in the difference without stops, and when the two trips were calibrated with different methods.
 - **Loading** can be cancelled, also while the file is still being read.
@@ -209,10 +209,10 @@ The [comparison](#trip-comparison) of trips does not calculate intervals. It say
 
 ## Margin to the Limit
 
-**MARGEM ATÉ AO LIMITE** in the side panel simulates the highest speed the car could hold at each point of the recorded route, and works it out again when the grip, payload, mode or car changes. It is a **safety margin, never a recommended speed**: it ignores traffic, legal limits, visibility and the width of the road. It never changes the grade, the pillars or the incidents.
+**Margin to the limit** in the side panel simulates the highest speed the car could hold at each point of the recorded route, and works it out again when the grip, payload, mode or car changes. It is a **safety margin, never a recommended speed**: it ignores traffic, legal limits, visibility and the width of the road. It never changes the score, the pillars or the incidents.
 
-- **Two limits:** *limite do modo* uses the lower limits of the chosen mode, the ones the grade uses, and is selected first. *Limite físico* uses all the grip of the surface. The choice applies to the map, the corners and the simulated car; the chart shows both.
-- **Where to see it:** the color option **Uso do limite (%)** shows the recorded speed as a share of the limit (red: at the limit or above, gray: unknown). **Ver detalhes…** opens the speed chart, the time and lowest speed in every corner, and every assumption. **Ver como fantasma** plays the simulated car as the ghost. It starts beside the recorded car again after every stop or unknown stretch, and never replaces a second trip: remove that one first.
+- **Two limits:** **Mode limit** uses the lower limits of the chosen mode, the ones the score uses, and is selected first. **Physical limit** uses all the grip of the surface. The choice applies to the map, the corners and the simulated car; the chart shows both.
+- **Where to see it:** the color option **Limit use (%)** shows the recorded speed as a share of the limit (red: at the limit or above, gray: unknown). **See details…** opens the speed chart, the time and lowest speed in every corner, and every assumption. **Watch as ghost** plays the simulated car as the ghost. It starts beside the recorded car again after every stop or unknown section, and never replaces a second trip: remove that one first.
 
 **Method** (`src/core/limitSpeed.ts`), every 2.5 m at most:
 
@@ -220,9 +220,9 @@ The [comparison](#trip-comparison) of trips does not calculate intervals. It say
 2. The corner speed follows from the lateral grip, `v² · curvature = grip · g`.
 3. A backward pass limits the speed by braking and a forward pass by acceleration. Both share the grip with cornering through the friction ellipse. In a corner on a slope, part of the grip is kept to hold the car against the slope. Drag and slope act on both, so a steeper climb can raise the speed before a corner or a stop, because it helps the brakes; acceleration is also limited by the weight on the driven wheels, power, mass and rolling resistance. The [slope](#road-slope) is used unless it is marked as unreliable or still being checked. Without a network that includes an unverified one, and the details say so.
 
-**Unknown stretches** are recording gaps, tunnels, standstills, rows with estimated or faulty data, and places where gyro and GPS disagree by more than 25° over 100 m. They have no limit and are never taken as straight. The simulated car enters and leaves them at the recorded speed, or slower where the limit demands it, and passes them as recorded. So it also stops wherever the driver stopped, and near a stop the limit means "could still stop there". A corner whose speed is set by such a place, and not by the corner itself, has an asterisk in the table.
+**Unknown sections** are recording gaps, tunnels, standstills, rows with estimated or faulty data, and places where gyro and GPS disagree by more than 25° over 100 m. They have no limit and are never taken as straight. The simulated car enters and leaves them at the recorded speed, or slower where the limit demands it, and passes them as recorded. So it also stops wherever the driver stopped, and near a stop the limit means "could still stop there". A corner whose speed is set by such a place, and not by the corner itself, has an asterisk in the table.
 
-Where a slope asks for more than the limits allow at any speed, such as an icy climb, there is no total time and the panel says for how many metres. For the limit of the mode this only means that its limits would be passed, not that the car could not do it.
+Where a slope asks for more than the limits allow at any speed, such as an icy climb, there is no total time and the panel says for how many meters. For the limit of the mode this only means that its limits would be passed, not that the car could not do it.
 
 **Estimated values**, all marked as such in the details:
 
@@ -268,18 +268,18 @@ Where a slope asks for more than the limits allow at any speed, such as an icy c
 
 ## Trip Comparison
 
-**Comparar viagens** in the side panel compares two to six trips: the one on screen and any of the [saved](#saved-trips) ones. They are graded one after the other with the current mode, grip, calibration and scoring version, each with its own car and payload. The trip on screen, playback and a recording go on meanwhile.
+**Compare trips** in the side panel compares two to six trips: the one on screen and any of the [saved](#saved-trips) ones. They are graded one after the other with the current mode, grip, calibration and scoring version, each with its own car and payload. The trip on screen, playback and a recording go on meanwhile.
 
-- **Which trips count:** a trip that is *Insuficiente para comparar*, or was graded with another scoring version, mode, grip or calibration, is listed with the reason and never ranked. The reservations of the others are shown. Default vehicle values are no reservation when all compared trips use the same car with the same values and limits.
-- **Totals:** place, grade, pillars, incidents, distance and moving time of the whole trips. Equal grades share a place. Grades are provisional.
-- **Common road:** found like that of the ghost car, for all trips at once. A trip that shares no road with the others, or would leave less than half of the longest road that two trips share, only takes part in the totals, with a warning that the roads differ.
+- **Which trips count:** a trip that is *Not enough to compare*, or was graded with another scoring version, mode, grip or calibration, is listed with the reason and never ranked. The reservations of the others are shown. Default vehicle values are no reservation when all compared trips use the same car with the same values and limits.
+- **Totals:** place, score, pillars, incidents, distance and moving time of the whole trips. Equal scores share a place. Scores are provisional.
+- **Shared road:** found like that of the ghost car, for all trips at once. A trip that shares no road with the others, or would leave less than half of the longest road that two trips share, only takes part in the totals, with a warning that the roads differ.
 - **Corners and straights** come only from the shape of the road, averaged over the trips. A corner has a radius under 250 m, turns by at least 30° and is at least 30 m long. A straight under 50 m belongs to the corners next to it. They are numbered in driving order. A corner close to these limits can be found in one comparison and not in another, but all trips of one comparison have the same parts.
 - **Values of each part:** time without stops, average and lowest speed, highest use of the car's own limits, braking and lateral g, incidents, and time standing still. The time is not judged where more than 5% of it, or either end, has no measured data; it is then marked *est.*
-- **Stops:** braking for a red light and pulling away cost seconds that are not standing still. So a trip that stopped on a part, or next to it and braked or pulled away on it, is not judged there, and the panel says so, for example *Sem comparação: B parou aqui*. The other trips are still compared. The row for the whole common road adds up only the parts where no trip stopped and says how many are missing. If they are less than half of the road, nobody wins it. Driving off from the start, or halting at the end, counts for nobody when all trips do it. Slow traffic without a full stop is not recognized: a trip that had to slow down there looks like the slower drive.
+- **Stops:** braking for a red light and pulling away cost seconds that are not standing still. So a trip that stopped on a part, or next to it and braked or pulled away on it, is not judged there, and the panel says so, for example *Not compared: B stopped here*. The other trips are still compared. The row for the whole shared road adds up only the parts where no trip stopped and says how many are missing. If they are less than half of the road, nobody wins it. Driving off from the start, or halting at the end, counts for nobody when all trips do it. Slow traffic without a full stop is not recognized: a trip that had to slow down there looks like the slower drive.
 - **Order:** the results do not depend on the order of the trips or on which one is on screen.
-- **Part in the replay:** a part chosen in the table (also with `↑` / `↓`) or in the drawing is marked in both, and **Ver** shows it in the replay. For a trip that is not on screen, **Abrir e ver** opens it first.
+- **Part in the replay:** a part chosen in the table (also with `↑` / `↓`) or in the drawing is marked in both, and **View** shows it in the replay. For a trip that is not on screen, **Open and view** opens it first.
 
-**Clear differences.** A trip is called faster only when its lead is more than 3 standard deviations of what the GPS error causes on that part (up to 4.3 with six trips, because more pairs are compared). Otherwise it says *Sem diferença clara*. With 4 m of error per axis, a synthetic trip that was 10% faster gave:
+**Clear differences.** A trip is called faster only when its lead is more than 3 standard deviations of what the GPS error causes on that part (up to 4.3 with six trips, because more pairs are compared). Otherwise it says *No clear difference*. With 4 m of error per axis, a synthetic trip that was 10% faster gave:
 
 | Part | Error of the time difference (RMS) | Lead needed on average |
 | :--- | ---: | ---: |
@@ -301,10 +301,10 @@ These numbers come from synthetic trips. They have not been checked with real tr
 
 ## Saved Trips
 
-**Guardar esta viagem** in the side panel saves the main trip in this browser. The list opens it again as the main trip or as the ghost, renames it, or deletes it after a confirmation.
+**Save this trip** in the side panel saves the main trip in this browser. The list opens it again as the main trip or as the ghost, renames it, or deletes it after a confirmation.
 
 - **What is saved:** the original CSV, compressed (about 280 KB for a trip of 18 minutes), the name, and the car and payload you chose. Results are not saved: a trip that is opened again is graded again, by the current scoring version.
-- **The list is a preview:** it shows the date, duration, distance, car and grade from when the trip was saved, with the scoring version and any mode, grip or calibration that was not the usual one. Those three belong to the app, not to the trip, so opening a trip keeps the current ones.
+- **The list is a preview:** it shows the date, duration, distance, car and score from when the trip was saved, with the scoring version and any mode, grip or calibration that was not the usual one. Those three belong to the app, not to the trip, so opening a trip keeps the current ones.
 - **One entry per file:** saving the same content again, also under another file name, updates the car, payload and preview, and keeps the name.
 - **Privacy:** the trips stay on this computer. They contain the route and the driver's name. Clearing the browser data deletes them, and so does closing a private window. A browser that runs out of space may also remove them, so keep the CSV files.
 - **Limits:** saving needs IndexedDB and `CompressionStream`, and a page on `https` or `localhost`. Without them everything else works. A damaged entry, or one from a newer version of the app, is listed as such and can be deleted.
@@ -313,12 +313,12 @@ These numbers come from synthetic trips. They have not been checked with real tr
 
 ## Trip Report
 
-**Criar relatório…** in the tab **Viagem** opens a preview with the privacy options. **Imprimir** prints it, also to PDF, and **Guardar ficheiro** saves the same page as one `.html` file that needs no network and has no scripts. It has the grade with its version and margin of error, the pillars, the limits, the main values, the incidents (at most 24, with the number of missing ones), drawings of the route, speed, grip use and G-G, the car with the source of its values, and the data-quality conclusion. It can be read in black and white.
+**Create report…** in the tab **Trip** opens a preview with the privacy options. **Print** prints it, also to PDF, and **Save file** saves the same page as one `.html` file that needs no network and has no scripts. It has the score with its version and margin of error, the pillars, the limits, the main values, the incidents (at most 24, with the number of missing ones), drawings of the route, speed, grip use and G-G, the car with the source of its values, and the data-quality conclusion. It can be read in black and white.
 
 By default the report protects the places where the trip starts and ends:
 
-- **What is hidden:** the driver's name, the time of day, and every part of the route in a zone around both ends, also when the trip passes there on the way. The zone is a circle whose centre is moved away from the place at random, so its edge is 200 to 500 m from the place, and it is then rounded outwards to a grid of about 100 m. One trip always gets the same zones, whatever its calibration, and a wider zone is moved away from the narrower one, so several reports of one trip say no more than the narrowest. Only where GPS was missing at an end can the calibration move the extra zone around the estimated place.
-- **What the values refer to:** distance, durations, peaks, incidents, times and charts are those of the shown part, with time counted from where it begins. Distance is rounded to 0.1 km and durations to a minute. Grade, pillars and data quality are those of the whole trip, so the pillars are rounded to 5 and the quality reasons have no numbers.
+- **What is hidden:** the driver's name, the time of day, and every part of the route in a zone around both ends, also when the trip passes there on the way. The zone is a circle whose center is moved away from the place at random, so its edge is 200 to 500 m from the place, and it is then rounded outwards to a grid of about 100 m. One trip always gets the same zones, whatever its calibration, and a wider zone is moved away from the narrower one, so several reports of one trip say no more than the narrowest. Only where GPS was missing at an end can the calibration move the extra zone around the estimated place.
+- **What the values refer to:** distance, durations, peaks, incidents, times and charts are those of the shown part, with time counted from where it begins. Distance is rounded to 0.1 km and durations to a minute. Score, pillars and data quality are those of the whole trip, so the pillars are rounded to 5 and the quality reasons have no numbers.
 - **The drawing** is turned, and has no coordinates, map, scale or north arrow.
 - **Options:** hide more (up to 2 km), show everything, or show the driver's name. The preview then warns, and a report of the whole route says so at the top. Protection is on again each time the preview opens.
 
@@ -335,11 +335,11 @@ The car on the map is a `.glb` model, chosen in this order:
 3. the sedan, when the body style is empty or unknown;
 4. the simple car built from boxes, which also shows while a model loads and stays if it cannot be loaded.
 
-A generic model is stretched to the car's wheelbase, tracks and wheel radius. A local model keeps its real dimensions. This only changes what is drawn: physics and grades are the same. The models and their licenses are listed in [`public/models/CREDITS.md`](public/models/CREDITS.md).
+A generic model is stretched to the car's wheelbase, tracks and wheel radius. A local model keeps its real dimensions. This only changes what is drawn: physics and scores are the same. The models and their licenses are listed in [`public/models/CREDITS.md`](public/models/CREDITS.md).
 
 ### Shadow, reflections and paint
 
-The car has a soft shadow on the ground and reflects a simple sky that the app makes itself, without files or requests. **Aspeto do carro** changes the paint color, which touches only the material `paint`, and turns shadow and reflections off for a slow computer. Both choices are kept in this browser. The ghost keeps its own look.
+The car has a soft shadow on the ground and reflects a simple sky that the app makes itself, without files or requests. **Car look** changes the paint color, which touches only the material `paint`, and turns shadow and reflections off for a slow computer. Both choices are kept in this browser. The ghost keeps its own look.
 
 ### Body lean
 
@@ -356,7 +356,7 @@ How much the body leans is an **estimate**: no trip or catalog has the stiffness
 
 The roll values lie within the ranges in [OptimumG, *Bar Talk*](https://optimumg.com/bar-talk/) (sports cars 2–4, most cars 3–6, SUVs 4–8) and the table of Milliken & Milliken, *Race Car Vehicle Dynamics*, as quoted in [IJERT 14(4), 2021](http://www.irphouse.com/ijert21/ijertv14n4_09.pdf). Pickups and vans have no source of their own and are taken to be at least as soft as an SUV.
 
-The lean is only shown, on the map, in the HUD and in both labs. Wheel loads, limits, incidents and grades do not use it. **Exagero Suspensão** multiplies it, and large angles are limited to 8° of roll or 4° of pitch so that the wheels stay inside the body.
+The lean is only shown, on the map, in the HUD and in both labs. Wheel loads, limits, incidents and scores do not use it. **Suspension exaggeration** multiplies it, and large angles are limited to 8° of roll or 4° of pitch so that the wheels stay inside the body.
 
 ### Local models
 
@@ -368,7 +368,7 @@ Private models, such as ones with brand logos, go in `local-models/`. Git ignore
 }
 ```
 
-A model is one glTF 2.0 `.glb` file without compression, in meters, with +Y up, the front towards +Z and the left side towards +X. It has five sibling nodes named `chassis`, `wheel_FL`, `wheel_FR`, `wheel_RL` and `wheel_RR`; each wheel node sits at the wheel's center, with the tires at `Y = 0` and the origin halfway between the axles.
+A model is one glTF 2.0 `.glb` file without compression, in meters, with +Y up, the front towards +Z and the left side towards +X. It has five sibling nodes named `chassis`, `wheel_FL`, `wheel_FR`, `wheel_RL` and `wheel_RR`; each wheel node sits at the wheel's center, with the tyres at `Y = 0` and the origin halfway between the axles.
 
 `node scripts/indexModel.ts <input.glb> <output.glb>` makes a model without textures smaller by merging identical vertices.
 
@@ -416,17 +416,17 @@ npm run dev
 ```
 
 Open **http://localhost:5173** and:
-1. **Load a CSV:** click **Escolher ficheiro CSV** (or drag and drop a LABSIS v2.2 CSV recorded at 5 Hz).
-2. **Explore in 2D / 3D:** switch basemaps (**Escuro 3D**, **Satélite**, **Vetorial**, **Offline**), camera modes (**Chase**, **Top**, **Livre**), toggle **Fz 3D** force/acceleration vectors, or judge the drive again with another grip (**Análise → Outros limites**), load or vehicle (**Carro**).
+1. **Load a CSV:** click **Choose CSV file** (or drag and drop a LABSIS v2.2 CSV recorded at 5 Hz).
+2. **Explore in 2D / 3D:** switch basemaps (**Dark 3D**, **Satellite**, **Vector**, **Offline**), camera modes (**Chase**, **Top**, **Free**), toggle **Fz 3D** force/acceleration vectors, or judge the drive again with another grip (**Analysis → Other limits**), load or vehicle (**Car**).
 3. **Inspect Deep Telemetry:** open the charts with **Telemetry HUD** beside the live values, click any incident in **Black Box** for `0.25×` slow-motion replay, or click **`Lab 2D/3D`** for the live 2D Top-Down / 3D Isometric engineering lab.
-4. **Export:** record a `.webm` clip (**Gravar vídeo**).
-5. **Present:** **Apresentar** leaves only the map, the car, the score and a few large values, for a projector.
+4. **Export:** record a `.webm` clip (**Record video**).
+5. **Present:** **Present** leaves only the map, the car, the score and a few large values, for a projector.
 
 ### Where things are
 
-- **Side panel:** the score, with its margin, the distance, the incidents and the limits are always on top. Below them are three tabs: **Viagem** (open a file, saved trips, report, data quality), **Análise** (margin to the limit, ghost, comparison, other limits, calibration) and **Carro** (catalog, look, 3D view, load). A `!` marks a tab with a warning.
+- **Side panel:** the score, with its margin, the distance, the incidents and the limits are always on top. Below them are three tabs: **Trip** (open a file, saved trips, report, data quality), **Analysis** (margin to the limit, ghost, comparison, other limits, calibration) and **Car** (catalog, look, 3D view, load). A `!` marks a tab with a warning.
 - **Live values** (speed, Kamm, G, slope, steering, roll and pitch) are above the timeline, and nowhere else. The charts open below them; in a low window they start closed, and the legend of **Fz 3D** is hidden while they are open.
-- **Camera:** a new trip opens in **Chase**, close to the car. **Chase** and **Top** come close when you choose them, and a zoom of your own stays. **Enquadrar** shows the whole route.
+- **Camera:** a new trip opens in **Chase**, close to the car. **Chase** and **Top** come close when you choose them, and a zoom of your own stays. **Fit route** shows the whole route.
 
 ### Keyboard Shortcuts
 - `Tab` / `Shift+Tab` — Move between the controls; closed panels, and those behind the lab, are skipped
@@ -466,7 +466,7 @@ node scripts/runPipeline.ts <file.csv> recalibrate_raw road              # custo
 
 ### Virtual Trips
 
-Made-up trips on made-up roads, whose true motion is known, recorded by a virtual copy of the circuit board and exported as LABSIS v2.2 would. They show how far the measurements and the grade can be trusted, but do not validate the thresholds: that needs real, labelled drives. In short, the score tells an aggressive driver from the others, but separates a calm driver from a brisk one almost only through measurement errors, and the 5 Hz average hides speed bumps of a normal size. The results are in [docs/VIRTUAL_STUDY.md](docs/VIRTUAL_STUDY.md).
+Made-up trips on made-up roads, whose true motion is known, recorded by a virtual copy of the circuit board and exported as LABSIS v2.2 would. They show how far the measurements and the score can be trusted, but do not validate the thresholds: that needs real, labelled drives. In short, the score tells an aggressive driver from the others, but separates a calm driver from a brisk one almost only through measurement errors, and the 5 Hz average hides speed bumps of a normal size. The results are in [docs/VIRTUAL_STUDY.md](docs/VIRTUAL_STUDY.md).
 
 ```bash
 node scripts/virtualStudy.ts                                    # run the study again (about a minute)
@@ -503,11 +503,11 @@ src/
 │   ├── vehicleIndex.ts          # Browser index format (versioned) & lookup of the CSV car
 │   ├── vehicleSpecs.ts          # Vehicle precedence, running mass (curb + payload) & geometry estimator
 │   ├── parser.ts                # LABSIS v2.2 CSV parser: rejected rows, IMU checks, speed estimate
-│   ├── calibration.ts           # Single LABSIS -> ISO 8855 / SI boundary (anti-ramp tare & grade)
-│   ├── kamm.ts                  # Kamm v2.2 friction circle & tire size parser
+│   ├── calibration.ts           # Single LABSIS -> ISO 8855 / SI boundary (anti-ramp tare & slope)
+│   ├── kamm.ts                  # Kamm v2.2 friction circle & tyre size parser
 │   ├── loadTransfer.ts          # 4-wheel Fz/Fx/Fy, yawMoment & Block C low-speed steering
-│   ├── scoring.ts               # 7-category incidents, ISO slip, 5 Driving Skill Pillars & grades
-│   ├── scoreUncertainty.ts      # Margin of error of the grade: repeated evaluation with plausible errors
+│   ├── scoring.ts               # 7-category incidents, ISO slip, 5 Driving Skill Pillars & score
+│   ├── scoreUncertainty.ts      # Margin of error of the score: repeated evaluation with plausible errors
 │   ├── pipeline.ts              # End-to-end headless orchestrator (runTelemetryPipeline)
 │   ├── dataQuality.ts           # Report and conclusion on how far a trip can be trusted
 │   ├── kinematics.ts            # WGS84 <-> ENU projection, complementary yaw, tunnel loop-closure & trip distance
@@ -524,7 +524,7 @@ src/
 │   └── telemetry.worker.ts      # Lazy 25k catalog search (< 5 ms) & zero-copy CSV processing
 ├── state/
 │   ├── appStore.ts              # Lightweight typed pub/sub store for cold UI/session state
-│   ├── scoreMargin.ts           # Keeps the margin of error with the grade it belongs to
+│   ├── scoreMargin.ts           # Keeps the margin of error with the score it belongs to
 │   ├── slopeChecker.ts          # Keeps the shown slope checked while trips and network change
 │   ├── tripRequests.ts          # Which trip and ghost are shown, which file is pending and which answer counts
 │   ├── sessionStorage.ts        # Trips saved in the browser: IndexedDB, compression, format checks
@@ -558,11 +558,11 @@ src/
 │   ├── savedTripLabels.ts       # A saved trip in words
 │   ├── sessionsPanel.ts         # Saved trips section of the side panel
 │   ├── dataQualityPanel.ts      # Data-quality section: conclusion, reasons & details
-│   ├── qualityHighlight.ts      # Stretches with estimated or missing data on the map
+│   ├── qualityHighlight.ts      # Sections with estimated or missing data on the map
 │   ├── reportView.ts            # Report preview with privacy options, print & file
 │   ├── reportHtml.ts            # The report as one HTML file with SVG drawings
 │   ├── vehicleSources.ts        # Where each vehicle value came from, for the side panel
-│   ├── gradeLabel.ts            # Grade with its version and margin of error, or the reason why there is none
+│   ├── gradeLabel.ts            # Score with its version and margin of error, or the reason why there is none
 │   ├── calibrationLabel.ts      # Calibration method behind the values on screen
 │   ├── payloadField.ts          # Payload input: ignores an empty field while typing
 │   ├── debouncedEdit.ts         # Applies only the last of several quick changes
@@ -608,5 +608,5 @@ All modules downstream of `src/core/calibration.ts` operate strictly in SI (`m`,
 - [x] **Phase 8.3:** Trips saved in the browser.
 - [x] **Phase 8.4:** Trip report to print or share, with the start and end hidden.
 - [x] **Phase 8.7:** Simulated speed limit of the car along the recorded route.
-- [x] **Phase 8.8:** Margin of error of the grade.
+- [x] **Phase 8.8:** Margin of error of the score.
 - [x] **Phase 4.5:** Real 3D car models (`.glb`) by car and body style, with the simple car as fallback.

@@ -159,7 +159,7 @@ describe('the simulated car as the ghost', () => {
     expect(store.getState().simulationPlaying).toBe(true);
     ghost.update(DRIVE.track.t[20]!, 0.02);
     expect(car.updateFrame).toHaveBeenCalled();
-    expect(ghost.overlayLine()).toMatch(/^Simulação .* à frente$/);
+    expect(ghost.overlayLine()).toMatch(/^Simulation .* ahead$/);
 
     show(0.25, false);
     const before = panel.setComparison.mock.calls.length;
@@ -180,7 +180,7 @@ describe('the simulated car as the ghost', () => {
     ghost.openFile('csv', 'b.csv');
     limit.setPlaying(true);
     expect(store.getState().simulationPlaying).toBe(false);
-    expect(state().message).toContain('Remove primeiro');
+    expect(state().message).toContain('Remove the ghost trip first');
     answerGhost();
     limit.setPlaying(true);
     expect(store.getState()).toMatchObject({ simulationPlaying: false, ghostCar: { trip: { fileName: 'b.csv' } } });
@@ -312,37 +312,37 @@ describe('what the user reads', () => {
   });
 
   it('calls it a safety margin, and says what it ignores', () => {
-    expect(SAFETY_NOTE).toMatch(/margem de segurança, nunca uma velocidade recomendada/);
-    for (const word of ['trânsito', 'legais', 'visibilidade', 'largura']) expect(SAFETY_NOTE).toContain(word);
+    expect(SAFETY_NOTE).toMatch(/safety margin, never a recommended speed/);
+    for (const word of ['traffic', 'legal', 'visibility', 'width']) expect(SAFETY_NOTE).toContain(word);
   });
 
   it('sums up the result, also when the road cannot be held or nothing is known', () => {
-    expect(describeLimit(result, 'physical')).toMatch(/^Limite conhecido em 100% do percurso\. Ficaste sempre abaixo dele\. Em movimento: .* no limite\.$/);
+    expect(describeLimit(result, 'physical')).toMatch(/^Limit known on 100% of the route\. You always stayed below it\. Moving: .* at the limit\.$/);
     const { road, levels } = result;
     const stuck = { ...result, levels: { ...levels, mode: { ...levels.mode, exceededM: 0.01, impassableM: 12 } } };
-    expect(describeLimit(stuck, 'mode')).toMatch(/menos de 0,1%.*12 m.*limites do modo.*não há tempo total/);
+    expect(describeLimit(stuck, 'mode')).toMatch(/less than 0\.1%.*12 m.*mode limits.*no total time/);
     // Only the physical limit says what the car could not do
-    expect(describeLimit(stuck, 'mode')).not.toContain('o carro não conseguiria');
+    expect(describeLimit(stuck, 'mode')).not.toContain('the car could not');
     const stuckOnIce = { ...result, levels: { ...levels, physical: { ...levels.physical, impassableM: 12 } } };
-    expect(describeLimit(stuckOnIce, 'physical')).toContain('o carro não conseguiria subir ou travar');
-    expect(describeLimit({ ...result, road: { ...road, knownM: 0 } }, 'mode')).toContain('Não há nenhum troço');
+    expect(describeLimit(stuckOnIce, 'physical')).toContain('the car could not climb or brake');
+    expect(describeLimit({ ...result, road: { ...road, knownM: 0 } }, 'mode')).toContain('There is no section');
   });
 
   it('marks a corner with a stop, and names estimates', () => {
     const [first] = result.corners;
-    expect(describeCorner({ ...first!, isPartial: true }, 'physical')[0]).toBe('1 ↰ esquerda *');
+    expect(describeCorner({ ...first!, isPartial: true }, 'physical')[0]).toBe('1 ↰ left *');
     expect(describeCorner(first!, 'mode')).toHaveLength(5);
     const held = { ...first!, isPartial: false, isHeldBack: { physical: false, mode: true } };
     expect(describeCorner(held, 'mode')[0]).toContain('*');
     expect(describeCorner(held, 'physical')[0]).not.toContain('*');
     // A corner that is partly unknown may still set its own speed
-    expect(CORNER_NOTE).toContain('Pode ser isso, e não a curva');
-    expect(result.estimates.map(describeEstimate).every((text) => text.includes('estimado'))).toBe(true);
+    expect(CORNER_NOTE).toContain('That, and not the corner, may be');
+    expect(result.estimates.map(describeEstimate).every((text) => text.includes('estimated'))).toBe(true);
   });
 
   it('names the simulation in the comparison', () => {
-    expect(describeTimeDifference(2.31, 'Simulação')).toBe('Simulação 2,3 s à frente');
-    expect(describeSpeedDifference(-5 / 3.6, 'Simulação')).toBe('Simulação 5 km/h mais rápida neste ponto');
+    expect(describeTimeDifference(2.31, 'Simulation')).toBe('Simulation 2.3 s ahead');
+    expect(describeSpeedDifference(-5 / 3.6, 'Simulation')).toBe('Simulation 5 km/h faster at this point');
   });
 
   it('finds the row at a distance', () => {

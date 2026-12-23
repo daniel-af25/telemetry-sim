@@ -1,6 +1,6 @@
 /**
- * Top bar with the map tools, collapsible left panel (session summary, then the tabs Viagem, Análise
- * and Carro), and bottom 60 FPS timeline dock.
+ * Top bar with the map tools, collapsible left panel (session summary, then the tabs Trip, Analysis
+ * and Car), and bottom 60 FPS timeline dock.
  * All dynamic strings use `textContent` or `escapeHtml()` exclusively.
  */
 import type { CalibrationMode } from '../core/calibration.ts';
@@ -37,51 +37,51 @@ import { describeVehicleSources } from './vehicleSources.ts';
 
 const PLAYBACK_RATES: readonly PlaybackRate[] = [0.25, 0.5, 1, 2, 4];
 const GRIP_PRESETS: ReadonlyArray<{ label: string; value: number }> = [
-  { label: 'Seco 0.95', value: 0.95 },
-  { label: 'Chuva 0.55', value: 0.55 },
-  { label: 'Gelo 0.25', value: 0.25 },
+  { label: 'Dry 0.95', value: 0.95 },
+  { label: 'Wet 0.55', value: 0.55 },
+  { label: 'Ice 0.25', value: 0.25 },
 ];
 const CALIBRATION_OPTIONS: ReadonlyArray<{ value: CalibrationMode; label: string }> = [
   { value: 'auto', label: 'LABSIS' },
-  { value: 'recalibrate_raw', label: 'Recalibração bruta' },
+  { value: 'recalibrate_raw', label: 'Raw recalibration' },
 ];
 const RIBBON_OPTIONS: ReadonlyArray<{ value: RibbonMetric; label: string }> = [
   { value: 'kammIndex', label: 'Kamm Index' },
-  { value: 'speed', label: 'Velocidade (km/h)' },
+  { value: 'speed', label: 'Speed (km/h)' },
   { value: 'ay', label: 'Lateral |ay| (G)' },
   { value: 'ax', label: 'Longitudinal |ax| (G)' },
-  { value: 'roadGradePct', label: 'Declive (%)' },
-  { value: 'limitUse', label: 'Uso do limite (%)' },
+  { value: 'roadGradePct', label: 'Slope (%)' },
+  { value: 'limitUse', label: 'Limit use (%)' },
 ];
 const CAMERA_OPTIONS: ReadonlyArray<{
   value: CameraMode;
   label: string;
   title: string;
 }> = [
-  { value: 'chase', label: 'Chase', title: 'Atrás do carro' },
-  { value: 'topdown', label: 'Top', title: 'Por cima do carro' },
-  { value: 'free', label: 'Livre', title: 'O mapa só se move contigo' },
+  { value: 'chase', label: 'Chase', title: 'Behind the car' },
+  { value: 'topdown', label: 'Top', title: 'Above the car' },
+  { value: 'free', label: 'Free', title: 'The map moves only when you move it' },
 ];
 const BASEMAP_OPTIONS: ReadonlyArray<{ value: BasemapMode; label: string }> = [
-  { value: 'dark', label: 'Escuro 3D' },
-  { value: 'satellite', label: 'Satélite' },
-  { value: 'liberty', label: 'Vetorial' },
+  { value: 'dark', label: 'Dark 3D' },
+  { value: 'satellite', label: 'Satellite' },
+  { value: 'liberty', label: 'Vector' },
   { value: 'offline', label: 'Offline' },
 ];
 const BASEMAP_PRIVACY_NOTE =
-  'O CSV fica neste dispositivo. Os mapas online mostram aos fornecedores a zona que está a ver; ' +
-  'o mapa Offline não lhes faz pedidos.';
+  'The CSV stays on this device. Online maps show their providers the area you are viewing; ' +
+  'the Offline map sends them no requests.';
 const MAP_STATUS_NOTES: Record<MapStatus, string> = {
   ok: '',
-  slow: 'Mapa online sem resposta',
-  offline: 'Sem mapa online. Escolha um para tentar.',
+  slow: 'Online map not responding',
+  offline: 'No online map. Choose one to try.',
 };
 /** The tabs of the side panel, in order. */
 export type SideTab = 'trip' | 'analysis' | 'car';
 const SIDE_TABS: ReadonlyArray<{ value: SideTab; label: string }> = [
-  { value: 'trip', label: 'Viagem' },
-  { value: 'analysis', label: 'Análise' },
-  { value: 'car', label: 'Carro' },
+  { value: 'trip', label: 'Trip' },
+  { value: 'analysis', label: 'Analysis' },
+  { value: 'car', label: 'Car' },
 ];
 /** What in a tab needs attention, unless it or its section is hidden. */
 const ATTENTION_SELECTOR = '.alert-banner, .quality-badge--insufficient';
@@ -181,14 +181,14 @@ export function createControlsBar(
 
   const brandGroup = el('div', 'top-bar__brand');
   const brandTitle = el('span', 'brand-title', 'TELEMETRY-SIM');
-  const sessionLabel = el('span', 'session-badge', 'Sem sessão carregada');
+  const sessionLabel = el('span', 'session-badge', 'No trip loaded');
   brandGroup.append(brandTitle, sessionLabel);
 
   // Under the bar, which has no room for it on a small screen
   const mapNotice = el('div', 'map-notice status-pill status-pill--offline is-hidden');
   const mapNoticeText = el('span');
   mapNoticeText.setAttribute('role', 'status');
-  const useOfflineBtn = el('button', 'preset-btn', 'Usar Offline');
+  const useOfflineBtn = el('button', 'preset-btn', 'Use Offline');
   useOfflineBtn.type = 'button';
   useOfflineBtn.addEventListener('click', () => {
     setBasemap('offline');
@@ -202,8 +202,8 @@ export function createControlsBar(
   // Ribbon metric selector + gradient legend
   const ribbonWrap = el('div', 'ribbon-tool needs-trip');
   const ribbonSelect = el('select', 'telemetry-select');
-  ribbonSelect.setAttribute('aria-label', 'Métrica do Telemetry Ribbon');
-  ribbonSelect.title = 'O que a cor do percurso mostra';
+  ribbonSelect.setAttribute('aria-label', 'Telemetry Ribbon metric');
+  ribbonSelect.title = 'What the route color shows';
   for (const opt of RIBBON_OPTIONS) {
     const option = document.createElement('option');
     option.value = opt.value;
@@ -222,7 +222,7 @@ export function createControlsBar(
 
   // Basemap selector (Dark 3D | Satellite | Vector | Offline)
   const basemapSelect = el('select', 'telemetry-select');
-  basemapSelect.setAttribute('aria-label', 'Mapa base');
+  basemapSelect.setAttribute('aria-label', 'Basemap');
   basemapSelect.title = BASEMAP_PRIVACY_NOTE;
   for (const { value, label } of BASEMAP_OPTIONS) {
     const option = el('option', undefined, label);
@@ -236,7 +236,7 @@ export function createControlsBar(
   // Camera segmented buttons
   const cameraGroup = el('div', 'segmented-group needs-trip');
   cameraGroup.setAttribute('role', 'group');
-  cameraGroup.setAttribute('aria-label', 'Modo de câmara');
+  cameraGroup.setAttribute('aria-label', 'Camera mode');
   const cameraButtons = new Map<CameraMode, HTMLButtonElement>();
   for (const cam of CAMERA_OPTIONS) {
     const btn = el('button', 'seg-btn', cam.label);
@@ -252,17 +252,17 @@ export function createControlsBar(
   // Quick toggle 3D Force Vectors, Fit-track & 2D/3D toggle
   const forceVectorsQuickBtn = el('button', 'icon-btn needs-trip', 'Fz 3D');
   forceVectorsQuickBtn.type = 'button';
-  forceVectorsQuickBtn.title = 'Mostrar ou ocultar as forças e a aderência nos 4 pneus';
+  forceVectorsQuickBtn.title = 'Show or hide the forces and grip on the 4 tyres';
   forceVectorsQuickBtn.setAttribute('aria-pressed', 'false');
 
-  const fitBtn = el('button', 'icon-btn needs-trip', 'Enquadrar');
+  const fitBtn = el('button', 'icon-btn needs-trip', 'Fit route');
   fitBtn.type = 'button';
-  fitBtn.title = 'Mostrar o percurso inteiro no mapa';
+  fitBtn.title = 'Show the whole route on the map';
   fitBtn.addEventListener('click', () => callbacks.onFitTrack());
 
   const toggle3DBtn = el('button', 'mode-3d-btn', initialState.is3D ? '3D' : '2D');
   toggle3DBtn.type = 'button';
-  toggle3DBtn.title = 'Mudar entre 2D e 3D com relevo';
+  toggle3DBtn.title = 'Switch between 2D and 3D with terrain';
   toggle3DBtn.setAttribute('aria-pressed', String(initialState.is3D));
   if (initialState.is3D) toggle3DBtn.classList.add('is-active');
   toggle3DBtn.addEventListener('click', () => {
@@ -275,16 +275,16 @@ export function createControlsBar(
   labViewBtn.disabled = true;
   labViewBtn.setAttribute('aria-pressed', String(initialState.labViewOpen));
   labViewBtn.title = initialState.is3D
-    ? 'Abrir o laboratório 3D'
-    : 'Abrir o laboratório 2D';
+    ? 'Open the 3D lab'
+    : 'Open the 2D lab';
   labViewBtn.addEventListener('click', () => {
     const next = !labViewBtn.classList.contains('is-active');
     callbacks.onToggleLabView(next);
   });
 
-  const presentBtn = el('button', 'icon-btn needs-trip', 'Apresentar');
+  const presentBtn = el('button', 'icon-btn needs-trip', 'Present');
   presentBtn.type = 'button';
-  presentBtn.title = 'Só o mapa e os valores principais, em grande (A)';
+  presentBtn.title = 'Only the map and the main values, large (A)';
   presentBtn.addEventListener('click', () => callbacks.onPresent());
 
   mapTools.append(
@@ -305,16 +305,16 @@ export function createControlsBar(
   const sideShell = el('div', 'side-shell');
   const collapseBtn = el('button', 'collapse-toggle glass-panel', '◀');
   collapseBtn.type = 'button';
-  collapseBtn.title = 'Recolher / expandir painel lateral';
-  collapseBtn.setAttribute('aria-label', 'Painel lateral');
+  collapseBtn.title = 'Collapse / expand side panel';
+  collapseBtn.setAttribute('aria-label', 'Side panel');
   collapseBtn.setAttribute('aria-expanded', 'true');
 
   const sidePanel = el('aside', 'side-panel glass-panel');
-  sidePanel.setAttribute('aria-label', 'Sessão');
+  sidePanel.setAttribute('aria-label', 'Trip');
 
   const tabList = el('div', 'side-tabs');
   tabList.setAttribute('role', 'tablist');
-  tabList.setAttribute('aria-label', 'Painel lateral');
+  tabList.setAttribute('aria-label', 'Side panel');
   const tabs = SIDE_TABS.map(({ value, label }) => {
     const button = el('button', 'side-tab', label);
     button.type = 'button';
@@ -323,8 +323,8 @@ export function createControlsBar(
     button.setAttribute('aria-controls', `side-tabpanel-${value}`);
     const mark = el('span', 'side-tab__mark is-hidden', '!');
     mark.setAttribute('role', 'img');
-    mark.setAttribute('aria-label', 'com avisos');
-    mark.title = 'Este separador tem avisos';
+    mark.setAttribute('aria-label', 'has warnings');
+    mark.title = 'This tab has warnings';
     button.append(mark);
     const panel = el('div', 'side-tabpanel');
     panel.id = `side-tabpanel-${value}`;
@@ -379,7 +379,7 @@ export function createControlsBar(
 
   // Section A: CSV Upload & Drag-and-Drop
   const uploadSection = el('section', 'panel-section');
-  uploadSection.append(el('h2', 'panel-heading', 'ABRIR VIAGEM'));
+  uploadSection.append(el('h2', 'panel-heading', 'OPEN TRIP'));
 
   const dropZone = el('label', 'drop-zone');
   dropZone.tabIndex = 0;
@@ -390,8 +390,8 @@ export function createControlsBar(
   fileInput.className = 'sr-only';
   fileInput.tabIndex = -1; // The box around it takes the focus
 
-  const dropTitle = el('span', 'drop-zone__title', 'Arrastar CSV ou clicar para escolher');
-  const dropHint = el('span', 'drop-zone__hint', 'Apenas CSV LABSIS v2.2 a 5 Hz');
+  const dropTitle = el('span', 'drop-zone__title', 'Drop a CSV or click to choose');
+  const dropHint = el('span', 'drop-zone__hint', 'Only LABSIS v2.2 CSV at 5 Hz');
   const fileBadge = el('span', 'drop-zone__file is-hidden');
   dropZone.append(fileInput, dropTitle, dropHint, fileBadge);
   // In the top layer: a rejected file must be visible whatever is open or closed
@@ -399,7 +399,7 @@ export function createControlsBar(
   errorNotice.popover = 'manual';
   const errorBanner = el('div', 'alert-banner alert-banner--error');
   errorBanner.setAttribute('role', 'alert');
-  const errorClose = el('button', 'preset-btn', 'Fechar');
+  const errorClose = el('button', 'preset-btn', 'Close');
   errorClose.type = 'button';
   errorClose.addEventListener('click', () => errorNotice.hidePopover());
   errorNotice.append(errorBanner, errorClose);
@@ -439,17 +439,17 @@ export function createControlsBar(
   // Section B: Vehicle Autocomplete (25k catalog)
   const vehicleSection = el('section', 'panel-section');
   const vehicleHeader = el('div', 'section-row');
-  vehicleHeader.append(el('h2', 'panel-heading', 'CARRO'));
-  const catalogBadge = el('span', 'micro-badge tabular-nums', 'A carregar...');
+  vehicleHeader.append(el('h2', 'panel-heading', 'CAR'));
+  const catalogBadge = el('span', 'micro-badge tabular-nums', 'Loading...');
   vehicleHeader.append(catalogBadge);
 
   const searchWrap = el('div', 'autocomplete-wrap');
   const searchInput = document.createElement('input');
   searchInput.type = 'search';
   searchInput.className = 'telemetry-input';
-  searchInput.placeholder = 'Pesquisar marca, modelo, HP...';
+  searchInput.placeholder = 'Search make, model, HP...';
   searchInput.autocomplete = 'off';
-  searchInput.setAttribute('aria-label', 'Pesquisar veículo no catálogo');
+  searchInput.setAttribute('aria-label', 'Search the car catalog');
   searchInput.setAttribute('role', 'combobox');
   searchInput.setAttribute('aria-autocomplete', 'list');
   searchInput.setAttribute('aria-controls', VEHICLE_LIST_ID);
@@ -457,15 +457,15 @@ export function createControlsBar(
 
   const clearVehicleBtn = el('button', 'clear-btn is-hidden', '×');
   clearVehicleBtn.type = 'button';
-  clearVehicleBtn.title = 'Voltar ao carro do CSV';
-  clearVehicleBtn.setAttribute('aria-label', 'Usar o veículo do CSV');
+  clearVehicleBtn.title = 'Back to the car of the CSV';
+  clearVehicleBtn.setAttribute('aria-label', 'Use the car of the CSV');
 
   const dropdown = el('ul', 'autocomplete-list is-hidden');
   dropdown.id = VEHICLE_LIST_ID;
   dropdown.setAttribute('role', 'listbox');
-  dropdown.setAttribute('aria-label', 'Veículos encontrados');
+  dropdown.setAttribute('aria-label', 'Cars found');
 
-  const searchMeta = el('div', 'field-hint', 'Opcional: substitui o carro do CSV');
+  const searchMeta = el('div', 'field-hint', 'Optional: replaces the car of the CSV');
   searchMeta.setAttribute('role', 'status');
 
   // Defaults and ignored values of the car on screen. The data-quality section lists every source
@@ -510,7 +510,7 @@ export function createControlsBar(
 
   function searchVehicles(query: string): void {
     listWanted = true;
-    if (!catalogReady) searchMeta.textContent = 'À espera do catálogo para pesquisar...';
+    if (!catalogReady) searchMeta.textContent = 'Waiting for the catalog to search...';
     callbacks.onSearchVehicles(query);
   }
 
@@ -548,24 +548,24 @@ export function createControlsBar(
     clearVehicleBtn.classList.add('is-hidden');
     closeList();
     searchInput.focus(); // The focused button is gone
-    searchMeta.textContent = 'Veículo automático a partir do CSV';
+    searchMeta.textContent = 'Car taken automatically from the CSV';
     callbacks.onSelectVehicle(null);
   });
 
   // Section C: the same drive judged with other limits
   const physicsSection = el('section', 'panel-section');
   physicsSection.append(
-    el('h2', 'panel-heading', 'OUTROS LIMITES'),
-    el('div', 'field-hint', 'A mesma condução, avaliada com outros limites. Nada é simulado.'),
+    el('h2', 'panel-heading', 'OTHER LIMITS'),
+    el('div', 'field-hint', 'The same drive, graded with other limits. Nothing is simulated.'),
   );
 
   // TripMode toggle
   const modeRow = el('div', 'control-block');
-  modeRow.append(el('span', 'control-label', 'Modo de condução'));
+  modeRow.append(el('span', 'control-label', 'Driving mode'));
   const tripModeGroup = el('div', 'segmented-group segmented-group--full');
-  const roadBtn = el('button', 'seg-btn', 'Estrada (Road)');
+  const roadBtn = el('button', 'seg-btn', 'Road');
   roadBtn.type = 'button';
-  const compBtn = el('button', 'seg-btn', 'Competição');
+  const compBtn = el('button', 'seg-btn', 'Competition');
   compBtn.type = 'button';
   if (initialState.tripMode === 'road') roadBtn.classList.add('is-active');
   else compBtn.classList.add('is-active');
@@ -578,7 +578,7 @@ export function createControlsBar(
   // SurfaceGrip slider + presets
   const gripBlock = el('div', 'control-block');
   const gripHeader = el('div', 'section-row');
-  gripHeader.append(el('span', 'control-label', 'Aderência do piso (μ)'));
+  gripHeader.append(el('span', 'control-label', 'Road grip (μ)'));
   const gripValLabel = el('span', 'control-value tabular-nums', initialState.surfaceGrip.toFixed(2));
   gripHeader.append(gripValLabel);
 
@@ -589,7 +589,7 @@ export function createControlsBar(
   gripSlider.max = '1.10';
   gripSlider.step = '0.01';
   gripSlider.value = initialState.surfaceGrip.toFixed(2);
-  gripSlider.setAttribute('aria-label', 'Aderência do piso');
+  gripSlider.setAttribute('aria-label', 'Road grip');
 
   const gripEdit = createDebouncedEdit<number>(150, (grip) => callbacks.onSurfaceGripChange(grip));
 
@@ -627,10 +627,10 @@ export function createControlsBar(
 
   // PayloadKg numeric input
   const loadSection = el('section', 'panel-section');
-  loadSection.append(el('h2', 'panel-heading', 'CARGA'));
+  loadSection.append(el('h2', 'panel-heading', 'PAYLOAD'));
   const payloadBlock = el('div', 'control-block');
   const payloadRow = el('div', 'section-row');
-  payloadRow.append(el('label', 'control-label', 'Passageiros e carga (kg)'));
+  payloadRow.append(el('label', 'control-label', 'Passengers and cargo (kg)'));
   const payloadInput = document.createElement('input');
   payloadInput.type = 'number';
   payloadInput.className = 'telemetry-input telemetry-input--compact tabular-nums';
@@ -638,7 +638,7 @@ export function createControlsBar(
   payloadInput.max = String(MAX_PAYLOAD_KG);
   payloadInput.step = '5';
   payloadInput.value = '75';
-  payloadInput.setAttribute('aria-label', 'Carga útil em quilogramas');
+  payloadInput.setAttribute('aria-label', 'Payload in kilograms');
   payloadRow.append(payloadInput);
   payloadBlock.append(payloadRow);
   loadSection.append(payloadBlock);
@@ -649,11 +649,11 @@ export function createControlsBar(
 
   // Section C0: 3D Visualization (1x..6x suspension exaggeration + Fz/grip 3D vectors)
   const visual3DSection = el('section', 'panel-section');
-  visual3DSection.append(el('h2', 'panel-heading', 'VISTA 3D'));
+  visual3DSection.append(el('h2', 'panel-heading', '3D VIEW'));
 
   const exagBlock = el('div', 'control-block');
   const exagHeader = el('div', 'section-row');
-  exagHeader.append(el('span', 'control-label', 'Exagero Suspensão (Roll/Pitch)'));
+  exagHeader.append(el('span', 'control-label', 'Suspension exaggeration (Roll/Pitch)'));
   const exagValLabel = el(
     'span',
     'control-value tabular-nums',
@@ -668,7 +668,7 @@ export function createControlsBar(
   exagSlider.max = '6.0';
   exagSlider.step = '0.5';
   exagSlider.value = initialState.exaggerate.toFixed(1);
-  exagSlider.setAttribute('aria-label', 'Exagero da suspensão 3D');
+  exagSlider.setAttribute('aria-label', '3D suspension exaggeration');
   exagSlider.addEventListener('input', () => {
     const val = Number(exagSlider.value);
     exagValLabel.textContent = `${val.toFixed(1)}×`;
@@ -677,28 +677,28 @@ export function createControlsBar(
   exagBlock.append(exagHeader, exagSlider);
 
   const vectorsRow = el('div', 'section-row');
-  vectorsRow.append(el('span', 'control-label', 'Vetores Fz & Aderência 3D'));
+  vectorsRow.append(el('span', 'control-label', '3D Fz & grip vectors'));
   const forceVectorsBtn = el('button', 'preset-btn', 'OFF');
-  forceVectorsBtn.setAttribute('aria-label', 'Vetores Fz e aderência 3D');
+  forceVectorsBtn.setAttribute('aria-label', '3D Fz and grip vectors');
   forceVectorsBtn.type = 'button';
   forceVectorsBtn.style.minWidth = '64px';
   forceVectorsBtn.setAttribute('aria-pressed', 'false');
 
   // Floating 3D Force Vectors mini-legend (hidden by default, synced with toggle)
   const forceVectorsLegend = el('aside', 'force-vectors-legend glass-panel is-hidden');
-  forceVectorsLegend.setAttribute('aria-label', 'Legenda dos vetores físicos 3D');
-  forceVectorsLegend.append(el('div', 'force-vectors-legend__title', 'VETORES 3D (ISO 8855)'));
+  forceVectorsLegend.setAttribute('aria-label', 'Legend of the 3D physics vectors');
+  forceVectorsLegend.append(el('div', 'force-vectors-legend__title', '3D VECTORS (ISO 8855)'));
 
   const forceLegendList = el('ul', 'force-vectors-legend__list');
   const forceLegendItems: ReadonlyArray<{ swatch: string; label: string; isGradient?: boolean }> = [
-    { swatch: '#38bdf8', label: 'Fz vertical · Carga/roda' },
-    { swatch: '#10b981', label: '+ax · Aceleração' },
-    { swatch: '#f43f5e', label: '-ax · Travagem' },
-    { swatch: '#f59e0b', label: '±ay · Lateral (curva)' },
-    { swatch: '#fb923c', label: 'Resultante · Kamm' },
+    { swatch: '#38bdf8', label: 'Vertical Fz · Wheel load' },
+    { swatch: '#10b981', label: '+ax · Acceleration' },
+    { swatch: '#f43f5e', label: '-ax · Braking' },
+    { swatch: '#f59e0b', label: '±ay · Lateral (corner)' },
+    { swatch: '#fb923c', label: 'Resultant · Kamm' },
     {
       swatch: `linear-gradient(90deg, ${RDYLGN_R_PALETTE.join(', ')})`,
-      label: 'Discos · Aderência usada (est.)',
+      label: 'Discs · Grip used (est.)',
       isGradient: true,
     },
   ];
@@ -741,22 +741,22 @@ export function createControlsBar(
 
   // Section D: Session Diagnostics & Alerts
   const summarySection = el('section', 'side-summary');
-  summarySection.setAttribute('aria-label', 'Resumo da sessão');
+  summarySection.setAttribute('aria-label', 'Trip summary');
   const summaryGrid = el('div', 'summary-grid');
   const statScore = createSummaryCard('Score', '—');
   statScore.root.classList.add('summary-card--score');
   const statScoreVersion = el('span', 'summary-card__note is-hidden');
   statScore.root.append(statScoreVersion);
-  const statLimits = createSummaryCard('Limites Kamm: acelerar / travar / curva', '—');
+  const statLimits = createSummaryCard('Kamm limits: accelerate / brake / corner', '—');
   statLimits.root.classList.add('summary-card--wide');
-  const statDist = createSummaryCard('Distância', '—');
-  const statIncidents = createSummaryCard('Incidentes', '—');
+  const statDist = createSummaryCard('Distance', '—');
+  const statIncidents = createSummaryCard('Incidents', '—');
   summaryGrid.append(statScore.root, statDist.root, statIncidents.root, statLimits.root);
 
   // The margin of the grade, on demand
   const marginDetails = el('details', 'quality-details is-hidden');
   const marginText = el('div', 'field-hint');
-  marginDetails.append(el('summary', undefined, 'Margem de erro da nota'), marginText);
+  marginDetails.append(el('summary', undefined, 'Score margin of error'), marginText);
 
   const warningBanner = el('div', 'alert-banner alert-banner--warn is-hidden');
   const slopeWarning = el('div', 'alert-banner alert-banner--warn is-hidden');
@@ -766,7 +766,7 @@ export function createControlsBar(
   const calibrationBlock = el('div', 'control-block');
   const calibrationGroup = el('div', 'segmented-group segmented-group--full');
   calibrationGroup.setAttribute('role', 'group');
-  calibrationGroup.setAttribute('aria-label', 'Método de calibração');
+  calibrationGroup.setAttribute('aria-label', 'Calibration method');
   const calibrationButtons = new Map<CalibrationMode, HTMLButtonElement>();
   for (const option of CALIBRATION_OPTIONS) {
     const btn = el('button', 'seg-btn', option.label);
@@ -780,13 +780,13 @@ export function createControlsBar(
     el(
       'div',
       'field-hint',
-      'A recalibração bruta volta a calcular a inclinação do sensor a partir dos valores originais, ' +
-        'sem usar a compensação do LABSIS.',
+      'Raw recalibration works out the tilt of the sensor again from the original values, ' +
+        'without using the LABSIS compensation.',
     ),
   );
 
   calibrationSection.append(
-    el('h2', 'panel-heading', 'CALIBRAÇÃO'),
+    el('h2', 'panel-heading', 'CALIBRATION'),
     warningBanner,
     calibrationBlock,
   );
@@ -812,8 +812,8 @@ export function createControlsBar(
 
   const playBtn = el('button', 'play-btn', '▶');
   playBtn.type = 'button';
-  playBtn.title = 'Reproduzir / Pausar (Espaço)';
-  playBtn.setAttribute('aria-label', 'Reproduzir ou pausar');
+  playBtn.title = 'Play / Pause (Space)';
+  playBtn.setAttribute('aria-label', 'Play or pause');
   playBtn.disabled = true;
   playBtn.addEventListener('click', () => callbacks.onTogglePlay());
 
@@ -830,7 +830,7 @@ export function createControlsBar(
   scrubber.step = '0.01';
   scrubber.value = '0';
   scrubber.disabled = true;
-  scrubber.setAttribute('aria-label', 'Linha temporal da viagem');
+  scrubber.setAttribute('aria-label', 'Trip timeline');
 
   scrubber.addEventListener('pointerdown', () => {
     isScrubbing = true;
@@ -859,7 +859,7 @@ export function createControlsBar(
 
   const rateGroup = el('div', 'segmented-group');
   rateGroup.setAttribute('role', 'group');
-  rateGroup.setAttribute('aria-label', 'Velocidade de reprodução');
+  rateGroup.setAttribute('aria-label', 'Playback speed');
   const rateButtons = new Map<PlaybackRate, HTMLButtonElement>();
   for (const r of PLAYBACK_RATES) {
     const rBtn = el('button', 'seg-btn tabular-nums', `${r}×`);
@@ -873,9 +873,9 @@ export function createControlsBar(
   const recordBtn = el('button', 'rec-btn');
   recordBtn.type = 'button';
   recordBtn.disabled = true;
-  recordBtn.title = 'Gravar um vídeo do mapa e guardá-lo (WebM)';
+  recordBtn.title = 'Record a video of the map and save it (WebM)';
   const recordDot = el('span', 'rec-btn__dot');
-  const recordLabel = el('span', 'rec-btn__label tabular-nums', 'Gravar vídeo');
+  const recordLabel = el('span', 'rec-btn__label tabular-nums', 'Record video');
   recordBtn.append(recordDot, recordLabel);
   recordBtn.addEventListener('click', () => callbacks.onToggleRecord());
 
@@ -888,24 +888,24 @@ export function createControlsBar(
   const progressBarTrack = el('div', 'progress-pill__track');
   const progressBarFill = el('div', 'progress-pill__fill');
   progressBarTrack.append(progressBarFill);
-  const progressText = el('span', 'progress-pill__text', 'A processar...');
+  const progressText = el('span', 'progress-pill__text', 'Processing...');
   progressOverlay.append(progressText, progressBarTrack);
 
   const emptyState = el('div', 'empty-state glass-panel');
-  const emptyTitle = el('h1', 'empty-state__title', 'Abrir uma viagem');
+  const emptyTitle = el('h1', 'empty-state__title', 'Open a trip');
   const emptyDesc = el(
     'p',
     'empty-state__desc',
-    'Arrasta um ficheiro CSV do LABSIS para aqui ou escolhe-o. O percurso aparece no mapa, com a nota e os incidentes da condução.',
+    'Drop a LABSIS CSV file here or choose it. The route appears on the map, with the score and the incidents of the drive.',
   );
-  const emptyAction = el('button', 'primary-btn', 'Escolher ficheiro CSV');
+  const emptyAction = el('button', 'primary-btn', 'Choose CSV file');
   emptyAction.type = 'button';
   emptyAction.addEventListener('click', () => fileInput.click());
   const emptyPrivacy = el('p', 'field-hint', BASEMAP_PRIVACY_NOTE);
   emptyState.append(emptyTitle, emptyDesc, emptyAction, emptyPrivacy);
 
   const dragOverlay = el('div', 'drag-overlay is-hidden');
-  dragOverlay.append(el('div', 'drag-overlay__card', 'Largar o ficheiro CSV para o abrir'));
+  dragOverlay.append(el('div', 'drag-overlay__card', 'Drop the CSV file to open it'));
 
   // Global window drag-and-drop
   let dragCounter = 0;
@@ -983,7 +983,7 @@ export function createControlsBar(
       ribbonMetric === 'roadGradePct'
         ? description
         : ribbonMetric === 'limitUse'
-          ? 'Velocidade gravada em % da velocidade limite. Verde: muita margem. Vermelho: no limite ou acima. Cinzento: limite desconhecido.'
+          ? 'Recorded speed as % of the limit speed. Green: large margin. Red: at the limit or above. Gray: limit unknown.'
           : '';
     slopeWarning.textContent = untrusted ? description : '';
     slopeWarning.classList.toggle('is-hidden', !untrusted);
@@ -997,7 +997,7 @@ export function createControlsBar(
       const intervals = scoreUncertainty.result.pillars.map(
         (interval, k) => `${PILLAR_LABELS[k] ?? ''} ${formatInterval(interval)}`,
       );
-      if (pillars.length > 0) lines.splice(1, 0, `Pilares: ${intervals.join(', ')}.`);
+      if (pillars.length > 0) lines.splice(1, 0, `Pillars: ${intervals.join(', ')}.`);
     }
     marginText.replaceChildren(...lines.map((line) => el('p', undefined, line)));
     marginDetails.classList.toggle('is-hidden', lines.length === 0);
@@ -1020,7 +1020,7 @@ export function createControlsBar(
       );
       sessionLabel.textContent = parts.join(' • ');
     } else {
-      sessionLabel.textContent = 'Sem sessão carregada';
+      sessionLabel.textContent = 'No trip loaded';
     }
 
     // Mode buttons & ribbon
@@ -1036,8 +1036,8 @@ export function createControlsBar(
     labViewBtn.classList.toggle('is-active', state.labViewOpen);
     labViewBtn.setAttribute('aria-pressed', String(state.labViewOpen));
     labViewBtn.title = state.is3D
-      ? 'Abrir ou fechar o laboratório 3D'
-      : 'Abrir ou fechar o laboratório 2D';
+      ? 'Open or close the 3D lab'
+      : 'Open or close the 2D lab';
 
     exagSlider.value = state.exaggerate.toFixed(1);
     exagValLabel.textContent = `${state.exaggerate.toFixed(1)}×`;
@@ -1087,7 +1087,7 @@ export function createControlsBar(
 
     // Alerts (sanitized via textContent / escapeHtml)
     if (state.calibrationWarning) {
-      warningBanner.textContent = `Calibração: ${state.calibrationWarning}`;
+      warningBanner.textContent = `Calibration: ${state.calibrationWarning}`;
       warningBanner.classList.remove('is-hidden');
     } else {
       warningBanner.textContent = '';
@@ -1101,7 +1101,7 @@ export function createControlsBar(
 
     if (state.errorMessage !== shownError) {
       shownError = state.errorMessage;
-      errorBanner.textContent = shownError ? `Erro: ${shownError}` : '';
+      errorBanner.textContent = shownError ? `Error: ${shownError}` : '';
       if (shownError) errorNotice.showPopover();
       else errorNotice.hidePopover();
     }
@@ -1114,12 +1114,12 @@ export function createControlsBar(
     // A search that waited for the catalog can end after the user has moved on
     const isSearching = listWanted && document.activeElement === searchInput;
     if (results.length === 0) {
-      const emptyItem = el('li', 'autocomplete-empty', 'Nenhum veículo encontrado');
+      const emptyItem = el('li', 'autocomplete-empty', 'No car found');
       emptyItem.setAttribute('role', 'option');
       emptyItem.setAttribute('aria-disabled', 'true');
       dropdown.append(emptyItem);
       setListOpen(isSearching);
-      searchMeta.textContent = `0 resultados (${elapsedMs.toFixed(1)} ms)`;
+      searchMeta.textContent = `0 results (${elapsedMs.toFixed(1)} ms)`;
       return;
     }
 
@@ -1136,11 +1136,11 @@ export function createControlsBar(
       const metaParts: string[] = [];
       if (v.years) metaParts.push(v.years);
       if (v.powerHp !== undefined) {
-        metaParts.push(isPlausiblePowerHp(v.powerHp) ? `${v.powerHp} HP` : 'potência inválida');
+        metaParts.push(isPlausiblePowerHp(v.powerHp) ? `${v.powerHp} HP` : 'invalid power');
       }
       if (v.curbMassKg !== undefined) {
         metaParts.push(
-          isPlausibleCurbMassKg(v.curbMassKg) ? `${v.curbMassKg} kg` : 'massa inválida',
+          isPlausibleCurbMassKg(v.curbMassKg) ? `${v.curbMassKg} kg` : 'invalid mass',
         );
       }
       if (v.drivetrain) metaParts.push(v.drivetrain);
@@ -1151,7 +1151,7 @@ export function createControlsBar(
         searchInput.value = name;
         clearVehicleBtn.classList.remove('is-hidden');
         closeList();
-        searchMeta.textContent = `Selecionado: #${v.id} (${metaParts.join(' • ')})`;
+        searchMeta.textContent = `Selected: #${v.id} (${metaParts.join(' • ')})`;
         callbacks.onSelectVehicle(v);
       };
       item.addEventListener('click', choose);
@@ -1160,7 +1160,7 @@ export function createControlsBar(
     }
 
     setListOpen(isSearching);
-    searchMeta.textContent = `${results.length} resultados em ${elapsedMs.toFixed(1)} ms`;
+    searchMeta.textContent = `${results.length} ${results.length === 1 ? 'result' : 'results'} in ${elapsedMs.toFixed(1)} ms`;
   }
 
   function setSearchError(message: string): void {
@@ -1229,9 +1229,9 @@ export function createControlsBar(
       const mins = Math.floor(Math.max(0, elapsedSec) / 60);
       const secs = Math.floor(Math.max(0, elapsedSec) % 60);
       const recTime = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
-      recordLabel.textContent = `Parar (REC ${recTime})`;
+      recordLabel.textContent = `Stop (REC ${recTime})`;
     } else {
-      recordLabel.textContent = 'Gravar vídeo';
+      recordLabel.textContent = 'Record video';
     }
   }
 
@@ -1248,13 +1248,13 @@ export function createControlsBar(
 
   function setSelectedVehicleLabel(label: string | null): void {
     if (label) {
-      searchMeta.textContent = 'Carro da viagem guardada';
+      searchMeta.textContent = 'Car of the saved trip';
       searchInput.value = label;
       clearVehicleBtn.classList.remove('is-hidden');
     } else {
       searchInput.value = '';
       clearVehicleBtn.classList.add('is-hidden');
-      searchMeta.textContent = 'Veículo automático a partir do CSV';
+      searchMeta.textContent = 'Car taken automatically from the CSV';
     }
   }
 
@@ -1264,12 +1264,12 @@ export function createControlsBar(
 
   function setCatalogLoadedCount(count: number): void {
     catalogReady = true;
-    catalogBadge.textContent = `${count.toLocaleString('pt-PT')} veículos`;
+    catalogBadge.textContent = `${count.toLocaleString('en-GB')} cars`;
   }
 
   function setCatalogError(message: string): void {
     catalogFailed = true;
-    catalogBadge.textContent = 'Indisponível';
+    catalogBadge.textContent = 'Unavailable';
     searchInput.disabled = true;
     searchMeta.textContent = message;
   }

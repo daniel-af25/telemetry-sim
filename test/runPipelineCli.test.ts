@@ -24,7 +24,7 @@ describe('runPipeline CLI', () => {
         encoding: 'utf-8',
       });
 
-      expect(run.stderr).toMatch(/a_refused\.csv[\s\S]*separado por ";"/);
+      expect(run.stderr).toMatch(/a_refused\.csv[\s\S]*separated by ";"/);
       expect(run.stdout).toContain('=== b_valid.csv ===');
       expect(run.status).toBe(1);
     } finally {

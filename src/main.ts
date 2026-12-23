@@ -228,7 +228,7 @@ function processTrip(errorMessage: string | null = null): void {
 
   store.setState({
     isLoading: true,
-    loadingMessage: 'A processar CSV...',
+    loadingMessage: 'Processing CSV...',
     errorMessage,
   });
 
@@ -797,7 +797,7 @@ function applyPrimaryTrack(
   hudCanvas.setSlope(track, slope);
 
   labOverlay.setSessionData({
-    sessionLabel: payload.sessionVehicleMeta?.sessionId ?? 'Sessão',
+    sessionLabel: payload.sessionVehicleMeta?.sessionId ?? 'Trip',
     vehicleSpecs: payload.vehicleSpecs,
     kammLimits: payload.kammLimits,
     track,
@@ -909,7 +909,7 @@ worker.addEventListener('error', (err) => {
   store.setState({
     isLoading: false,
     loadingMessage: null,
-    errorMessage: err.message || 'Erro inesperado no Web Worker de telemetria.',
+    errorMessage: err.message || 'Unexpected error in the telemetry Web Worker.',
   });
 });
 

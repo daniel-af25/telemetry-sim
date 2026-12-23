@@ -35,8 +35,8 @@ const VALID_TRIP_MODES = new Set<TripMode>(['road', 'competition']);
 function resolveCsvTargets(arg?: string): string[] {
   if (!arg) {
     if (!existsSync(DEFAULT_CSV_DIR)) {
-      console.error(`Pasta não encontrada: ${DEFAULT_CSV_DIR}`);
-      console.error('Cria tmp/csv e coloca lá os CSVs, ou passa o caminho: node scripts/runPipeline.ts <ficheiro.csv>');
+      console.error(`Folder not found: ${DEFAULT_CSV_DIR}`);
+      console.error('Create tmp/csv and put the CSV files there, or give a path: node scripts/runPipeline.ts <file.csv>');
       process.exit(1);
     }
 
@@ -46,7 +46,7 @@ function resolveCsvTargets(arg?: string): string[] {
       .map((f) => join(DEFAULT_CSV_DIR, f));
 
     if (files.length === 0) {
-      console.error(`Nenhum ficheiro .csv encontrado em ${DEFAULT_CSV_DIR}`);
+      console.error(`No .csv file found in ${DEFAULT_CSV_DIR}`);
       process.exit(1);
     }
     return files;
@@ -58,7 +58,7 @@ function resolveCsvTargets(arg?: string): string[] {
   const inDefaultDir = join(DEFAULT_CSV_DIR, arg);
   if (existsSync(inDefaultDir)) return [inDefaultDir];
 
-  console.error(`Ficheiro CSV não encontrado: ${arg} (nem em ${DEFAULT_CSV_DIR})`);
+  console.error(`CSV file not found: ${arg} (nor in ${DEFAULT_CSV_DIR})`);
   process.exit(1);
 }
 
@@ -78,7 +78,7 @@ function loadVehicleMatcher(): VehicleMatcher | undefined {
     return createVehicleMatcher(decodeVehicleIndex(JSON.parse(readFileSync(INDEX_URL, 'utf-8'))));
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    console.error(`Catálogo indisponível, sem identificação do carro: ${message}`);
+    console.error(`Catalog unavailable, the car is not identified: ${message}`);
     return undefined;
   }
 }
@@ -143,7 +143,7 @@ for (const csvPath of targets) {
     report(csvPath);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    console.error(`\n=== ${basename(csvPath)} ===\nErro        : ${message}`);
+    console.error(`\n=== ${basename(csvPath)} ===\nError       : ${message}`);
     process.exitCode = 1;
   }
 }

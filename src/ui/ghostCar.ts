@@ -266,10 +266,10 @@ export function createGhostCar(options: GhostCarOptions): GhostCar {
           trip: null,
           visible: true,
           isLoading: false,
-          message: `Fantasma removido. ${message.message}`,
+          message: `Ghost removed. ${message.message}`,
         });
       } else {
-        setState({ isLoading: false, message: `Erro: ${message.message}` });
+        setState({ isLoading: false, message: `Error: ${message.message}` });
         process();
       }
       return true;
@@ -285,12 +285,12 @@ export function createGhostCar(options: GhostCarOptions): GhostCar {
     overlayLine() {
       if (shown && simulatedSpecs) {
         return difference.stretch < 0
-          ? `SIMULAÇÃO: ${NO_KNOWN_LIMIT.toLowerCase()}`
-          : describeTimeDifference(difference.timeSec, 'Simulação');
+          ? `SIMULATION: ${NO_KNOWN_LIMIT.toLowerCase()}`
+          : describeTimeDifference(difference.timeSec, 'Simulation');
       }
       if (!shown || !store.getState().ghostCar.visible) return '';
       return difference.stretch < 0
-        ? `FANTASMA: ${NO_SHARED_ROAD.toLowerCase()}`
+        ? `GHOST: ${NO_SHARED_ROAD.toLowerCase()}`
         : describeTimeDifference(difference.timeSec);
     },
   };

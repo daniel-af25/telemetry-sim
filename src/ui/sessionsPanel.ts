@@ -45,7 +45,7 @@ export function createSessionsPanel(callbacks: SessionsPanelCallbacks): Sessions
   let editing: { id: string; action: 'rename' | 'remove'; name: string } | null = null;
 
   const section = el('section', 'panel-section sessions-section');
-  const heading = el('h2', 'panel-heading', 'VIAGENS GUARDADAS');
+  const heading = el('h2', 'panel-heading', 'SAVED TRIPS');
   const saveBtn = button('', () => callbacks.onSave());
   saveBtn.dataset['focus'] = 'save';
   const message = el('div', 'field-hint');
@@ -84,15 +84,15 @@ export function createSessionsPanel(callbacks: SessionsPanelCallbacks): Sessions
     input.value = name;
     input.maxLength = MAX_NAME_LENGTH;
     input.required = true;
-    input.setAttribute('aria-label', 'Nome da viagem');
+    input.setAttribute('aria-label', 'Trip name');
     input.dataset['focus'] = `name-${id}`;
     input.addEventListener('input', () => {
       if (editing) editing.name = input.value;
     });
-    const submit = el('button', 'preset-btn', 'Guardar nome');
+    const submit = el('button', 'preset-btn', 'Save name');
     submit.type = 'submit';
     submit.dataset['focus'] = `submit-${id}`;
-    const cancel = button('Cancelar', () => edit(null, `rename-${id}`));
+    const cancel = button('Cancel', () => edit(null, `rename-${id}`));
     cancel.dataset['focus'] = `cancel-${id}`;
     const buttons = el('div', 'preset-row');
     buttons.append(submit, cancel);
@@ -109,9 +109,9 @@ export function createSessionsPanel(callbacks: SessionsPanelCallbacks): Sessions
   function removeQuestion(id: string, name: string): HTMLElement {
     const question = el('div', 'sessions-item__form');
     question.setAttribute('role', 'group');
-    question.setAttribute('aria-label', `Apagar ${name}?`);
+    question.setAttribute('aria-label', `Delete ${name}?`);
     const confirm = button(
-      'Apagar',
+      'Delete',
       () => {
         edit(null, `remove-${id}`);
         callbacks.onRemove(id);
@@ -119,11 +119,11 @@ export function createSessionsPanel(callbacks: SessionsPanelCallbacks): Sessions
       'sessions-danger',
     );
     confirm.dataset['focus'] = `confirm-${id}`;
-    const cancel = button('Cancelar', () => edit(null, `remove-${id}`));
+    const cancel = button('Cancel', () => edit(null, `remove-${id}`));
     cancel.dataset['focus'] = `cancel-${id}`;
     const buttons = el('div', 'preset-row');
     buttons.append(confirm, cancel);
-    question.append(el('div', undefined, 'Apagar esta viagem e todos os seus dados?'), buttons);
+    question.append(el('div', undefined, 'Delete this trip and all its data?'), buttons);
     cancelOnEscape(question, `remove-${id}`);
     return question;
   }
@@ -133,7 +133,7 @@ export function createSessionsPanel(callbacks: SessionsPanelCallbacks): Sessions
     const { name, lines } = describeEntry(entry);
     const row = el('li', 'sessions-item');
     const title = el('div', 'sessions-item__name', name);
-    if (view?.shownId === id) title.append(el('span', 'micro-badge', ' · no ecrã'));
+    if (view?.shownId === id) title.append(el('span', 'micro-badge', ' · on screen'));
     row.append(title, ...lines.map((line) => el('div', 'field-hint', line)));
 
     if (editing?.id === id) {
@@ -152,19 +152,19 @@ export function createSessionsPanel(callbacks: SessionsPanelCallbacks): Sessions
       return node;
     };
     if (entry.info) {
-      add('open', 'Abrir', 'Abrir', () => callbacks.onOpen(id, 'main'));
-      const ghost = add('ghost', 'Fantasma', 'Fantasma: abrir', () =>
+      add('open', 'Open', 'Open', () => callbacks.onOpen(id, 'main'));
+      const ghost = add('ghost', 'Ghost', 'Ghost: open', () =>
         callbacks.onOpen(id, 'ghost'),
       );
       ghost.disabled = !view?.hasTrip;
       ghost.title = view?.hasTrip
-        ? 'Comparar com a viagem principal'
-        : 'Abrir primeiro a viagem principal';
-      add('rename', 'Renomear', 'Renomear', () =>
+        ? 'Compare with the main trip'
+        : 'Open the main trip first';
+      add('rename', 'Rename', 'Rename', () =>
         edit({ id, action: 'rename', name }, `name-${id}`),
       );
     }
-    add('remove', 'Apagar', 'Apagar', () => edit({ id, action: 'remove', name }, `cancel-${id}`));
+    add('remove', 'Delete', 'Delete', () => edit({ id, action: 'remove', name }, `cancel-${id}`));
     row.append(buttons);
     return row;
   }
@@ -183,19 +183,19 @@ export function createSessionsPanel(callbacks: SessionsPanelCallbacks): Sessions
 
     const isSaved = shownId !== null && (trips?.some(({ id }) => id === shownId) ?? false);
     heading.textContent = trips?.length
-      ? `VIAGENS GUARDADAS (${trips.length})`
-      : 'VIAGENS GUARDADAS';
+      ? `SAVED TRIPS (${trips.length})`
+      : 'SAVED TRIPS';
     saveBtn.textContent = saving
-      ? 'A guardar...'
+      ? 'Saving...'
       : isSaved
-        ? 'Atualizar viagem guardada'
-        : 'Guardar esta viagem';
+        ? 'Update saved trip'
+        : 'Save this trip';
     saveBtn.disabled = !available || !hasTrip;
     saveBtn.title = isSaved
-      ? 'Guarda o carro, a carga e a nota atuais'
+      ? 'Saves the current car, payload and score'
       : hasTrip
         ? ''
-        : 'Carregar primeiro uma viagem';
+        : 'Load a trip first';
     message.textContent = next.message?.text ?? '';
     message.className = next.message?.isError ? 'alert-banner alert-banner--error' : 'field-hint';
     message.classList.toggle('is-hidden', next.message === null);
