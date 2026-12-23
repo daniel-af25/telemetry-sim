@@ -31,12 +31,12 @@
 :root {
   --bg-top: #070c18;
   --bg-bottom: #03060c;
-  --panel-bg: rgba(13, 20, 36, 0.75);
+  /* No backdrop-filter anywhere: over a moving map Firefox drew 20 frames per second instead of 186 */
+  --panel-bg: rgba(13, 20, 36, 0.94);
   --panel-bg-strong: #0b1222;
   --tile-bg: rgba(10, 16, 30, 0.8);
   --backdrop: rgba(3, 6, 12, 0.75);
   /* Darkens what is behind, so that text stays readable over a light map */
-  --glass: blur(12px) brightness(0.22);
   --panel-border: rgba(6, 182, 212, 0.28);
   --panel-border-strong: rgba(6, 182, 212, 0.6);
   --accent: #06b6d4;
@@ -121,10 +121,12 @@ body,
 
 .glass-panel {
   background: var(--panel-bg);
-  -webkit-backdrop-filter: var(--glass);
-  backdrop-filter: var(--glass);
   border: 1px solid var(--panel-border);
   box-shadow: var(--shadow-panel);
+}
+
+.glass-panel a {
+  color: var(--accent-text);
 }
 
 button,
@@ -173,7 +175,6 @@ select {
 
 .maplibregl-ctrl-group {
   background: var(--panel-bg) !important;
-  backdrop-filter: var(--glass);
   border: 1px solid var(--panel-border) !important;
   box-shadow: var(--shadow-panel) !important;
 }
@@ -1276,7 +1277,6 @@ button[aria-busy='true']::after {
   inset: 0;
   z-index: 50;
   background: var(--tile-bg);
-  backdrop-filter: blur(4px);
   display: flex;
   align-items: center;
   justify-content: center;
