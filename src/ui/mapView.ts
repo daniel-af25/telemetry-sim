@@ -86,7 +86,7 @@ const RIBBON_METRIC_META: Record<RibbonMetric, RibbonMetricMeta> = {
   speed: { key: 'speed', label: 'Speed', unit: 'km/h', min: 0, max: 120 },
   ay: { key: 'ay', label: 'Lateral |ay|', unit: 'G', min: 0, max: 0.8 },
   ax: { key: 'ax', label: 'Longitudinal |ax|', unit: 'G', min: 0, max: 0.8 },
-  roadGradePct: { key: 'roadGradePct', label: 'Road Grade', unit: '%', min: 0, max: 12 },
+  roadGradePct: { key: 'roadGradePct', label: 'Slope', unit: '%', min: 0, max: 12 },
   limitUse: { key: 'limitUse', label: 'Speed / limit speed', unit: '%', min: 0, max: 100 },
 };
 

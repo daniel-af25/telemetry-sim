@@ -1,6 +1,6 @@
 /**
  * The interface is in English. This fails when Portuguese text appears again in the files of the
- * interface: in any string of `src/`, in `index.html` or in a `content:` of the stylesheet. It
+ * interface: in any string of `src/`, in `index.html` or in a `content:` of a stylesheet. It
  * looks for accented letters and for common Portuguese words. Comments are not strings, so they do
  * not count, and the names of places come from the map data, not from these files.
  */
@@ -32,6 +32,7 @@ const PORTUGUESE_WORDS = [
   'sinal', 'sobre', 'sua', 'tamanho', 'tempo', 'tenta', 'todas', 'todos', 'trav', 'travagem', 'travar',
   'uma', 'umas', 'uns', 'usar', 'valor', 'valores', 'vel', 'velocidade', 'ver', 'vetores', 'vez', 'viagem',
   'viagens', 'voltar', 'ficheiros', 'guardado', 'inicio', 'lado', 'nova', 'novo', 'relatorio', 'relevo',
+  'apresentar', 'branco', 'cinzento', 'diagrama', 'escuro', 'isometrico', 'laranja', 'preto', 'verde', 'vermelho',
 ];
 
 const PORTUGUESE = new RegExp(`(?<![\\p{L}\\p{N}_])(?:${PORTUGUESE_WORDS.join('|')})(?![\\p{L}\\p{N}_])`, 'iu');
@@ -99,11 +100,11 @@ function interfaceStrings(): Found[] {
     return texts.map((text) => ({ file, text }));
   };
   const page = join(ROOT, 'index.html');
-  const styles = join(ROOT, 'src/style.css');
+  const styles = ['src/style.css', 'src/ui/comparisonPanel.css'].map((file) => join(ROOT, file));
   return [
     ...sourceFiles(join(ROOT, 'src')).flatMap((path) => named(path, stringsOf(read(path)))),
     ...named(page, [read(page).replace(/<!--[\s\S]*?-->/g, '')]),
-    ...named(styles, read(styles).match(/content:\s*(['"]).*?\1/g) ?? []),
+    ...styles.flatMap((path) => named(path, read(path).match(/content:\s*(['"]).*?\1/g) ?? [])),
   ];
 }
 
@@ -114,7 +115,7 @@ describe('the language of the interface', () => {
   const found = interfaceStrings();
 
   it('tells Portuguese from English', () => {
-    for (const text of ['Abrir viagem', 'Sem nota', 'Aderência', 'Fechar', '12 linhas rejeitadas']) {
+    for (const text of ['Abrir viagem', 'Sem nota', 'Aderência', 'Fechar', '12 linhas rejeitadas', 'Escuro 3D', 'DIAGRAMA G-G']) {
       expect(isPortuguese(text), text).toBe(true);
     }
     for (const text of ['Open trip', 'No score', 'Road grip', 'https://a.basemaps.cartocdn.com/x']) {

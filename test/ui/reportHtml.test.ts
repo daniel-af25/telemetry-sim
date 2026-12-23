@@ -233,6 +233,6 @@ describe('the margin of the grade', () => {
   it('is missing until it is calculated, and without a grade', () => {
     expect(file).toContain('has not been calculated yet');
     const summary = { ...source.summary, isSufficientData: false };
-    expect(render({ ...source, uncertainty, summary })).not.toMatch(/margin of error|margin: \d/);
+    expect(render({ ...source, uncertainty, summary })).not.toMatch(/margin of error|margin: \d|the margin covers/i);
   });
 });
