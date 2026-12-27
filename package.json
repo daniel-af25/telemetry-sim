@@ -15,6 +15,7 @@
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "typecheck": "tsc --noEmit",
+    "build:debrief": "node scripts/buildDebriefCore.ts",
     "build:catalog": "node scripts/buildVehicleIndex.ts",
     "build:demo": "node scripts/buildDemoTrip.ts",
     "check:public": "node scripts/checkPublicBundle.ts",
