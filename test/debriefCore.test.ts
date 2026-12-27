@@ -53,6 +53,11 @@ describe('scoreTrip', () => {
     expect(trip.limits.latLimit).toBe(app.kammLimits.latLimit);
     expect(trip.distanceKm).toBe(app.summary.totalDistanceKm);
     expect(trip.margin!.score.low).toBeLessThan(trip.score!);
+    expect(trip.margin!.text.join(' ')).toContain('provisional');
+    const { peakLatG, peakAccelG, peakBrakeG, peakSpeedKmh } = app.summary;
+    expect(trip.peaks).toEqual({
+      latG: peakLatG, accelG: peakAccelG, brakeG: peakBrakeG, speedKmh: peakSpeedKmh,
+    });
     expect(trip.noScoreReason).toBe('');
   });
 
@@ -76,6 +81,19 @@ describe('scoreTrip', () => {
     );
     expect(blind.movingSec).toBeGreaterThan(known.movingSec - 2);
     expect(blind.measuredMovingSec).toBeLessThan(known.measuredMovingSec - 15);
+  });
+
+  it('places an incident without a GPS fix on the reconstructed path, if there is one', () => {
+    const [first] = scoreTrip(BRISK).incidents;
+    const row = Math.round(first!.elapsedSec * 5);
+    const near = (i: number) => Math.abs(i - row) < 10;
+    const find = (trip: ReturnType<typeof scoreTrip>) =>
+      trip.incidents.find((i) => Math.abs(i.elapsedSec - first!.elapsedSec) < 1)!;
+    const placed = find(scoreTrip(change(BRISK, { lat: '', lon: '' }, near)));
+    expect(placed.lat).toBeCloseTo(first!.lat!, 3);
+    expect(placed.lon).toBeCloseTo(first!.lon!, 3);
+    const blind = scoreTrip(change(BRISK, { lat: '', lon: '' }));
+    expect(blind.incidents.every((incident) => incident.lat === null)).toBe(true);
   });
 
   it('uses the car of the database row', () => {
