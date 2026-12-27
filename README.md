@@ -460,6 +460,10 @@ Open **http://localhost:5173** and:
 
 ---
 
+## The LABSIS trip debrief
+
+LABSIS makes a PDF after each trip with a Node script. `npm run build:debrief` packs the calculations of this app into `dist-debrief/telemetry-core.cjs`, one file without dependencies, which lies next to that script. The PDF, the Node-RED dashboard and this app then give a trip the same score, limits and quality notes. Build and copy the file again when the scoring changes: its first lines name the scoring version and the commit it was made from.
+
 ## Windows Program
 
 The whole app as one `.exe` for 64-bit Windows 10 and 11: a double-click opens it, without installation, Node or internet. Copy it anywhere, for example to a USB stick for a presentation. Without a network it changes to the offline map by itself.
