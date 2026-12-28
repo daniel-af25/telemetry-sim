@@ -239,6 +239,32 @@ describe('a file without a usable timeline', () => {
   });
 });
 
+describe('a stop of the GPS time that the samples fill', () => {
+  const ROWS = 2000;
+  const isStopped = (i: number): boolean => i >= 1000 && i < 1100;
+  // The firmware repeats the last time; older versions also repeat the last speed
+  const csv = labsisCsv(ROWS, (i) => ({
+    speed_kmh: i < 1100 ? 50 : 70,
+    ...(isStopped(i) ? { timestamp_ms: BASE_MS + 1000 * 200 } : {}),
+  }));
+
+  it('keeps the grade, without counting the stop as measured driving', () => {
+    const { summary } = runTelemetryPipeline(csv);
+    const whole = runTelemetryPipeline(labsisCsv(ROWS, () => ({ speed_kmh: 50 }))).summary;
+    expect(summary.dataQuality.gradeWithheldReasons).toEqual([]);
+    expect(summary.grade).not.toBe('N/A');
+    expect(whole.measuredMovingSec - summary.measuredMovingSec).toBeCloseTo(20, 0);
+  });
+
+  it('estimates the speed instead of trusting the repeated one', () => {
+    const { samplesIso } = runTelemetryPipeline(csv);
+    expect(samplesIso[1000]!.speedEstimated).toBeFalsy();
+    expect(samplesIso[1050]!.speedEstimated).toBe(true);
+    expect(samplesIso[1050]!.speedMs * 3.6).toBeCloseTo(60, 0);
+    expect(samplesIso[1100]!.speedEstimated).toBeFalsy();
+  });
+});
+
 describe('stationary tare with an estimated speed', () => {
   it('does not take braking without a fix for standing still', () => {
     // 10 s of 0.2 g braking with no fix, and the first fix once the car has stopped

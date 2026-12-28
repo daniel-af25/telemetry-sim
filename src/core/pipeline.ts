@@ -264,7 +264,7 @@ export function runTelemetryPipeline(
     if (frozen > 0) gradeWithheldReasons.push('imu_frozen');
     if (invalid > 0) gradeWithheldReasons.push('imu_invalid');
   }
-  if (parsed.gpsTimeFrozen.includes(true)) gradeWithheldReasons.push('gps_time_frozen');
+  if (parsed.hasUnbridgedStop) gradeWithheldReasons.push('gps_time_frozen');
   const isSufficientData =
     gradeWithheldReasons.length === 0 &&
     hasSufficientTelemetry(samplesIso.length, measuredMovingSec);

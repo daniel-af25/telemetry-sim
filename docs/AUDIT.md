@@ -44,6 +44,7 @@ These were agreed with the project owner and shape the severities and fixes belo
 | 9 | The yaw-moment arc is hidden and the export matches the physics core. An inertia-based estimate comes later. The export was removed on 22 December 2026. |
 | 10 | Feature order: data-quality panel, ghost car, session comparison, saved sessions, shareable report. Car models are optional. |
 | 11 | One English file, `docs/AUDIT.md`. |
+| 12 | A stop of the GPS time of up to 60 s keeps the grade if the recorded samples fill it. Before 28 December 2026 the limit was 5 s. |
 
 Decision 2 also retires the generic ISO CSV format, confirmed on 21 December 2026. The README and the upload hint still advertise it. Remove those mentions together with the change.
 

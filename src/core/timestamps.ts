@@ -10,6 +10,10 @@ export const DEFAULT_DT_SEC = 0.2;
 export const DEFAULT_GAP_THRESHOLD_SEC = 1.0;
 /** More rows than this with one time (5 s at 5 Hz) means the GPS stopped sending. */
 export const MAX_REPEATED_TIME_ROWS = 25;
+/** A stop of the GPS clock may last this long if the recorded samples fill it. */
+export const MAX_BRIDGED_STOP_SEC = 60;
+/** Share of the stop that must be recorded, so that the time of its rows is known. */
+const MIN_BRIDGED_STOP_SHARE = 0.8;
 
 const EPOCH_MS_THRESHOLD = 1e12;
 const ISO_8601_PATTERN = /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?$/;
@@ -23,6 +27,8 @@ export interface RepairedTimeline {
   repairedCount: number;
   /** Rows in a run of one identical (or unreadable) time longer than `MAX_REPEATED_TIME_ROWS`. */
   frozen: boolean[];
+  /** One of those runs cannot be placed in time: too long, without an end, or with few samples. */
+  hasUnbridgedStop: boolean;
 }
 
 export interface SampleTiming {
@@ -88,11 +94,17 @@ export function repairTimeline(
   const unreadable = (i: number): boolean => !Number.isFinite(raw(i));
   const mostReadable = rawMs.filter(Number.isFinite).length * 2 >= n;
   const frozen = new Array<boolean>(n).fill(false);
+  let hasUnbridgedStop = false;
   for (let start = 0, i = 1; i <= n; i++) {
     if (i < n && (raw(i) === raw(start) || (unreadable(i) && unreadable(start)))) continue;
     // Unreadable times before the first fix can be counted back from it, if most rows have one
     const coldStart = start === 0 && unreadable(start) && mostReadable;
-    if (i - start > MAX_REPEATED_TIME_ROWS && !coldStart) frozen.fill(true, start, i);
+    if (i - start > MAX_REPEATED_TIME_ROWS && !coldStart) {
+      frozen.fill(true, start, i);
+      // Unreadable rows start after the last known time, repeated ones carry it
+      const known = unreadable(start) ? start - 1 : start;
+      if (!isBridged(known, i, raw, nominalMs)) hasUnbridgedStop = true;
+    }
     start = i;
   }
 
@@ -131,7 +143,7 @@ export function repairTimeline(
     if (!(Math.abs((timesMs[i] ?? 0) - raw(i)) < 0.5)) repairedCount++;
   }
 
-  return { timesMs, repairedCount, frozen };
+  return { timesMs, repairedCount, frozen, hasUnbridgedStop };
 }
 
 /**
@@ -172,6 +184,23 @@ function spansGap(
   nominalMs: number,
 ): boolean {
   return raw(b) - raw(a) - (b - a - 1) * nominalMs > DEFAULT_GAP_THRESHOLD_SEC * 1000;
+}
+
+/** Whether the rows from `a` to `b` account for the time between them, up to `MAX_BRIDGED_STOP_SEC`. */
+function isBridged(
+  a: number,
+  b: number,
+  raw: (i: number) => number,
+  nominalMs: number,
+): boolean {
+  const clockMs = raw(b) - raw(a);
+  const recordedMs = (b - a) * nominalMs;
+  // Not a number, and so false, when the stop has no readable time on one side
+  return (
+    clockMs <= MAX_BRIDGED_STOP_SEC * 1000 &&
+    recordedMs >= clockMs * MIN_BRIDGED_STOP_SHARE &&
+    recordedMs <= clockMs + DEFAULT_GAP_THRESHOLD_SEC * 1000
+  );
 }
 
 /**

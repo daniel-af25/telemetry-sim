@@ -209,6 +209,14 @@ describe('problems and their duration', () => {
     );
     expect(report.gps.outages.count).toBe(1);
     expect(report.gps.coverage).toBeLessThan(0.96);
+    // The samples fill the 20 s, so there is a grade, with the outage as a reservation
+    expect(report).toMatchObject({ level: 'reservations', reasons: ['low_gps_coverage'] });
+  });
+
+  it('gives no grade when the samples do not fill a stop of the GPS time', () => {
+    const report = assess((i) => ({
+      timestamp_ms: BASE_MS + (within(i, 1000, 1100) ? 1000 * 200 : i * 200 + (i >= 1100 ? 30_000 : 0)),
+    }));
     expect(report).toMatchObject({ level: 'insufficient' });
     expect(report.reasons[0]).toBe('gps_time_frozen');
   });

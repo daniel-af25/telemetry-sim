@@ -14,6 +14,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   computeSampleTiming,
+  MAX_BRIDGED_STOP_SEC,
   MAX_REPEATED_TIME_ROWS,
   parseTimestampMs,
   repairTimeline,
@@ -156,6 +157,61 @@ describe('timestamps — recording gaps', () => {
       .toContain(true);
     expect(repairTimeline([...blank(run), ...good(60_000, 100)]).frozen).not.toContain(true);
     expect(repairTimeline([...blank(100), ...good(60_000, run)]).frozen).toContain(true);
+  });
+});
+
+describe('timestamps — a stop of the GPS clock', () => {
+  const NOMINAL_MS = 200;
+  const good = (from: number, rows: number): number[] =>
+    Array.from({ length: rows }, (_, i) => from + i * NOMINAL_MS);
+  /** 20 s of good times, a stop with `rows` samples while the clock moves `clockMs`, 20 s more. */
+  const stop = (rows: number, clockMs: number, value?: number): number[] => {
+    const before = good(0, 100);
+    const last = before[99]!;
+    // The last good row is the first one with the repeated time
+    const inside = new Array<number>(rows - 1).fill(value ?? last);
+    return [...before, ...inside, ...good(last + clockMs, 100)];
+  };
+  const isUnbridged = (stamps: readonly number[]): boolean => repairTimeline(stamps).hasUnbridgedStop;
+  const LIMIT_MS = MAX_BRIDGED_STOP_SEC * 1000;
+
+  it('is bridged up to 60 s when the samples fill it', () => {
+    expect(isUnbridged(good(0, 500))).toBe(false);
+    expect(isUnbridged(stop(LIMIT_MS / NOMINAL_MS, LIMIT_MS))).toBe(false);
+    expect(isUnbridged(stop(LIMIT_MS / NOMINAL_MS + 1, LIMIT_MS + NOMINAL_MS))).toBe(true);
+  });
+
+  it('accepts a few lost samples, but not many', () => {
+    expect(isUnbridged(stop(80, 20_000))).toBe(false);
+    expect(isUnbridged(stop(79, 20_000))).toBe(true);
+  });
+
+  it('is not bridged when it holds more samples than time', () => {
+    expect(isUnbridged(stop(105, 20_000))).toBe(false);
+    expect(isUnbridged(stop(106, 20_000))).toBe(true);
+  });
+
+  it('is not bridged without a time on both sides', () => {
+    expect(isUnbridged([...good(0, 100), ...new Array<number>(100).fill(19_800)])).toBe(true);
+    expect(isUnbridged([...good(0, 100), ...new Array<number>(100).fill(Number.NaN)])).toBe(true);
+  });
+
+  it('treats unreadable times like repeated ones', () => {
+    expect(isUnbridged(stop(100, 20_000, Number.NaN))).toBe(false);
+    expect(isUnbridged(stop(50, 20_000, Number.NaN))).toBe(true);
+  });
+
+  it('spreads the rows over the stop without a recording gap', () => {
+    const { timesMs, frozen } = repairTimeline(stop(100, 20_000));
+    expect(timesMs).toEqual(good(0, timesMs.length));
+    expect(frozen.filter(Boolean)).toHaveLength(100);
+  });
+
+  it('needs every stop to be bridged', () => {
+    const first = stop(100, 20_000);
+    const later = (first.at(-1) ?? 0) + NOMINAL_MS;
+    expect(isUnbridged([...first, ...stop(100, 20_000).map((ms) => ms + later)])).toBe(false);
+    expect(isUnbridged([...first, ...stop(50, 40_000).map((ms) => ms + later)])).toBe(true);
   });
 });
 

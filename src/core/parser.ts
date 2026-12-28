@@ -80,6 +80,8 @@ export interface ParseCsvResult {
   imuFault: boolean[];
   /** One entry per `data` row: true while the GPS time was frozen. */
   gpsTimeFrozen: boolean[];
+  /** A stop of the GPS time that the recorded samples cannot bridge. */
+  hasUnbridgedStop: boolean;
   /** One entry per `data` row: true when the speed was unknown and `speed` is an estimate. */
   speedEstimated: boolean[];
   /** Estimated rows without a measured speed on both sides: they prove no movement. */
@@ -208,6 +210,7 @@ export function parseCsv(csvContent: string): ParseCsvResult {
       repairedTimestampCount: 0,
       imuFault: [],
       gpsTimeFrozen: [],
+      hasUnbridgedStop: false,
       speedEstimated: [],
       speedOneSided: [],
     };
@@ -394,6 +397,13 @@ export function parseCsv(csvContent: string): ParseCsvResult {
 
   const timeline = repairTimeline(filteredRows.map((r) => r.timestampMs));
   const timing = computeSampleTiming(timeline.timesMs);
+  // While the GPS time stands still, its speed is an old one: estimate it like a missing speed
+  const isStale = filteredRows.map(
+    (row, i) => timeline.frozen[i] === true && row.timestampMs === filteredRows[i - 1]?.timestampMs,
+  );
+  filteredRows.forEach((row, i) => {
+    if (isStale[i]) row.speed = Number.NaN;
+  });
   const { estimated: speedEstimated, oneSided: speedOneSided } = estimateUnknownSpeeds(
     filteredRows,
     timing,
@@ -426,6 +436,7 @@ export function parseCsv(csvContent: string): ParseCsvResult {
     repairedTimestampCount: timeline.repairedCount,
     imuFault,
     gpsTimeFrozen: timeline.frozen,
+    hasUnbridgedStop: timeline.hasUnbridgedStop,
     speedEstimated,
     speedOneSided,
   };
