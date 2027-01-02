@@ -12,6 +12,8 @@
 
 **Try it: https://daniel-af25.github.io/telemetry-sim/** and click **Try an example** (on a computer; no circuit board or file needed).
 
+**Windows Desktop:** download the standalone `telemetry-sim.exe` from [GitHub Releases](https://github.com/daniel-af25/telemetry-sim/releases/latest) (no installation required).
+
 ---
 
 ## Preview
